@@ -1,0 +1,2041 @@
+=== C:\Users\DSIML\Desktop\Новая папка (4)\src\store.ts ===
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Project, ShipDoc } from './types';
+import { newShip, presetShips } from './lib/ship';
+import { uid } from './lib/geom';
+import type { Store } from './components/Canvas';
+
+const KEY = 'shipforge.project.v1';
+
+function initial(): Project {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const p = JSON.parse(raw) as Project;
+      if (p.ships?.length) { if (!p.ships.find(s => s.id === p.currentId)) p.currentId = p.ships[0].id; return p; }
+    }
+  } catch { /* ignore */ }
+  const ships = presetShips();
+  return { ships, currentId: ships.find(s => s.cls === 'worker' && s.tier === 3)?.id ?? ships[0].id };
+}
+
+export function useProject() {
+  const [project, setProject] = useState<Project>(initial);
+  const ref = useRef(project);
+  const past = useRef<Project[]>([]);
+  const future = useRef<Project[]>([]);
+  const [, tick] = useState(0);
+
+  const set = useCallback((p: Project) => { ref.current = p; setProject(p); }, []);
+  const cur = (p: Project) => p.ships.find(s => s.id === p.currentId) ?? p.ships[0];
+
+  const begin = useCallback(() => {
+    past.current.push(ref.current); if (past.current.length > 150) past.current.shift();
+    future.current = []; tick(n => n + 1);
+  }, []);
+  const live = useCallback((fn: (d: ShipDoc) => ShipDoc) => {
+    const p = ref.current; set({ ...p, ships: p.ships.map(s => (s.id === p.currentId ? fn(s) : s)) });
+  }, [set]);
+  const edit = useCallback((fn: (d: ShipDoc) => ShipDoc) => { begin(); live(fn); }, [begin, live]);
+
+  const restore = (p: Project) => {
+    const keep = ref.current.currentId;
+    set({ ...p, currentId: p.ships.some(s => s.id === keep) ? keep : p.ships[0].id });
+  };
+  const undo = useCallback(() => {
+    const p = past.current.pop(); if (!p) return;
+    future.current.push(ref.current); restore(p); tick(n => n + 1);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const redo = useCallback(() => {
+    const p = future.current.pop(); if (!p) return;
+    past.current.push(ref.current); restore(p); tick(n => n + 1);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Операции над библиотекой кораблей (с историей) */
+  const lib = useMemo(() => ({
+    select: (id: string) => set({ ...ref.current, currentId: id }),
+    add: (d: ShipDoc) => { begin(); set({ ships: [...ref.current.ships, d], currentId: d.id }); },
+    addMany: (ds: ShipDoc[]) => { begin(); set({ ships: [...ref.current.ships, ...ds], currentId: ds[0].id }); },
+    replaceAll: (ds: ShipDoc[]) => { begin(); set({ ships: ds, currentId: ds[0].id }); },
+    remove: (id: string) => {
+      const p = ref.current; if (p.ships.length <= 1) return; begin();
+      const ships = p.ships.filter(s => s.id !== id); set({ ships, currentId: p.currentId === id ? ships[0].id : p.currentId });
+    },
+    duplicate: () => {
+      const d = cur(ref.current); const copy: ShipDoc = JSON.parse(JSON.stringify(d));
+      copy.id = uid(); copy.name = d.name + ' (копия)';
+      copy.shapes.forEach(s => (s.id = uid())); copy.mounts.forEach(s => (s.id = uid())); copy.engines.forEach(s => (s.id = uid()));
+      begin(); set({ ships: [...ref.current.ships, copy], currentId: copy.id });
+    },
+    create: () => { const d = newShip(); begin(); set({ ships: [...ref.current.ships, d], currentId: d.id }); },
+    resetPresets: () => { const ships = presetShips(); begin(); set({ ships, currentId: ships[0].id }); },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), []);
+
+  useEffect(() => {
+    const t = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(project)); } catch { /* квота */ } }, 300);
+    return () => clearTimeout(t);
+  }, [project]);
+
+  const ship = cur(project);
+  const store: Store = useMemo(() => ({ get: () => cur(ref.current), begin, live, edit, undo, redo }), [begin, live, edit, undo, redo]);
+  return { project, ship, store, lib, canUndo: past.current.length > 0, canRedo: future.current.length > 0 };
+}
+
+=== C:\Users\DSIML\Desktop\Новая папка (4)\src\types.ts ===
+export type Kind = 'hull' | 'core' | 'win';
+export type Cls = 'cargo' | 'mixed' | 'worker';
+export type Pt = [number, number];
+
+export interface Shape { id: string; kind: Kind; pts: Pt[] }
+/** Точка модуля. dir/half — градусы (dir по часовой от «вперёд», half=180 → круговой обзор) */
+export interface Mount { id: string; x: number; y: number; dir: number; half: number; big: boolean }
+/** Точка крепления двигателя. w — ширина сопла/факела в единицах чертежа */
+export interface Engine { id: string; x: number; y: number; w: number }
+
+export type StatKey =
+  | 'price' | 'hull' | 'shield' | 'speed' | 'accel' | 'turn' | 'energy' | 'regen' | 'cargo' | 'fuel'
+  | 'range' | 'jspeed' | 'radius' | 'slots' | 'pass' | 'gunSeats' | 'mass';
+
+export interface ShipDoc {
+  id: string;
+  name: string;
+  desc: string;
+  cls: Cls;
+  tier: number;
+  shapes: Shape[];
+  mounts: Mount[];
+  engines: Engine[];
+  overrides: Partial<Record<StatKey, number>>;
+}
+
+export interface Project { ships: ShipDoc[]; currentId: string }
+
+export type Sel =
+  | { t: 'shape'; id: string }
+  | { t: 'mount'; id: string }
+  | { t: 'engine'; id: string }
+  | null;
+
+export const KIND_RU: Record<Kind, string> = { hull: 'Корпус', core: 'Ядро', win: 'Кабина' };
+export const KIND_COLOR: Record<Kind, string> = { hull: '#2f333b', core: '#8c9199', win: '#ff9b2e' };
+export const MC = { hull: '#2f333b', core: '#8c9199', win: '#ff9b2e', small: '#3ddc6b', big: '#b562ff', engine: '#38bdf8' };
+export const CLS_LIST: Cls[] = ['cargo', 'mixed', 'worker'];
+export const CLS_RU: Record<Cls, string> = { cargo: 'Грузовой', mixed: 'Смешанный', worker: 'Рабочий' };
+export const CLS_HULL0: Record<Cls, number> = { cargo: 3, mixed: 2, worker: 1 };
+export const MINER_MAX_TIER = 5;
+
+=== C:\Users\DSIML\Desktop\Новая папка (4)\src\App.tsx ===
+import { useEffect, useMemo, useState } from 'react';
+import Canvas, { Tool, Tpl, Underlay } from './components/Canvas';
+import { Inspector, Layers, ShipPanel, Validation } from './components/Panels';
+import { ExportModal, ImportModal } from './components/Modals';
+import { ShipThumb } from './components/ShipArt';
+import { useProject } from './store';
+import { Kind, KIND_COLOR, KIND_RU, Sel } from './types';
+import { validate } from './lib/validate';
+import { shipKey } from './lib/ship';
+
+const TOOLS: { id: Tool; key: string; icon: string; label: string; color?: string }[] = [
+  { id: 'select', key: 'V', icon: '➤', label: 'Выбор / правка' },
+  { id: 'shape', key: 'B', icon: '⬟', label: 'Фигура' },
+  { id: 'pen', key: 'P', icon: '✎', label: 'Перо (свой полигон)' },
+  { id: 'small', key: 'G', icon: '●', label: 'Малый модуль', color: '#3ddc6b' },
+  { id: 'big', key: 'H', icon: '⬤', label: 'Огромный модуль', color: '#b562ff' },
+  { id: 'engine', key: 'E', icon: '▼', label: 'Двигатель', color: '#38bdf8' },
+];
+
+const TPLS: { id: Tpl['id']; label: string; icon: string }[] = [
+  { id: 'rect', label: 'Прямоугольник', icon: '▭' },
+  { id: 'trap', label: 'Трапеция', icon: '⏢' },
+  { id: 'tri', label: 'Треугольник', icon: '△' },
+  { id: 'poly', label: 'N-угольник', icon: '⬠' },
+  { id: 'circle', label: 'Круг', icon: '◯' },
+];
+
+type Tab = 'obj' | 'ship' | 'layers' | 'check';
+
+export default function App() {
+  const { project, ship, store, lib, canUndo, canRedo } = useProject();
+  const [sel, setSel] = useState<Sel>(null);
+  const [tool, setTool] = useState<Tool>('select');
+  const [sym, setSym] = useState(true);
+  const [snap, setSnap] = useState(1);
+  const [tpl, setTpl] = useState<Tpl>({ id: 'rect', n: 6, trap: 0.55 });
+  const [newKind, setNewKind] = useState<Kind>('hull');
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [showArcs, setShowArcs] = useState(true);
+  const [showGrid, setShowGrid] = useState(true);
+  const [tab, setTab] = useState<Tab>('obj');
+  const [fitSignal, setFitSignal] = useState(0);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [underlay, setUnderlay] = useState<Underlay | null>(null);
+
+  useEffect(() => { setSel(null); setHidden(new Set()); }, [ship.id]);
+  useEffect(() => {
+    if (!sel) return;
+    const ok = sel.t === 'shape' ? ship.shapes.some(s => s.id === sel.id) : sel.t === 'mount' ? ship.mounts.some(s => s.id === sel.id) : ship.engines.some(s => s.id === sel.id);
+    if (!ok) setSel(null);
+  }, [ship, sel]);
+  const canvasSel = (s: Sel) => { setSel(s); if (s) setTab(t => (t === 'layers' || t === 'obj' ? t : 'obj')); };
+
+  const issues = useMemo(() => {
+    const out = validate(ship);
+    const dup = project.ships.filter(s => s.id !== ship.id && shipKey(s) === shipKey(ship)).length;
+    if (dup) out.unshift({ level: 'err', text: `В библиотеке ${dup} других кораблей с ключом «${shipKey(ship)}» — при экспорте всей библиотеки они перезапишут друг друга.` });
+    return out;
+  }, [ship, project.ships]);
+  const nErr = issues.filter(i => i.level === 'err').length, nWarn = issues.filter(i => i.level === 'warn').length;
+
+  const toggleHidden = (id: string) => setHidden(h => { const n = new Set(h); n.has(id) ? n.delete(id) : n.add(id); return n; });
+
+  const onUnderlayFile = (f: File) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const src = String(r.result); const img = new Image();
+      img.onload = () => setUnderlay({ src, opacity: 0.4, size: 120, dx: 0, dy: 0, aspect: img.width / img.height });
+      img.src = src;
+    };
+    r.readAsDataURL(f);
+  };
+
+  const sortedShips = [...project.ships].sort((a, b) => shipKey(a).localeCompare(shipKey(b)));
+
+  return (
+    <div className="h-full flex flex-col text-slate-300">
+      {/* верхняя панель */}
+      <header className="h-12 shrink-0 flex items-center gap-2 px-3 border-b border-slate-800 bg-[#080e1a]">
+        <div className="flex items-center gap-2 mr-2">
+          <div className="w-7 h-7 rounded-md bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center text-white text-sm">▲</div>
+          <div className="leading-tight"><div className="text-sm font-semibold text-slate-100">Ship Forge</div><div className="text-[10px] text-slate-500 -mt-0.5">редактор шахтёров</div></div>
+        </div>
+        <select className="inp !w-56" value={ship.id} onChange={e => lib.select(e.target.value)}>
+          {sortedShips.map(s => <option key={s.id} value={s.id}>{shipKey(s)} — {s.name}</option>)}
+        </select>
+        <button className="btn" onClick={lib.create}>＋ Новый</button>
+        <button className="btn" onClick={lib.duplicate}>⧉ Дубль</button>
+        <button className="btn danger" disabled={project.ships.length <= 1} onClick={() => confirm(`Удалить «${ship.name}»?`) && lib.remove(ship.id)}>Удалить</button>
+        <div className="w-px h-6 bg-slate-800 mx-1" />
+        <button className="btn" disabled={!canUndo} onClick={store.undo} title="Ctrl+Z">↶</button>
+        <button className="btn" disabled={!canRedo} onClick={store.redo} title="Ctrl+Shift+Z">↷</button>
+        <div className="w-px h-6 bg-slate-800 mx-1" />
+        <button className={'btn pink ' + (sym ? 'on' : '')} onClick={() => setSym(!sym)} title="Вертикальная симметрия: правка/создание отражается относительно оси X=0">⇋ Симметрия {sym ? 'вкл' : 'выкл'}</button>
+        <label className="flex items-center gap-1 text-xs text-slate-400">Сетка
+          <select className="inp !w-16" value={snap} onChange={e => setSnap(+e.target.value)}>
+            <option value={0}>нет</option><option value={0.5}>0.5</option><option value={1}>1</option><option value={2}>2</option><option value={5}>5</option>
+          </select>
+        </label>
+        <button className={'btn ' + (showGrid ? 'on' : '')} onClick={() => setShowGrid(!showGrid)}>▦</button>
+        <button className={'btn ' + (showArcs ? 'on' : '')} onClick={() => setShowArcs(!showArcs)} title="Углы обзора модулей">◔ Углы</button>
+        <div className="flex-1" />
+        <button className="btn" onClick={() => setImportOpen(true)}>⬆ Импорт</button>
+        <button className="btn primary" onClick={() => setExportOpen(true)}>⬇ Экспорт</button>
+      </header>
+
+      <div className="flex-1 min-h-0 flex">
+        {/* левая колонка */}
+        <aside className="w-56 shrink-0 border-r border-slate-800 bg-[#080e1a] overflow-y-auto p-2.5">
+          <div className="panel-h !mt-0">Инструменты</div>
+          <div className="grid grid-cols-2 gap-1">
+            {TOOLS.map(t => (
+              <button key={t.id} className={'btn text-left flex items-center gap-1.5 ' + (tool === t.id ? 'on' : '')} onClick={() => setTool(t.id)} title={t.label + ' (' + t.key + ')'}>
+                <span style={{ color: t.color }} className="w-4 text-center">{t.icon}</span><span className="truncate">{t.label.split(' ')[0]}</span><span className="ml-auto text-[9px] opacity-50">{t.key}</span>
+              </button>
+            ))}
+          </div>
+
+          {(tool === 'shape' || tool === 'pen') && (
+            <>
+              <div className="panel-h">Цвет / слой</div>
+              <div className="grid grid-cols-3 gap-1">
+                {(['hull', 'core', 'win'] as Kind[]).map(k => (
+                  <button key={k} className={'btn !px-1 ' + (newKind === k ? 'on' : '')} onClick={() => setNewKind(k)}>
+                    <span className="block h-3 rounded-sm mb-1 border border-white/20" style={{ background: KIND_COLOR[k] }} />{KIND_RU[k]}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {tool === 'shape' && (
+            <>
+              <div className="panel-h">Форма</div>
+              <div className="grid grid-cols-5 gap-1">
+                {TPLS.map(t => <button key={t.id} title={t.label} className={'btn !px-0 text-base ' + (tpl.id === t.id ? 'on' : '')} onClick={() => setTpl({ ...tpl, id: t.id })}>{t.icon}</button>)}
+              </div>
+              {tpl.id === 'poly' && (
+                <label className="block mt-2"><span className="lbl">Углов: {tpl.n}</span>
+                  <input type="range" min={3} max={16} value={tpl.n} onChange={e => setTpl({ ...tpl, n: +e.target.value })} className="w-full accent-sky-400" />
+                </label>
+              )}
+              {tpl.id === 'trap' && (
+                <label className="block mt-2"><span className="lbl">Верх/низ: {Math.round(tpl.trap * 100)}%</span>
+                  <input type="range" min={0.1} max={0.95} step={0.05} value={tpl.trap} onChange={e => setTpl({ ...tpl, trap: +e.target.value })} className="w-full accent-sky-400" />
+                </label>
+              )}
+              <p className="text-[11px] text-slate-500 mt-1 leading-snug">«Круг» в игре — это 24-угольник (игра рисует только полигоны).</p>
+            </>
+          )}
+
+          <div className="panel-h">Подложка (эскиз)</div>
+          {!underlay ? (
+            <label className="btn block text-center cursor-pointer">Загрузить картинку…<input type="file" accept="image/*" className="hidden" onChange={e => e.target.files?.[0] && onUnderlayFile(e.target.files[0])} /></label>
+          ) : (
+            <div className="space-y-1.5">
+              <label className="block"><span className="lbl">Прозрачность</span><input type="range" min={0.05} max={1} step={0.05} value={underlay.opacity} onChange={e => setUnderlay({ ...underlay, opacity: +e.target.value })} className="w-full accent-sky-400" /></label>
+              <label className="block"><span className="lbl">Размер: {Math.round(underlay.size)}</span><input type="range" min={20} max={400} value={underlay.size} onChange={e => setUnderlay({ ...underlay, size: +e.target.value })} className="w-full accent-sky-400" /></label>
+              <div className="grid grid-cols-2 gap-1">
+                <label className="block"><span className="lbl">Сдвиг X</span><input className="inp" type="number" value={underlay.dx} onChange={e => setUnderlay({ ...underlay, dx: +e.target.value })} /></label>
+                <label className="block"><span className="lbl">Сдвиг Y</span><input className="inp" type="number" value={underlay.dy} onChange={e => setUnderlay({ ...underlay, dy: +e.target.value })} /></label>
+              </div>
+              <button className="btn w-full" onClick={() => setUnderlay(null)}>Убрать</button>
+            </div>
+          )}
+
+          <div className="panel-h">Библиотека ({project.ships.length})</div>
+          <div className="grid grid-cols-3 gap-1">
+            {sortedShips.map(s => (
+              <button key={s.id} onClick={() => lib.select(s.id)} title={s.name}
+                className={'rounded-md border p-0.5 flex flex-col items-center bg-[#060b15] hover:border-sky-600 ' + (s.id === ship.id ? 'border-sky-400' : 'border-slate-800')}>
+                <ShipThumb doc={s} size={52} />
+                <span className="text-[9px] text-slate-500 -mt-0.5">{shipKey(s)}</span>
+              </button>
+            ))}
+          </div>
+          <button className="btn w-full mt-2 text-[11px]" onClick={() => confirm('Вернуть библиотеку к 15 исходным кораблям игры? Текущие изменения будут потеряны (можно отменить Ctrl+Z).') && lib.resetPresets()}>Сбросить к кораблям игры</button>
+        </aside>
+
+        {/* холст */}
+        <main className="flex-1 min-w-0 relative">
+          <Canvas
+            ship={ship} store={store} sel={sel} setSel={canvasSel} tool={tool} setTool={setTool}
+            sym={sym} snap={snap} tpl={tpl} newKind={newKind} hidden={hidden} showArcs={showArcs} showGrid={showGrid}
+            underlay={underlay} fitSignal={fitSignal}
+          />
+          <div className="absolute top-3 right-3 flex gap-2 pointer-events-none">
+            <div className="px-2.5 py-1 rounded-md bg-black/60 border border-slate-700 text-xs"><span className="text-slate-100 font-medium">{ship.name}</span> <span className="text-slate-500">· {shipKey(ship)}</span></div>
+            {sym && <div className="px-2 py-1 rounded-md bg-pink-950/70 border border-pink-500/50 text-xs text-pink-300">⇋ симметрия</div>}
+          </div>
+          <button className="hidden" onClick={() => setFitSignal(n => n + 1)} />
+        </main>
+
+        {/* правая колонка */}
+        <aside className="w-80 shrink-0 border-l border-slate-800 bg-[#080e1a] flex flex-col min-h-0">
+          <div className="flex border-b border-slate-800 text-xs">
+            {([['obj', 'Объект'], ['ship', 'Корабль'], ['layers', 'Слои'], ['check', 'Проверка']] as [Tab, string][]).map(([id, l]) => (
+              <button key={id} onClick={() => setTab(id)} className={'flex-1 py-2.5 border-b-2 transition ' + (tab === id ? 'border-sky-400 text-white' : 'border-transparent text-slate-500 hover:text-slate-300')}>
+                {l}{id === 'check' && (nErr + nWarn > 0) && <span className={'ml-1 px-1 rounded text-[10px] ' + (nErr ? 'bg-red-600 text-white' : 'bg-amber-500 text-black')}>{nErr + nWarn}</span>}
+              </button>
+            ))}
+          </div>
+          <div className="flex-1 overflow-y-auto p-3">
+            {tab === 'obj' && <Inspector ship={ship} store={store} sel={sel} setSel={setSel} sym={sym} />}
+            {tab === 'ship' && <ShipPanel ship={ship} store={store} allShips={project.ships} />}
+            {tab === 'layers' && <Layers ship={ship} store={store} sel={sel} setSel={s => { setSel(s); }} hidden={hidden} toggleHidden={toggleHidden} />}
+            {tab === 'check' && <Validation issues={issues} ship={ship} setSel={s => { setSel(s); setTab('obj'); }} />}
+          </div>
+        </aside>
+      </div>
+
+      {exportOpen && <ExportModal ship={ship} all={project.ships} onClose={() => setExportOpen(false)} />}
+      {importOpen && <ImportModal onClose={() => setImportOpen(false)} onAdd={lib.addMany} onReplace={lib.replaceAll} />}
+    </div>
+  );
+}
+
+=== C:\Users\DSIML\Desktop\Новая папка (4)\src\main.tsx ===
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import "./index.css";
+import App from "./App";
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>
+);
+
+=== C:\Users\DSIML\Desktop\Новая папка (4)\src\index.css ===
+@import "tailwindcss";
+
+html, body, #root { height: 100%; margin: 0; background: #060a12; color: #cbd5e1; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+* { scrollbar-width: thin; scrollbar-color: #334155 transparent; }
+
+.btn { padding: 4px 10px; font-size: 12px; border-radius: 6px; background: #121c2e; border: 1px solid #25344d; color: #cbd5e1; cursor: pointer; transition: background .12s, border-color .12s; white-space: nowrap; }
+.btn:hover { background: #1a2942; border-color: #3b5278; }
+.btn:disabled { opacity: .35; cursor: default; }
+.btn.on { background: #15507a; border-color: #4cc9ff; color: #fff; }
+.btn.pink.on { background: #7a1c4f; border-color: #ff74b4; }
+.btn.danger:hover { background: #4a1620; border-color: #ff6b6b; }
+.btn.primary { background: #1d6fd1; border-color: #4aa3ff; color: #fff; }
+.btn.primary:hover { background: #2a82ea; }
+.inp { background: #0a1220; border: 1px solid #25344d; border-radius: 6px; padding: 3px 7px; font-size: 12px; color: #e2e8f0; width: 100%; outline: none; }
+.inp:focus { border-color: #4cc9ff; }
+.lbl { font-size: 11px; color: #7b8ba5; }
+.panel-h { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #6b7c96; margin: 12px 0 6px; }
+
+=== C:\Users\DSIML\Desktop\Новая папка (4)\src\components\Canvas.tsx ===
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Kind, MC, Pt, Sel, Shape, ShipDoc } from '../types';
+import { ShipArt, mountR } from './ShipArt';
+import { bbox, fitTemplate, matchMirror, mirrorPt, pointInPoly, rotPt, snapV, templatePts, TemplateId, uid } from '../lib/geom';
+import { insertVertex, PartnerRef, partnerRef, patchPoint, pointPartnerId, PointPartner, removeVertex, writeShape } from '../lib/edit';
+import { extOf } from '../lib/ship';
+
+export type Tool = 'select' | 'shape' | 'pen' | 'small' | 'big' | 'engine';
+export interface Tpl { id: TemplateId; n: number; trap: number }
+export interface Underlay { src: string; opacity: number; size: number; dx: number; dy: number; aspect: number }
+
+export interface Store {
+  get: () => ShipDoc;
+  begin: () => void;
+  live: (fn: (d: ShipDoc) => ShipDoc) => void;
+  edit: (fn: (d: ShipDoc) => ShipDoc) => void;
+  undo: () => void;
+  redo: () => void;
+}
+
+interface Props {
+  ship: ShipDoc;
+  store: Store;
+  sel: Sel;
+  setSel: (s: Sel) => void;
+  tool: Tool;
+  setTool: (t: Tool) => void;
+  sym: boolean;
+  snap: number;
+  tpl: Tpl;
+  newKind: Kind;
+  hidden: Set<string>;
+  showArcs: boolean;
+  showGrid: boolean;
+  underlay: Underlay | null;
+  fitSignal: number;
+}
+
+type Drag =
+  | { k: 'pan'; sx: number; sy: number; ox: number; oy: number }
+  | { k: 'move'; id: string; start: Pt; orig: Pt[]; pr: PartnerRef | null; selfSym: boolean; began: boolean }
+  | { k: 'vertex'; id: string; i: number; orig: Pt[]; pr: PartnerRef | null; began: boolean }
+  | { k: 'edge'; id: string; i: number; start: Pt; orig: Pt[]; pr: PartnerRef | null; began: boolean }
+  | { k: 'scale'; id: string; h: string; orig: Pt[]; pr: PartnerRef | null; selfSym: boolean; began: boolean }
+  | { k: 'rotate'; id: string; orig: Pt[]; pr: PartnerRef | null; c: Pt; a0: number; began: boolean }
+  | { k: 'point'; id: string; what: 'mount' | 'engine'; start: Pt; orig: Pt; partner: PointPartner; began: boolean }
+  | { k: 'mdir'; id: string; partner: PointPartner; began: boolean }
+  | { k: 'mhalf'; id: string; partner: PointPartner; began: boolean }
+  | { k: 'create'; p0: Pt; sx: number; sy: number; moved: boolean };
+
+const normDeg = (a: number) => { while (a > 180) a -= 360; while (a < -180) a += 360; return a; };
+
+export default function Canvas(props: Props) {
+  const { ship, store, sel, setSel, tool, setTool, sym, snap, tpl, newKind, hidden, showArcs, showGrid, underlay, fitSignal } = props;
+  void setTool;
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [size, setSize] = useState({ w: 900, h: 600 });
+  const [measured, setMeasured] = useState(false);
+  const [view, setView] = useState({ z: 4, ox: 450, oy: 300 });
+  const viewRef = useRef(view); viewRef.current = view;
+  const drag = useRef<Drag | null>(null);
+  const [ghost, setGhost] = useState<Shape[] | null>(null);
+  const [penPts, setPenPts] = useState<Pt[]>([]);
+  const [cursor, setCursor] = useState<Pt | null>(null);
+  const space = useRef(false);
+  const [panning, setPanning] = useState(false);
+  const { z, ox, oy } = view;
+  const ext = extOf(ship.shapes);
+
+  // props, нужные в обработчиках клавиатуры
+  const pr = useRef(props); pr.current = props;
+
+  useLayoutEffect(() => {
+    const el = wrapRef.current; if (!el) return;
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el); setSize({ w: el.clientWidth, h: el.clientHeight }); setMeasured(true);
+    return () => ro.disconnect();
+  }, []);
+
+  const fit = useCallback(() => {
+    const d = store.get();
+    const pts: Pt[] = [...d.shapes.flatMap(s => s.pts), ...d.mounts.map(m => [m.x, m.y] as Pt), ...d.engines.map(e => [e.x, e.y - e.w] as Pt)];
+    if (!pts.length) return;
+    const b = bbox(pts), pad = 1.5;
+    const zz = Math.max(0.5, Math.min(size.w / (b.w * pad + 20), size.h / (b.h * pad + 20)));
+    setView({ z: zz, ox: size.w / 2 - b.cx * zz, oy: size.h / 2 + b.cy * zz });
+  }, [size.w, size.h, store]);
+
+  const fitKey = ship.id + ':' + fitSignal;
+  const lastFit = useRef('');
+  useEffect(() => { if (measured && lastFit.current !== fitKey && size.w > 50) { lastFit.current = fitKey; fit(); } }, [fitKey, fit, size.w, measured]);
+
+  const toWorld = (e: { clientX: number; clientY: number }): Pt => {
+    const r = svgRef.current!.getBoundingClientRect(); const v = viewRef.current;
+    return [(e.clientX - r.left - v.ox) / v.z, -(e.clientY - r.top - v.oy) / v.z];
+  };
+
+  // колесо — масштаб вокруг курсора
+  useEffect(() => {
+    const el = svgRef.current; if (!el) return;
+    const h = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect(), v = viewRef.current;
+      const mx = e.clientX - r.left, my = e.clientY - r.top;
+      const nz = Math.max(0.3, Math.min(80, v.z * Math.exp(-e.deltaY * 0.0015)));
+      const wx = (mx - v.ox) / v.z, wy = (my - v.oy) / v.z;
+      setView({ z: nz, ox: mx - wx * nz, oy: my - wy * nz });
+    };
+    el.addEventListener('wheel', h, { passive: false });
+    return () => el.removeEventListener('wheel', h);
+  }, []);
+
+  /* ---------- вспомогательное ---------- */
+  const ensure = (d: { began: boolean }) => { if (!d.began) { store.begin(); d.began = true; } };
+  const tolW = 9 / z;
+
+  const hitShape = (p: Pt): Shape | null => {
+    const d = store.get(); const order: Kind[] = ['win', 'core', 'hull'];
+    for (const k of order) {
+      const list = d.shapes.filter(s => s.kind === k && !hidden.has(s.id));
+      for (let i = list.length - 1; i >= 0; i--) if (pointInPoly(p, list[i].pts)) return list[i];
+    }
+    return null;
+  };
+
+  function shapeHandles(s: Shape) {
+    const bb = bbox(s.pts), pad = 10 / z;
+    const x0 = bb.x0 - pad, x1 = bb.x1 + pad, y0 = bb.y0 - pad, y1 = bb.y1 + pad, cx = bb.cx, cy = bb.cy;
+    const box: [string, number, number][] = [['nw', x0, y1], ['n', cx, y1], ['ne', x1, y1], ['e', x1, cy], ['se', x1, y0], ['s', cx, y0], ['sw', x0, y0], ['w', x0, cy]];
+    return { bb, box, rect: { x0, x1, y0, y1 }, rot: [cx, y1 + 24 / z] as Pt };
+  }
+
+  const startMove = (s: Shape, p: Pt) => {
+    const d = store.get();
+    const prf = sym ? partnerRef(s, d.shapes) : null;
+    drag.current = { k: 'move', id: s.id, start: p, orig: s.pts.map(q => [...q] as Pt), pr: prf, selfSym: !!prf && prf.otherId === null, began: false };
+  };
+
+  /* ---------- создание объектов ---------- */
+  const buildShapes = (p0: Pt, p1: Pt, click: boolean, pts?: Pt[]): Shape[] => {
+    const axisTol = Math.max(snap, 8 / z);
+    const onAxis = sym && Math.abs(p0[0]) <= axisTol;
+    let pp: Pt[];
+    if (pts) pp = pts;
+    else {
+      const t = templatePts(tpl.id, tpl.n, tpl.trap);
+      let box: [number, number, number, number];
+      if (click) { const h = Math.max(6, ext * 0.14); box = onAxis ? [-h, p0[1] - h, h, p0[1] + h] : [p0[0] - h, p0[1] - h, p0[0] + h, p0[1] + h]; }
+      else if (onAxis) { const hw = Math.abs(p1[0]); box = [-hw, p0[1], hw, p1[1]]; }
+      else box = [p0[0], p0[1], p1[0], p1[1]];
+      if (Math.abs(box[2] - box[0]) < 0.5 || Math.abs(box[3] - box[1]) < 0.5) return [];
+      pp = fitTemplate(t, ...box);
+    }
+    const main: Shape = { id: uid(), kind: newKind, pts: pp };
+    const selfSym = !!matchMirror(pp, pp);
+    if (sym && !selfSym) return [main, { id: uid(), kind: newKind, pts: pp.map(mirrorPt) }];
+    return [main];
+  };
+
+  const commitShapes = (arr: Shape[]) => {
+    if (!arr.length) return;
+    store.edit(d => ({ ...d, shapes: [...d.shapes, ...arr] }));
+    setSel({ t: 'shape', id: arr[0].id });
+  };
+
+  const placePoint = (what: 'small' | 'big' | 'engine', p: Pt) => {
+    const axisTol = Math.max(snap, 8 / z);
+    const onAxis = sym && Math.abs(p[0]) <= axisTol;
+    const x = onAxis ? 0 : p[0], y = p[1];
+    const id1 = uid(), id2 = uid(); const pair = sym && !onAxis;
+    if (what === 'engine') {
+      const w = Math.max(6, Math.round(ext * 0.25));
+      store.edit(d => ({ ...d, engines: [...d.engines, { id: id1, x, y, w }, ...(pair ? [{ id: id2, x: -x, y, w }] : [])] }));
+      setSel({ t: 'engine', id: id1 });
+    } else {
+      const big = what === 'big';
+      store.edit(d => ({ ...d, mounts: [...d.mounts, { id: id1, x, y, dir: 0, half: 180, big }, ...(pair ? [{ id: id2, x: -x, y, dir: 0, half: 180, big }] : [])] }));
+      setSel({ t: 'mount', id: id1 });
+    }
+  };
+
+  const closePen = (pts: Pt[]) => {
+    if (pts.length >= 3) commitShapes(buildShapes([0, 0], [0, 0], false, pts));
+    setPenPts([]);
+  };
+
+  /* ---------- pointer ---------- */
+  const onDown = (e: React.PointerEvent) => {
+    const svg = svgRef.current!; svg.setPointerCapture(e.pointerId);
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    const p = toWorld(e);
+    const g = e.altKey ? 0 : snap, sp: Pt = [snapV(p[0], g), snapV(p[1], g)];
+    if (e.button === 1 || e.button === 2 || space.current) { drag.current = { k: 'pan', sx: e.clientX, sy: e.clientY, ox, oy }; setPanning(true); return; }
+    if (e.button !== 0) return;
+    const d = store.get();
+
+    if (tool === 'shape') { drag.current = { k: 'create', p0: sp, sx: e.clientX, sy: e.clientY, moved: false }; return; }
+    if (tool === 'pen') {
+      if (penPts.length >= 3 && Math.hypot(sp[0] - penPts[0][0], sp[1] - penPts[0][1]) < tolW) { closePen(penPts); return; }
+      setPenPts([...penPts, sp]); return;
+    }
+    if (tool === 'small' || tool === 'big' || tool === 'engine') { placePoint(tool, sp); return; }
+
+    /* --- select --- */
+    if (sel?.t === 'shape') {
+      const s = d.shapes.find(x => x.id === sel.id);
+      if (s && !hidden.has(s.id)) {
+        const prf = sym ? partnerRef(s, d.shapes) : null;
+        const selfSym = !!prf && prf.otherId === null;
+        const orig = s.pts.map(q => [...q] as Pt);
+        const H = shapeHandles(s);
+        for (let i = 0; i < s.pts.length; i++) if (Math.hypot(p[0] - s.pts[i][0], p[1] - s.pts[i][1]) < tolW) { drag.current = { k: 'vertex', id: s.id, i, orig, pr: prf, began: false }; return; }
+        if (!selfSym && Math.hypot(p[0] - H.rot[0], p[1] - H.rot[1]) < tolW) { drag.current = { k: 'rotate', id: s.id, orig, pr: prf, c: [H.bb.cx, H.bb.cy], a0: Math.atan2(p[1] - H.bb.cy, p[0] - H.bb.cx), began: false }; return; }
+        if (s.pts.length <= 24) for (let i = 0; i < s.pts.length; i++) {
+          const a = s.pts[i], b = s.pts[(i + 1) % s.pts.length];
+          if (Math.hypot(p[0] - (a[0] + b[0]) / 2, p[1] - (a[1] + b[1]) / 2) < tolW) { drag.current = { k: 'edge', id: s.id, i, start: p, orig, pr: prf, began: false }; return; }
+        }
+        for (const [h, hx, hy] of H.box) if (Math.hypot(p[0] - hx, p[1] - hy) < tolW) { drag.current = { k: 'scale', id: s.id, h, orig, pr: prf, selfSym, began: false }; return; }
+      }
+    }
+    if (sel?.t === 'mount') {
+      const m = d.mounts.find(x => x.id === sel.id);
+      if (m) {
+        const rd = ext * 0.45, hd = (a: number): Pt => [m!.x + rd * Math.sin((a * Math.PI) / 180), m!.y + rd * Math.cos((a * Math.PI) / 180)];
+        const partner = sym ? pointPartnerId(m!, d.mounts) : null;
+        const full = m!.half >= 179.5;
+        if (!full) {
+          const hh = hd(m!.dir + m!.half), hh2 = hd(m!.dir - m!.half);
+          if (Math.hypot(p[0] - hh[0], p[1] - hh[1]) < tolW || Math.hypot(p[0] - hh2[0], p[1] - hh2[1]) < tolW) { drag.current = { k: 'mhalf', id: m!.id, partner, began: false }; return; }
+          const dh = hd(m!.dir);
+          if (Math.hypot(p[0] - dh[0], p[1] - dh[1]) < tolW) { drag.current = { k: 'mdir', id: m!.id, partner, began: false }; return; }
+        }
+      }
+    }
+    // модули/двигатели
+    for (let i = d.mounts.length - 1; i >= 0; i--) {
+      const m = d.mounts[i]; if (hidden.has(m.id)) continue;
+      if (Math.hypot(p[0] - m.x, p[1] - m.y) < Math.max(mountR(m, ext, z), tolW)) {
+        setSel({ t: 'mount', id: m.id });
+        drag.current = { k: 'point', id: m.id, what: 'mount', start: p, orig: [m.x, m.y], partner: sym ? pointPartnerId(m, d.mounts) : null, began: false }; return;
+      }
+    }
+    for (let i = d.engines.length - 1; i >= 0; i--) {
+      const m = d.engines[i]; if (hidden.has(m.id)) continue;
+      if (Math.hypot(p[0] - m.x, p[1] - m.y) < Math.max(m.w * 0.5, tolW) || (Math.abs(p[0] - m.x) < m.w / 2 && p[1] < m.y && p[1] > m.y - m.w * 1.1)) {
+        setSel({ t: 'engine', id: m.id });
+        drag.current = { k: 'point', id: m.id, what: 'engine', start: p, orig: [m.x, m.y], partner: sym ? pointPartnerId(m, d.engines) : null, began: false }; return;
+      }
+    }
+    const hs = hitShape(p);
+    if (hs) { setSel({ t: 'shape', id: hs.id }); startMove(hs, p); return; }
+    setSel(null);
+    drag.current = { k: 'pan', sx: e.clientX, sy: e.clientY, ox, oy };
+  };
+
+  const onMove = (e: React.PointerEvent) => {
+    const p = toWorld(e); setCursor(p);
+    const d = drag.current; if (!d) return;
+    const g = e.altKey ? 0 : snap, sp: Pt = [snapV(p[0], g), snapV(p[1], g)];
+    switch (d.k) {
+      case 'pan': setView(v => ({ ...v, ox: d.ox + e.clientX - d.sx, oy: d.oy + e.clientY - d.sy })); break;
+      case 'create': {
+        if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 4) d.moved = true;
+        if (d.moved) setGhost(buildShapes(d.p0, sp, false)); break;
+      }
+      case 'move': {
+        let dx = snapV(p[0] - d.start[0], g), dy = snapV(p[1] - d.start[1], g);
+        if (d.selfSym) dx = 0;
+        if (!d.began && dx === 0 && dy === 0) return;
+        ensure(d);
+        store.live(doc => ({ ...doc, shapes: writeShape(doc.shapes, d.id, d.orig.map(q => [q[0] + dx, q[1] + dy] as Pt), d.pr) })); break;
+      }
+      case 'vertex': {
+        ensure(d);
+        const pts = d.orig.map(q => [...q] as Pt); pts[d.i] = sp;
+        store.live(doc => ({ ...doc, shapes: writeShape(doc.shapes, d.id, pts, d.pr, [d.i]) })); break;
+      }
+      case 'edge': {
+        const n = d.orig.length, i = d.i, j = (i + 1) % n, a = d.orig[i], b = d.orig[j];
+        const ex = b[0] - a[0], ey = b[1] - a[1], l = Math.hypot(ex, ey) || 1, nx = -ey / l, ny = ex / l;
+        let mx: number, my: number;
+        if (e.shiftKey) { mx = snapV(p[0] - d.start[0], g); my = snapV(p[1] - d.start[1], g); }
+        else { const t = snapV((p[0] - d.start[0]) * nx + (p[1] - d.start[1]) * ny, g); mx = nx * t; my = ny * t; }
+        ensure(d);
+        const pts = d.orig.map(q => [...q] as Pt); pts[i] = [a[0] + mx, a[1] + my]; pts[j] = [b[0] + mx, b[1] + my];
+        store.live(doc => ({ ...doc, shapes: writeShape(doc.shapes, d.id, pts, d.pr, [i, j]) })); break;
+      }
+      case 'scale': {
+        const bb = bbox(d.orig), h = d.h;
+        const hasX = h.includes('e') || h.includes('w'), hasY = h.includes('n') || h.includes('s');
+        let ax = 0, ay = 0, sx = 1, sy = 1;
+        if (hasX) {
+          if (d.selfSym) { ax = 0; sx = Math.max(0.02, Math.abs(sp[0]) / (bb.w / 2 || 1)); }
+          else { ax = h.includes('e') ? bb.x0 : bb.x1; const mx = h.includes('e') ? bb.x1 : bb.x0; sx = Math.max(0.02, (sp[0] - ax) / (mx - ax || 1)); }
+        }
+        if (hasY) { ay = h.includes('n') ? bb.y0 : bb.y1; const my = h.includes('n') ? bb.y1 : bb.y0; sy = Math.max(0.02, (sp[1] - ay) / (my - ay || 1)); }
+        if (e.shiftKey && hasX && hasY) { const s = Math.max(sx, sy); sx = s; sy = s; }
+        ensure(d);
+        const pts = d.orig.map(q => [ax + (q[0] - ax) * sx, ay + (q[1] - ay) * sy] as Pt);
+        store.live(doc => ({ ...doc, shapes: writeShape(doc.shapes, d.id, pts, d.pr) })); break;
+      }
+      case 'rotate': {
+        let a = Math.atan2(p[1] - d.c[1], p[0] - d.c[0]) - d.a0;
+        if (e.shiftKey) a = Math.round(a / (Math.PI / 12)) * (Math.PI / 12);
+        ensure(d);
+        const pts = d.orig.map(q => rotPt(q, d.c, a));
+        store.live(doc => ({ ...doc, shapes: writeShape(doc.shapes, d.id, pts, d.pr) })); break;
+      }
+      case 'point': {
+        const dx = snapV(p[0] - d.start[0], g), dy = snapV(p[1] - d.start[1], g);
+        if (!d.began && dx === 0 && dy === 0) return;
+        ensure(d);
+        const patch = { x: d.orig[0] + dx, y: d.orig[1] + dy };
+        if (d.what === 'mount') store.live(doc => ({ ...doc, mounts: patchPoint(doc.mounts, d.id, patch, d.partner) }));
+        else store.live(doc => ({ ...doc, engines: patchPoint(doc.engines, d.id, patch, d.partner) }));
+        break;
+      }
+      case 'mdir': case 'mhalf': {
+        const m = store.get().mounts.find(x => x.id === d.id); if (!m) return;
+        let a = (Math.atan2(p[0] - m.x, p[1] - m.y) * 180) / Math.PI;
+        const st = e.shiftKey ? 5 : 1; a = Math.round(a / st) * st;
+        ensure(d);
+        if (d.k === 'mdir') { if (d.partner === 'self') return; store.live(doc => ({ ...doc, mounts: patchPoint(doc.mounts, d.id, { dir: normDeg(a) }, d.partner) })); }
+        else {
+          let h = Math.abs(normDeg(a - m.dir)); h = Math.max(1, Math.min(180, h)); if (h > 172) h = 180;
+          store.live(doc => ({ ...doc, mounts: patchPoint(doc.mounts, d.id, { half: h }, d.partner) }));
+        }
+        break;
+      }
+    }
+  };
+
+  const onUp = (e: React.PointerEvent) => {
+    const d = drag.current; drag.current = null;
+    try { svgRef.current?.releasePointerCapture(e.pointerId); } catch { /* */ }
+    setPanning(false);
+    if (!d) return;
+    if (d.k === 'create') {
+      const p = toWorld(e); const g = e.altKey ? 0 : snap, sp: Pt = [snapV(p[0], g), snapV(p[1], g)];
+      commitShapes(buildShapes(d.p0, sp, !d.moved));
+      setGhost(null);
+    }
+    if (d.k === 'pan' && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 3 && tool === 'select') { /* клик по пустому */ }
+  };
+
+  const onDouble = (e: React.MouseEvent) => {
+    if (tool === 'pen' && penPts.length >= 3) { closePen(penPts.slice(0, -1).length >= 3 ? penPts.slice(0, -1) : penPts); return; }
+    if (tool !== 'select' || sel?.t !== 'shape') return;
+    const d = store.get(), s = d.shapes.find(x => x.id === sel.id); if (!s) return;
+    const p = toWorld(e), prf = sym ? partnerRef(s, d.shapes) : null;
+    for (let i = 0; i < s.pts.length; i++) if (Math.hypot(p[0] - s.pts[i][0], p[1] - s.pts[i][1]) < tolW) {
+      store.edit(doc => ({ ...doc, shapes: removeVertex(doc.shapes, s.id, i, prf) })); return;
+    }
+    for (let i = 0; i < s.pts.length; i++) {
+      const a = s.pts[i], b = s.pts[(i + 1) % s.pts.length];
+      if (Math.hypot(p[0] - (a[0] + b[0]) / 2, p[1] - (a[1] + b[1]) / 2) < tolW) {
+        store.edit(doc => ({ ...doc, shapes: insertVertex(doc.shapes, s.id, i, prf) })); return;
+      }
+    }
+  };
+
+  /* ---------- клавиатура ---------- */
+  useEffect(() => {
+    const kd = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      const P = pr.current, st = P.store, d = st.get();
+      if (e.code === 'Space') { space.current = true; e.preventDefault(); return; }
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.code === 'KeyZ') { e.preventDefault(); e.shiftKey ? st.redo() : st.undo(); return; }
+      if (mod && e.code === 'KeyY') { e.preventDefault(); st.redo(); return; }
+      if (mod && e.code === 'KeyD') { e.preventDefault(); duplicate(); return; }
+      if (mod) return;
+      const keys: Record<string, Tool> = { KeyV: 'select', KeyB: 'shape', KeyP: 'pen', KeyG: 'small', KeyH: 'big', KeyE: 'engine' };
+      if (keys[e.code]) { P.setTool(keys[e.code]); setPenPts([]); return; }
+      if (e.code === 'KeyF') { fit(); return; }
+      if (e.code === 'Escape') { setPenPts([]); setGhost(null); P.setTool('select'); P.setSel(null); return; }
+      if (e.code === 'Enter' && penPts.length >= 3) { closePen(penPts); return; }
+      const s = P.sel; if (!s) return;
+      if (e.code === 'Delete' || e.code === 'Backspace') {
+        e.preventDefault();
+        if (s.t === 'shape') {
+          const sh = d.shapes.find(x => x.id === s.id); if (!sh) return;
+          const prf = P.sym ? partnerRef(sh, d.shapes) : null; const ids = new Set([s.id]); if (prf?.otherId) ids.add(prf.otherId);
+          st.edit(doc => ({ ...doc, shapes: doc.shapes.filter(x => !ids.has(x.id)) }));
+        } else {
+          const list = s.t === 'mount' ? d.mounts : d.engines; const m = list.find(x => x.id === s.id); if (!m) return;
+          const pp = P.sym ? pointPartnerId(m as any, list as any) : null; const ids = new Set([s.id]); if (pp && pp !== 'self') ids.add(pp);
+          if (s.t === 'mount') st.edit(doc => ({ ...doc, mounts: doc.mounts.filter(x => !ids.has(x.id)) }));
+          else st.edit(doc => ({ ...doc, engines: doc.engines.filter(x => !ids.has(x.id)) }));
+        }
+        P.setSel(null); return;
+      }
+      const step = (e.shiftKey ? 5 : 1) * (P.snap || 1);
+      const mv: Record<string, Pt> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
+      if (mv[e.code]) { e.preventDefault(); nudge(mv[e.code][0], mv[e.code][1]); }
+    };
+    const ku = (e: KeyboardEvent) => { if (e.code === 'Space') space.current = false; };
+    window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
+    return () => { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
+  });
+
+  function nudge(dx: number, dy: number) {
+    const P = pr.current, s = P.sel; if (!s) return; const d = P.store.get();
+    if (s.t === 'shape') {
+      const sh = d.shapes.find(x => x.id === s.id); if (!sh) return;
+      const prf = P.sym ? partnerRef(sh, d.shapes) : null; if (prf && prf.otherId === null) dx = 0;
+      P.store.edit(doc => ({ ...doc, shapes: writeShape(doc.shapes, s.id, sh.pts.map(q => [q[0] + dx, q[1] + dy] as Pt), prf) }));
+    } else if (s.t === 'mount') {
+      const m = d.mounts.find(x => x.id === s.id); if (!m) return; const pp = P.sym ? pointPartnerId(m, d.mounts) : null;
+      P.store.edit(doc => ({ ...doc, mounts: patchPoint(doc.mounts, s.id, { x: m.x + dx, y: m.y + dy }, pp) }));
+    } else {
+      const m = d.engines.find(x => x.id === s.id); if (!m) return; const pp = P.sym ? pointPartnerId(m, d.engines) : null;
+      P.store.edit(doc => ({ ...doc, engines: patchPoint(doc.engines, s.id, { x: m.x + dx, y: m.y + dy }, pp) }));
+    }
+  }
+
+  function duplicate() {
+    const P = pr.current, s = P.sel; if (!s) return; const d = P.store.get(); const off = Math.max(4, P.snap * 4);
+    if (s.t === 'shape') {
+      const sh = d.shapes.find(x => x.id === s.id); if (!sh) return;
+      const prf = P.sym ? partnerRef(sh, d.shapes) : null;
+      const a: Shape = { id: uid(), kind: sh.kind, pts: sh.pts.map(q => [q[0] + (prf?.otherId === null ? 0 : off), q[1] - off] as Pt) };
+      const add = [a];
+      if (prf?.otherId) add.push({ id: uid(), kind: sh.kind, pts: a.pts.map(mirrorPt) });
+      P.store.edit(doc => ({ ...doc, shapes: [...doc.shapes, ...add] })); P.setSel({ t: 'shape', id: a.id });
+    } else if (s.t === 'mount') {
+      const m = d.mounts.find(x => x.id === s.id); if (!m) return;
+      const nm = { ...m, id: uid(), x: m.x + (Math.abs(m.x) < 0.05 ? 0 : off), y: m.y - off }; const add = [nm];
+      if (P.sym && Math.abs(m.x) >= 0.05) add.push({ ...nm, id: uid(), x: -nm.x, dir: -nm.dir });
+      P.store.edit(doc => ({ ...doc, mounts: [...doc.mounts, ...add] })); P.setSel({ t: 'mount', id: nm.id });
+    } else {
+      const m = d.engines.find(x => x.id === s.id); if (!m) return;
+      const nm = { ...m, id: uid(), x: m.x + (Math.abs(m.x) < 0.05 ? 0 : off), y: m.y - off }; const add = [nm];
+      if (P.sym && Math.abs(m.x) >= 0.05) add.push({ ...nm, id: uid(), x: -nm.x });
+      P.store.edit(doc => ({ ...doc, engines: [...doc.engines, ...add] })); P.setSel({ t: 'engine', id: nm.id });
+    }
+  }
+
+  /* ---------- рендер ---------- */
+  const gridLines = () => {
+    if (!showGrid) return null;
+    let step = 1; const mults = [1, 2, 5];
+    for (let k = 0; step * z < 9 && k < 20; k++) step = mults[(k + 1) % 3] * Math.pow(10, Math.floor((k + 1) / 3));
+    const x0 = -ox / z, x1 = (size.w - ox) / z, y1 = oy / z, y0 = -(size.h - oy) / z;
+    const out: React.ReactNode[] = [];
+    for (let x = Math.ceil(x0 / step) * step, c = 0; x <= x1 && c < 400; x += step, c++) out.push(<line key={'x' + x} x1={x} x2={x} y1={y0} y2={y1} stroke={x % (step * 5) === 0 ? 'rgba(120,160,220,0.22)' : 'rgba(120,160,220,0.09)'} strokeWidth={1} vectorEffect="non-scaling-stroke" />);
+    for (let y = Math.ceil(y0 / step) * step, c = 0; y <= y1 && c < 400; y += step, c++) out.push(<line key={'y' + y} y1={y} y2={y} x1={x0} x2={x1} stroke={y % (step * 5) === 0 ? 'rgba(120,160,220,0.22)' : 'rgba(120,160,220,0.09)'} strokeWidth={1} vectorEffect="non-scaling-stroke" />);
+    return out;
+  };
+
+  const selShape = sel?.t === 'shape' ? ship.shapes.find(s => s.id === sel.id) : null;
+  const selMount = sel?.t === 'mount' ? ship.mounts.find(m => m.id === sel.id) : null;
+  const hSz = 5 / z;
+  const cur = panning ? 'grabbing' : tool === 'select' ? 'default' : 'crosshair';
+
+  return (
+    <div ref={wrapRef} className="relative w-full h-full overflow-hidden bg-[#070b13] select-none">
+      <svg
+        ref={svgRef} width={size.w} height={size.h} style={{ cursor: cur, touchAction: 'none' }}
+        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={() => setCursor(null)}
+        onDoubleClick={onDouble} onContextMenu={e => e.preventDefault()}
+      >
+        <g transform={`translate(${ox} ${oy}) scale(${z} ${-z})`}>
+          {gridLines()}
+          {underlay && (
+            <image href={underlay.src} transform="scale(1,-1)" x={-underlay.size / 2 + underlay.dx} y={-(underlay.size / underlay.aspect) / 2 - underlay.dy}
+              width={underlay.size} height={underlay.size / underlay.aspect} opacity={underlay.opacity} preserveAspectRatio="none" style={{ pointerEvents: 'none' }} />
+          )}
+          {/* оси */}
+          <line x1={0} x2={0} y1={-1e4} y2={1e4} stroke={sym ? 'rgba(255,90,160,0.9)' : 'rgba(255,255,255,0.18)'} strokeWidth={sym ? 1.5 : 1} strokeDasharray={sym ? '6 4' : undefined} vectorEffect="non-scaling-stroke" />
+          <line x1={-1e4} x2={1e4} y1={0} y2={0} stroke="rgba(255,255,255,0.12)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+          <circle cx={0} cy={0} r={ext} fill="none" stroke="rgba(255,255,255,0.25)" strokeDasharray="5 5" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+
+          <ShipArt doc={ship} z={z} hidden={hidden} selId={sel && sel.t !== 'shape' ? sel.id : null} showArcs={showArcs} />
+
+          {/* выделенная фигура */}
+          {selShape && !hidden.has(selShape.id) && (() => {
+            const H = shapeHandles(selShape);
+            const selfSymNow = sym && !!matchMirror(selShape.pts, selShape.pts);
+            return (
+              <g>
+                <polygon points={selShape.pts.map(p => p.join(',')).join(' ')} fill="rgba(80,200,255,0.10)" stroke="#4cc9ff" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+                <rect x={H.rect.x0} y={H.rect.y0} width={H.rect.x1 - H.rect.x0} height={H.rect.y1 - H.rect.y0} fill="none" stroke="rgba(76,201,255,0.5)" strokeDasharray="4 3" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+                {H.box.map(([h, x, y]) => <rect key={h} x={x - hSz} y={y - hSz} width={hSz * 2} height={hSz * 2} fill="#0b1220" stroke="#4cc9ff" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />)}
+                {!selfSymNow && (<><line x1={H.bb.cx} y1={H.rect.y1} x2={H.rot[0]} y2={H.rot[1]} stroke="#4cc9ff" strokeWidth={1} vectorEffect="non-scaling-stroke" /><circle cx={H.rot[0]} cy={H.rot[1]} r={hSz} fill="#4cc9ff" stroke="#fff" strokeWidth={1} vectorEffect="non-scaling-stroke" /></>)}
+                {selShape.pts.length <= 24 && selShape.pts.map((a, i) => { const b = selShape.pts[(i + 1) % selShape.pts.length]; const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; return <polygon key={'e' + i} points={`${mx - hSz},${my} ${mx},${my + hSz} ${mx + hSz},${my} ${mx},${my - hSz}`} fill="#ffd54a" stroke="#000" strokeOpacity={0.6} strokeWidth={1} vectorEffect="non-scaling-stroke" />; })}
+                {selShape.pts.map((p, i) => <circle key={'v' + i} cx={p[0]} cy={p[1]} r={hSz * 0.95} fill="#fff" stroke="#0b1220" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />)}
+              </g>
+            );
+          })()}
+
+          {/* углы обзора модуля */}
+          {selMount && selMount.half < 179.5 && (() => {
+            const rd = ext * 0.45; const pt = (a: number): Pt => [selMount.x + rd * Math.sin((a * Math.PI) / 180), selMount.y + rd * Math.cos((a * Math.PI) / 180)];
+            const a = pt(selMount.dir + selMount.half), b = pt(selMount.dir - selMount.half), c = pt(selMount.dir);
+            return (
+              <g>
+                <line x1={selMount.x} y1={selMount.y} x2={c[0]} y2={c[1]} stroke="#fff" strokeDasharray="3 3" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+                <polygon points={`${c[0] - hSz},${c[1]} ${c[0]},${c[1] + hSz} ${c[0] + hSz},${c[1]} ${c[0]},${c[1] - hSz}`} fill="#ffd54a" stroke="#000" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+                {[a, b].map((q, i) => <circle key={i} cx={q[0]} cy={q[1]} r={hSz} fill="#ff6b6b" stroke="#fff" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />)}
+              </g>
+            );
+          })()}
+          {selMount && selMount.half >= 179.5 && <circle cx={selMount.x} cy={selMount.y} r={mountR(selMount, ext, z) + 3 / z} fill="none" stroke="#fff" strokeWidth={1.5} strokeDasharray="3 2" vectorEffect="non-scaling-stroke" />}
+          {sel?.t === 'engine' && (() => { const e = ship.engines.find(x => x.id === sel.id); return e ? <circle cx={e.x} cy={e.y} r={Math.max(e.w * 0.6, 5 / z)} fill="none" stroke="#fff" strokeWidth={1.5} strokeDasharray="3 2" vectorEffect="non-scaling-stroke" /> : null; })()}
+
+          {/* призрак создаваемой фигуры */}
+          {ghost?.map(s => <polygon key={s.id} points={s.pts.map(p => p.join(',')).join(' ')} fill={MC[s.kind]} fillOpacity={0.6} stroke="#4cc9ff" strokeWidth={1.5} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />)}
+          {/* перо */}
+          {tool === 'pen' && penPts.length > 0 && (
+            <g>
+              <polyline points={[...penPts, ...(cursor ? [[snapV(cursor[0], snap), snapV(cursor[1], snap)]] : [])].map(p => p.join(',')).join(' ')} fill="rgba(76,201,255,0.1)" stroke="#4cc9ff" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+              {penPts.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={hSz} fill={i === 0 ? '#ffd54a' : '#fff'} stroke="#000" strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
+            </g>
+          )}
+          {/* курсор-превью точки */}
+          {cursor && (tool === 'small' || tool === 'big') && <circle cx={snapV(cursor[0], snap)} cy={snapV(cursor[1], snap)} r={ext * (tool === 'big' ? 0.15 : 0.085)} fill={tool === 'big' ? MC.big : MC.small} fillOpacity={0.4} />}
+        </g>
+
+        {/* подпись оси симметрии */}
+        <text x={ox + 8} y={size.h - 10} fill={sym ? '#ff74b4' : 'rgba(255,255,255,0.3)'} fontSize={11} style={{ fontFamily: 'ui-monospace,monospace' }}>{sym ? 'ось симметрии X=0' : 'ось X=0'}</text>
+        <text x={ox + 8} y={oy - ext * z - 6} fill="rgba(255,255,255,0.35)" fontSize={11} style={{ fontFamily: 'ui-monospace,monospace' }}>радиус ext = {ext.toFixed(1)}</text>
+        <g transform={`translate(${ox} ${oy - ext * z - 28})`} fill="rgba(160,200,240,0.8)" style={{ fontFamily: 'ui-monospace,monospace' }}>
+          <text x={0} y={0} fontSize={12} textAnchor="middle">▲ НОС (вперёд)</text>
+        </g>
+      </svg>
+
+      <div className="absolute left-3 bottom-3 text-[11px] font-mono text-slate-400 bg-black/50 rounded px-2 py-1 pointer-events-none">
+        {cursor ? `x ${snapV(cursor[0], 0.1).toFixed(1)}  y ${snapV(cursor[1], 0.1).toFixed(1)}` : '—'} · zoom {z.toFixed(1)}×
+      </div>
+      <div className="absolute right-3 bottom-3 flex gap-1">
+        <button className="btn" onClick={() => setView(v => ({ ...v, z: Math.min(80, v.z * 1.25), ox: size.w / 2 - ((size.w / 2 - v.ox) / v.z) * v.z * 1.25, oy: size.h / 2 - ((size.h / 2 - v.oy) / v.z) * v.z * 1.25 }))}>＋</button>
+        <button className="btn" onClick={() => setView(v => ({ ...v, z: Math.max(0.3, v.z / 1.25), ox: size.w / 2 - ((size.w / 2 - v.ox) / v.z) * (v.z / 1.25), oy: size.h / 2 - ((size.h / 2 - v.oy) / v.z) * (v.z / 1.25) }))}>－</button>
+        <button className="btn" onClick={fit}>Вписать (F)</button>
+      </div>
+      <div className="absolute left-3 top-3 text-[11px] text-slate-500 pointer-events-none max-w-[60%] leading-snug">
+        {tool === 'select' && 'ЛКМ — выбрать/двигать · пустое место — панорама · колесо — зум · Shift — пропорции/шаг 15° · Alt — без сетки · Ctrl+D — дубль · двойной клик по ◆ — добавить вершину, по ○ — удалить'}
+        {tool === 'shape' && 'Тяните, чтобы нарисовать фигуру по рамке (клик — стандартный размер). В режиме симметрии старт на оси даёт центральную фигуру.'}
+        {tool === 'pen' && 'Кликайте по вершинам. Замкнуть: клик по жёлтой первой точке, Enter или двойной клик. Esc — отмена.'}
+        {(tool === 'small' || tool === 'big') && 'Клик — поставить точку модуля. В режиме симметрии ставится пара.'}
+        {tool === 'engine' && 'Клик — поставить точку крепления двигателя (факел направлен назад).'}
+      </div>
+    </div>
+  );
+}
+.
+=== C:\Users\DSIML\Desktop\Новая папка (4)\src\components\Modals.tsx ===
+import { useMemo, useState } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ShipDoc } from '../types';
+import { buildAllTs, buildExport, ENGINE_PATCH, ExportMode } from '../lib/exporter';
+import { parseImport } from '../lib/ship';
+import { ShipArt } from './ShipArt';
+import { extOf, shipKey } from '../lib/ship';
+
+const Modal = ({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) => (
+  <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onMouseDown={e => e.target === e.currentTarget && onClose()}>
+    <div className={'bg-[#0b1322] border border-slate-700 rounded-xl shadow-2xl flex flex-col max-h-[92vh] w-full ' + (wide ? 'max-w-5xl' : 'max-w-xl')}>
+      <div className="flex items-center px-4 py-3 border-b border-slate-800">
+        <h2 className="font-semibold text-slate-100 flex-1">{title}</h2>
+        <button className="text-slate-400 hover:text-white text-lg leading-none" onClick={onClose}>✕</button>
+      </div>
+      <div className="p-4 overflow-auto">{children}</div>
+    </div>
+  </div>
+);
+
+function download(name: string, text: string, mime = 'text/plain') {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: mime })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+export function shipSvg(d: ShipDoc, withArcs = true) {
+  const ext = extOf(d.shapes), pad = ext * 0.55;
+  const lo = -ext - pad, sz = (ext + pad) * 2;
+  return renderToStaticMarkup(
+    <svg xmlns="http://www.w3.org/2000/svg" width={512} height={512} viewBox={`${lo} ${lo} ${sz} ${sz}`}>
+      <g transform="scale(1,-1)"><ShipArt doc={d} z={512 / sz} showArcs={withArcs} /></g>
+    </svg>,
+  );
+}
+
+const MODES: { id: ExportMode; title: string; sub: string; color: string }[] = [
+  { id: 'shape', title: '1 · Только фигура', sub: 'Полигоны корпуса / ядра / кабины (hull, core, win). Без модулей и двигателей.', color: '#8c9199' },
+  { id: 'game', title: '2 · Игровой объект', sub: 'Фигура + точки модулей (малые/огромные, углы обзора) + двигатели. Строка RAW для ships.ts.', color: '#3ddc6b' },
+  { id: 'full', title: '3 · Полный экспорт', sub: 'Всё из п.2 + название, описание, класс, уровень, цена, корпусные модули и вся таблица характеристик.', color: '#b562ff' },
+];
+
+export function ExportModal({ ship, all, onClose }: { ship: ShipDoc; all: ShipDoc[]; onClose: () => void }) {
+  const [mode, setMode] = useState<ExportMode>('game');
+  const [fmt, setFmt] = useState<'ts' | 'json'>('ts');
+  const [scope, setScope] = useState<'one' | 'all'>('one');
+  const [dec, setDec] = useState(1);
+  const [copied, setCopied] = useState(false);
+  const [showPatch, setShowPatch] = useState(false);
+
+  const text = useMemo(() => {
+    if (scope === 'one') return buildExport(ship, mode, fmt, { dec });
+    if (fmt === 'ts') return buildAllTs(all, mode, dec);
+    return JSON.stringify(all.map(s => JSON.parse(buildExport(s, mode, 'json', { dec }))), null, 2);
+  }, [ship, all, mode, fmt, scope, dec]);
+
+  const copy = async () => { try { await navigator.clipboard.writeText(text); } catch { /* */ } setCopied(true); setTimeout(() => setCopied(false), 1400); };
+  const fname = (scope === 'one' ? shipKey(ship) : 'miners') + '.' + mode + (fmt === 'ts' ? '.ts' : '.json');
+  const png = () => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'); c.width = c.height = 1024; const ctx = c.getContext('2d')!;
+      ctx.drawImage(img, 0, 0, 1024, 1024);
+      c.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = shipKey(ship) + '.png'; a.click(); });
+    };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(shipSvg(ship));
+  };
+
+  return (
+    <Modal title="Экспорт корабля" onClose={onClose} wide>
+      <div className="grid md:grid-cols-3 gap-2 mb-3">
+        {MODES.map(m => (
+          <button key={m.id} onClick={() => setMode(m.id)} className={'text-left rounded-lg border p-3 transition ' + (mode === m.id ? 'bg-slate-800/80' : 'bg-slate-900/40 hover:bg-slate-800/40 border-slate-700')} style={mode === m.id ? { borderColor: m.color, boxShadow: `0 0 0 1px ${m.color}55` } : undefined}>
+            <div className="font-semibold text-sm" style={{ color: m.color }}>{m.title}</div>
+            <div className="text-[11px] text-slate-400 mt-1 leading-snug">{m.sub}</div>
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 mb-2 text-xs">
+        <div className="flex gap-1">
+          <button className={'btn ' + (fmt === 'ts' ? 'on' : '')} onClick={() => setFmt('ts')}>TypeScript (ships.ts)</button>
+          <button className={'btn ' + (fmt === 'json' ? 'on' : '')} onClick={() => setFmt('json')}>JSON</button>
+        </div>
+        <div className="flex gap-1">
+          <button className={'btn ' + (scope === 'one' ? 'on' : '')} onClick={() => setScope('one')}>Этот корабль</button>
+          <button className={'btn ' + (scope === 'all' ? 'on' : '')} onClick={() => setScope('all')}>Вся библиотека ({all.length})</button>
+        </div>
+        <label className="flex items-center gap-1 text-slate-400">Округление
+          <select className="inp !w-auto" value={dec} onChange={e => setDec(+e.target.value)}>
+            <option value={0}>целые</option><option value={1}>0.1</option><option value={2}>0.01</option>
+          </select>
+        </label>
+        <div className="flex-1" />
+        <button className="btn" onClick={() => download(shipKey(ship) + '.svg', shipSvg(ship), 'image/svg+xml')}>SVG</button>
+        <button className="btn" onClick={png}>PNG</button>
+        <button className="btn" onClick={() => download(fname, text, fmt === 'json' ? 'application/json' : 'text/plain')}>⬇ Скачать</button>
+        <button className="btn primary" onClick={copy}>{copied ? '✓ Скопировано' : 'Копировать'}</button>
+      </div>
+      <textarea readOnly value={text} spellCheck={false} className="w-full h-[40vh] bg-[#050a14] border border-slate-800 rounded-lg p-3 font-mono text-[11px] leading-relaxed text-slate-300 outline-none resize-none" />
+      <div className="mt-3 text-[11px] text-slate-400 leading-relaxed space-y-1.5">
+        <p>• Координаты в формате игры: <code>x</code> — вправо, <code>y</code> — вперёд, нос — вверх. Модуль: <code>[x, y, направление°, полуугол°]</code> (180 = круговой обзор). Игра сама нормирует чертёж на радиус <code>ext</code> = {extOf(ship.shapes).toFixed(2)}.</p>
+        <p>• Строку из режимов 1–2 вставляйте внутрь <code>RAW</code> в <code>src/game/ships.ts</code>; ключ = класс + уровень (<code>{shipKey(ship)}</code>). Для режима 3 дополнительно подставьте название в <code>CLS_NAMES</code>.</p>
+        {mode !== 'shape' && (
+          <p>• В текущем коде игры нет точек двигателей — они идут 6-м параметром <code>R(…)</code>. Чтобы игра их читала, нужен небольшой патч:{' '}
+            <button className="underline text-sky-400" onClick={() => setShowPatch(!showPatch)}>{showPatch ? 'скрыть' : 'показать патч'}</button></p>
+        )}
+        {showPatch && mode !== 'shape' && (
+          <div className="relative">
+            <pre className="bg-[#050a14] border border-slate-800 rounded-lg p-3 overflow-auto text-[11px] text-slate-300 max-h-64">{ENGINE_PATCH}</pre>
+            <button className="btn absolute top-2 right-2" onClick={() => navigator.clipboard?.writeText(ENGINE_PATCH)}>Копировать патч</button>
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+const RAW_URL = 'https://raw.githubusercontent.com/pierredunne/ships/refs/heads/main/all_code.txt';
+
+export function ImportModal({ onClose, onAdd, onReplace }: { onClose: () => void; onAdd: (s: ShipDoc[]) => void; onReplace: (s: ShipDoc[]) => void }) {
+  const [text, setText] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = (mode: 'add' | 'replace', src = text) => {
+    try { const r = parseImport(src); (mode === 'add' ? onAdd : onReplace)(r.ships); setMsg({ ok: true, t: r.note }); setTimeout(onClose, 700); }
+    catch (e: any) { setMsg({ ok: false, t: 'Ошибка разбора: ' + (e?.message || e) }); }
+  };
+  const fromRepo = async () => {
+    setBusy(true); setMsg(null);
+    try { const r = await fetch(RAW_URL); const t = await r.text(); setText(t); run('replace', t); }
+    catch (e: any) { setMsg({ ok: false, t: 'Не удалось загрузить репозиторий: ' + (e?.message || e) }); }
+    setBusy(false);
+  };
+  return (
+    <Modal title="Импорт кораблей" onClose={onClose}>
+      <p className="text-xs text-slate-400 mb-2 leading-relaxed">Вставьте содержимое <code>ships.ts</code> (или только блок <code>RAW</code> / строки <code>cargo1: R(…)</code>), либо JSON из этого редактора (режимы 2–3).</p>
+      <textarea value={text} onChange={e => setText(e.target.value)} spellCheck={false} placeholder="worker3: R([[[…]]], …)," className="w-full h-56 bg-[#050a14] border border-slate-800 rounded-lg p-3 font-mono text-[11px] text-slate-300 outline-none resize-none" />
+      <div className="flex flex-wrap gap-2 mt-3 items-center">
+        <label className="btn cursor-pointer">Файл…<input type="file" accept=".ts,.txt,.json" className="hidden" onChange={async e => { const f = e.target.files?.[0]; if (f) setText(await f.text()); }} /></label>
+        <button className="btn" disabled={busy} onClick={fromRepo}>{busy ? 'Загрузка…' : '⟳ Чертежи из GitHub (pierredunne/ships)'}</button>
+        <div className="flex-1" />
+        <button className="btn" disabled={!text.trim()} onClick={() => run('add')}>Добавить в библиотеку</button>
+        <button className="btn primary" disabled={!text.trim()} onClick={() => run('replace')}>Заменить библиотеку</button>
+      </div>
+      {msg && <div className={'mt-3 text-xs rounded px-2 py-1.5 border ' + (msg.ok ? 'text-emerald-300 border-emerald-500/40 bg-emerald-950/30' : 'text-red-300 border-red-500/40 bg-red-950/30')}>{msg.t}</div>}
+    </Modal>
+  );
+}
+.
+=== C:\Users\DSIML\Desktop\Новая папка (4)\src\components\Panels.tsx ===
+import { useEffect, useRef, useState } from 'react';
+import { CLS_LIST, CLS_RU, Cls, Kind, KIND_COLOR, KIND_RU, Mount, Pt, Sel, ShipDoc, StatKey } from '../types';
+import { Store } from './Canvas';
+import { bbox, mirrorPt, uid } from '../lib/geom';
+import { partnerRef, patchPoint, pointPartnerId, writeShape } from '../lib/edit';
+import { autoStats, CLS_DESC, CLS_NAMES, extOf, finalStats, shipKey, STAT_LABELS, STAT_ORDER } from '../lib/ship';
+import { Issue } from '../lib/validate';
+import { GAME_RAW } from '../data/gameRaw';
+
+/* ---------- числовое поле с историей ---------- */
+export function NumField({ value, onChange, step = 1, min, max, label, disabled }: {
+  value: number; onChange: (v: number, first: boolean) => void; step?: number; min?: number; max?: number; label?: string; disabled?: boolean;
+}) {
+  const first = useRef(true);
+  const [txt, setTxt] = useState<string>(String(Math.round(value * 100) / 100));
+  const focused = useRef(false);
+  useEffect(() => { if (!focused.current) setTxt(String(Math.round(value * 100) / 100)); }, [value]);
+  return (
+    <label className="block">
+      {label && <span className="lbl">{label}</span>}
+      <input
+        className="inp" type="number" step={step} min={min} max={max} value={txt} disabled={disabled}
+        onFocus={() => { focused.current = true; first.current = true; }}
+        onBlur={() => { focused.current = false; setTxt(String(Math.round(value * 100) / 100)); }}
+        onChange={e => {
+          setTxt(e.target.value); let v = parseFloat(e.target.value); if (!isFinite(v)) return;
+          if (min !== undefined) v = Math.max(min, v); if (max !== undefined) v = Math.min(max, v);
+          onChange(v, first.current); first.current = false;
+        }}
+      />
+    </label>
+  );
+}
+
+/* ---------- инспектор выбранного объекта ---------- */
+export function Inspector({ ship, store, sel, setSel, sym }: { ship: ShipDoc; store: Store; sel: Sel; setSel: (s: Sel) => void; sym: boolean }) {
+  if (!sel) return <Hint />;
+  const apply = (first: boolean, fn: (d: ShipDoc) => ShipDoc) => { if (first) store.begin(); store.live(fn); };
+
+  if (sel.t === 'shape') {
+    const s = ship.shapes.find(x => x.id === sel.id); if (!s) return <Hint />;
+    const bb = bbox(s.pts);
+    const setBox = (nx: { cx?: number; cy?: number; w?: number; h?: number }, first: boolean) => {
+      const sx = nx.w !== undefined ? Math.max(0.1, nx.w) / (bb.w || 1) : 1, sy = nx.h !== undefined ? Math.max(0.1, nx.h) / (bb.h || 1) : 1;
+      const tx = nx.cx !== undefined ? nx.cx : bb.cx, ty = nx.cy !== undefined ? nx.cy : bb.cy;
+      const pts = s.pts.map(p => [tx + (p[0] - bb.cx) * sx, ty + (p[1] - bb.cy) * sy] as Pt);
+      apply(first, d => ({ ...d, shapes: writeShape(d.shapes, s.id, pts, sym ? partnerRef(s, d.shapes) : null) }));
+    };
+    const setKind = (k: Kind) => {
+      const prf = sym ? partnerRef(s, ship.shapes) : null;
+      store.edit(d => ({ ...d, shapes: d.shapes.map(x => (x.id === s.id || (prf?.otherId && x.id === prf.otherId) ? { ...x, kind: k } : x)) }));
+    };
+    const mirrorCopy = () => {
+      const t = { id: uid(), kind: s.kind, pts: s.pts.map(mirrorPt) };
+      store.edit(d => ({ ...d, shapes: [...d.shapes, t] })); setSel({ t: 'shape', id: t.id });
+    };
+    const flip = () => store.edit(d => ({ ...d, shapes: d.shapes.map(x => (x.id === s.id ? { ...x, pts: x.pts.map(p => [2 * bb.cx - p[0], p[1]] as Pt) } : x)) }));
+    return (
+      <div className="space-y-2">
+        <div className="panel-h !mt-0">Фигура · {s.pts.length} вершин</div>
+        <div className="flex gap-1">
+          {(['hull', 'core', 'win'] as Kind[]).map(k => (
+            <button key={k} className={'btn flex-1 ' + (s.kind === k ? 'on' : '')} onClick={() => setKind(k)}>
+              <span className="inline-block w-2.5 h-2.5 rounded-sm mr-1 align-middle border border-white/30" style={{ background: KIND_COLOR[k] }} />{KIND_RU[k]}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <NumField label="Центр X" value={bb.cx} onChange={(v, f) => setBox({ cx: v }, f)} />
+          <NumField label="Центр Y" value={bb.cy} onChange={(v, f) => setBox({ cy: v }, f)} />
+          <NumField label="Ширина" value={bb.w} min={0.1} onChange={(v, f) => setBox({ w: v }, f)} />
+          <NumField label="Высота" value={bb.h} min={0.1} onChange={(v, f) => setBox({ h: v }, f)} />
+        </div>
+        <div className="flex flex-wrap gap-1">
+          <button className="btn" onClick={flip}>⇆ Отразить</button>
+          <button className="btn" onClick={mirrorCopy}>⧉ Зеркальная копия</button>
+          <button className="btn danger" onClick={() => { store.edit(d => ({ ...d, shapes: d.shapes.filter(x => x.id !== s.id) })); setSel(null); }}>Удалить</button>
+        </div>
+        <p className="text-[11px] text-slate-500 leading-snug">Тяните ○ вершины, ◆ рёбра (ребро двигается по нормали, Shift — свободно), □ рамку — масштаб, ● сверху — поворот. Двойной клик: ◆ добавляет вершину, ○ удаляет.</p>
+      </div>
+    );
+  }
+
+  if (sel.t === 'mount') {
+    const m = ship.mounts.find(x => x.id === sel.id); if (!m) return <Hint />;
+    const idx = ship.mounts.indexOf(m);
+    const set = (patch: Partial<Mount>, first = true) => apply(first, d => { const cm = d.mounts.find(x => x.id === m.id)!; return { ...d, mounts: patchPoint(d.mounts, m.id, patch, sym ? pointPartnerId(cm, d.mounts) : null) }; });
+    const full = m.half >= 179.5;
+    return (
+      <div className="space-y-2">
+        <div className="panel-h !mt-0">Модуль #{idx + 1} · <span style={{ color: m.big ? '#b562ff' : '#3ddc6b' }}>{m.big ? 'огромный (фиолетовый)' : 'малый (зелёный)'}</span></div>
+        <div className="flex gap-1">
+          <button className={'btn flex-1 ' + (!m.big ? 'on' : '')} onClick={() => set({ big: false })}>Малый</button>
+          <button className={'btn flex-1 ' + (m.big ? 'on' : '')} onClick={() => set({ big: true })}>Огромный</button>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <NumField label="X" value={m.x} onChange={(v, f) => set({ x: v }, f)} />
+          <NumField label="Y" value={m.y} onChange={(v, f) => set({ y: v }, f)} />
+          <NumField label="Направление °" value={m.dir} min={-180} max={180} disabled={full} onChange={(v, f) => set({ dir: v }, f)} />
+          <NumField label="Полуугол °" value={m.half} min={1} max={180} onChange={(v, f) => set({ half: v }, f)} />
+        </div>
+        <div className="flex flex-wrap gap-1">
+          <button className={'btn ' + (full ? 'on' : '')} onClick={() => set({ half: 180, dir: 0 })}>360°</button>
+          <button className="btn" onClick={() => set({ half: 90, dir: 0 })}>Вперёд 180°</button>
+          <button className="btn" onClick={() => set({ half: 50, dir: 0 })}>Вперёд 100°</button>
+          <button className="btn" onClick={() => set({ half: 80, dir: m.x < 0 ? -70 : 70 })}>В сторону</button>
+        </div>
+        <p className="text-[11px] text-slate-500">Порядок в экспорте: сначала все малые, затем огромные (как в игре: <code>small</code>, <code>huge</code>). Индекс модуля = номер на точке в сохранениях игроков.</p>
+        <button className="btn danger" onClick={() => { store.edit(d => ({ ...d, mounts: d.mounts.filter(x => x.id !== m.id) })); setSel(null); }}>Удалить</button>
+      </div>
+    );
+  }
+
+  const e = ship.engines.find(x => x.id === sel.id); if (!e) return <Hint />;
+  const setE = (patch: Partial<typeof e>, first = true) => apply(first, d => { const ce = d.engines.find(x => x.id === e.id)!; return { ...d, engines: patchPoint(d.engines, e.id, patch, sym ? pointPartnerId(ce, d.engines) : null) }; });
+  return (
+    <div className="space-y-2">
+      <div className="panel-h !mt-0">Двигатель · точка крепления</div>
+      <div className="grid grid-cols-3 gap-2">
+        <NumField label="X" value={e.x} onChange={(v, f) => setE({ x: v }, f)} />
+        <NumField label="Y" value={e.y} onChange={(v, f) => setE({ y: v }, f)} />
+        <NumField label="Ширина" value={e.w} min={1} onChange={(v, f) => setE({ w: v }, f)} />
+      </div>
+      <p className="text-[11px] text-slate-500">Точка = центр сопла. Факел всегда направлен назад (вниз), корабль смотрит вверх.</p>
+      <button className="btn danger" onClick={() => { store.edit(d => ({ ...d, engines: d.engines.filter(x => x.id !== e.id) })); setSel(null); }}>Удалить</button>
+    </div>
+  );
+}
+
+const Hint = () => (
+  <div className="text-xs text-slate-500 leading-relaxed space-y-2">
+    <p>Выберите объект на холсте или в списке слоёв.</p>
+    <ul className="list-disc pl-4 space-y-1">
+      <li><b className="text-slate-300">B</b> — фигуры (многоугольники, круг, трапеция…), <b className="text-slate-300">P</b> — перо</li>
+      <li><b className="text-green-400">G</b> — малый модуль, <b className="text-purple-400">H</b> — огромный, <b className="text-sky-400">E</b> — двигатель</li>
+      <li><b className="text-slate-300">V</b> — выбор, <b className="text-slate-300">F</b> — вписать, <b className="text-slate-300">Del</b> — удалить</li>
+      <li>Ctrl+Z / Ctrl+Shift+Z — отмена / возврат</li>
+      <li>Стрелки — сдвиг на шаг сетки</li>
+    </ul>
+  </div>
+);
+
+/* ---------- параметры корабля ---------- */
+export function ShipPanel({ ship, store, allShips }: { ship: ShipDoc; store: Store; allShips: ShipDoc[] }) {
+  const { auto, final } = finalStats(ship);
+  const key = shipKey(ship);
+  const inGame = !!GAME_RAW[key];
+  const dup = allShips.filter(s => s.id !== ship.id && shipKey(s) === key).length;
+  const upd = (patch: Partial<ShipDoc>, first = true) => { if (first) store.begin(); store.live(d => ({ ...d, ...patch })); };
+  const setOv = (k: StatKey, v: number | null, first: boolean) => {
+    if (first) store.begin();
+    store.live(d => { const o = { ...d.overrides }; if (v === null) delete o[k]; else o[k] = v; return { ...d, overrides: o }; });
+  };
+  const fmt = (k: StatKey, v: number) => (['speed', 'accel', 'regen', 'radius', 'range'].includes(k) ? v.toFixed(1) : k === 'turn' || k === 'jspeed' ? v.toFixed(2) : String(Math.round(v)));
+  return (
+    <div className="space-y-2">
+      <div className="panel-h !mt-0">Идентификация</div>
+      <label className="block"><span className="lbl">Название</span>
+        <input className="inp" value={ship.name} onFocus={() => store.begin()} onChange={e => upd({ name: e.target.value }, false)} />
+      </label>
+      <label className="block"><span className="lbl">Описание</span>
+        <textarea className="inp h-14 resize-none" value={ship.desc} onFocus={() => store.begin()} onChange={e => upd({ desc: e.target.value }, false)} />
+      </label>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="block"><span className="lbl">Класс</span>
+          <select className="inp" value={ship.cls} onChange={e => { const c = e.target.value as Cls; store.edit(d => ({ ...d, cls: c, name: CLS_NAMES[d.cls].includes(d.name) ? CLS_NAMES[c][d.tier - 1] : d.name, desc: d.desc === CLS_DESC[d.cls] ? CLS_DESC[c] : d.desc })); }}>
+            {CLS_LIST.map(c => <option key={c} value={c}>{CLS_RU[c]}</option>)}
+          </select>
+        </label>
+        <label className="block"><span className="lbl">Уровень (шахта)</span>
+          <select className="inp" value={ship.tier} onChange={e => { const t = +e.target.value; store.edit(d => ({ ...d, tier: t, name: CLS_NAMES[d.cls].includes(d.name) ? CLS_NAMES[d.cls][t - 1] : d.name })); }}>
+            {[1, 2, 3, 4, 5].map(t => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="text-[11px] rounded-md border border-slate-700/60 bg-slate-900/50 p-2 leading-relaxed">
+        Ключ в игре: <code className="text-sky-300">{key}</code>{' '}
+        {inGame ? <span className="text-amber-400">— уже существует (будет заменён)</span> : <span className="text-emerald-400">— новый</span>}
+        {dup > 0 && <div className="text-red-400">В библиотеке уже есть корабль с таким ключом ({dup})</div>}
+      </div>
+
+      <div className="panel-h">Характеристики <span className="normal-case tracking-normal text-slate-600">(авто — формула игры, можно переопределить)</span></div>
+      <div className="grid grid-cols-[1fr_62px_74px_18px] gap-x-1 gap-y-1 items-center text-xs">
+        <span className="lbl">параметр</span><span className="lbl text-right">авто</span><span className="lbl">своё</span><span />
+        {STAT_ORDER.map(k => {
+          const ov = ship.overrides[k]; const has = typeof ov === 'number';
+          const a = k === 'gunSeats' ? autoStats(ship.cls, ship.tier, ship.mounts.length).gunSeats : auto[k];
+          return (
+            <div key={k} className="contents">
+              <span className={has ? 'text-amber-300' : 'text-slate-300'}>{STAT_LABELS[k]}</span>
+              <span className="text-right text-slate-500 font-mono">{fmt(k, a)}</span>
+              <input className="inp !py-0.5" type="number" placeholder={fmt(k, a)} value={has ? ov : ''} onFocus={e => e.currentTarget.dataset.first = '1'}
+                onChange={e => { const f = e.currentTarget.dataset.first === '1'; e.currentTarget.dataset.first = '0'; const v = e.target.value === '' ? null : parseFloat(e.target.value); setOv(k, v === null || !isFinite(v) ? null : v, f); }} />
+              <button className="text-slate-500 hover:text-white text-xs" title="Сбросить" onClick={() => setOv(k, null, true)}>{has ? '↺' : ''}</button>
+            </div>
+          );
+        })}
+      </div>
+      <p className="text-[11px] text-slate-500 leading-snug">
+        Итого: корпусных модулей <b className="text-slate-300">{final.slots}</b>, малых точек <b className="text-green-400">{ship.mounts.filter(m => !m.big).length}</b>, огромных <b className="text-purple-400">{ship.mounts.filter(m => m.big).length}</b>, цена <b className="text-slate-300">{Math.round(final.price)}</b>.
+        В игре эти значения вычисляет <code>baseStats()</code> по классу, уровню и чертежу — переопределения уходят в экспорт отдельным блоком.
+      </p>
+    </div>
+  );
+}
+
+/* ---------- слои ---------- */
+export function Layers({ ship, store, sel, setSel, hidden, toggleHidden }: {
+  ship: ShipDoc; store: Store; sel: Sel; setSel: (s: Sel) => void; hidden: Set<string>; toggleHidden: (id: string) => void;
+}) {
+  const move = (id: string, dir: -1 | 1) => store.edit(d => {
+    const arr = [...d.shapes]; const i = arr.findIndex(s => s.id === id); const kind = arr[i].kind;
+    let j = i + dir; while (j >= 0 && j < arr.length && arr[j].kind !== kind) j += dir;
+    if (j < 0 || j >= arr.length) return d;
+    [arr[i], arr[j]] = [arr[j], arr[i]]; return { ...d, shapes: arr };
+  });
+  const row = (id: string, active: boolean, onClick: () => void, left: React.ReactNode, label: string, extra?: React.ReactNode) => (
+    <div key={id} className={'flex items-center gap-1.5 px-1.5 py-1 rounded cursor-pointer text-xs ' + (active ? 'bg-sky-900/50 ring-1 ring-sky-500/50' : 'hover:bg-slate-800/60')} onClick={onClick}>
+      {left}
+      <span className={'flex-1 truncate ' + (hidden.has(id) ? 'opacity-40' : '')}>{label}</span>
+      {extra}
+      <button className="text-slate-500 hover:text-white px-1" title="Скрыть/показать" onClick={e => { e.stopPropagation(); toggleHidden(id); }}>{hidden.has(id) ? '◌' : '●'}</button>
+    </div>
+  );
+  const kinds: Kind[] = ['win', 'core', 'hull'];
+  return (
+    <div className="space-y-2">
+      <div className="panel-h !mt-0">Фигуры (сверху — выше)</div>
+      {kinds.map(k => {
+        const list = ship.shapes.filter(s => s.kind === k).reverse();
+        return (
+          <div key={k}>
+            {list.map((s, i) => row(s.id, sel?.t === 'shape' && sel.id === s.id, () => setSel({ t: 'shape', id: s.id }),
+              <span className="w-3 h-3 rounded-sm border border-white/30 shrink-0" style={{ background: KIND_COLOR[k] }} />,
+              `${KIND_RU[k]} · ${s.pts.length} верш.`,
+              <span className="flex">
+                <button className="text-slate-500 hover:text-white px-1" disabled={i === 0} onClick={e => { e.stopPropagation(); move(s.id, 1); }}>▲</button>
+                <button className="text-slate-500 hover:text-white px-1" disabled={i === list.length - 1} onClick={e => { e.stopPropagation(); move(s.id, -1); }}>▼</button>
+              </span>))}
+          </div>
+        );
+      })}
+      <div className="panel-h">Модули</div>
+      {ship.mounts.map((m, i) => row(m.id, sel?.t === 'mount' && sel.id === m.id, () => setSel({ t: 'mount', id: m.id }),
+        <span className="w-3 h-3 rounded-full shrink-0" style={{ background: m.big ? '#b562ff' : '#3ddc6b' }} />,
+        `#${i + 1} ${m.big ? 'огромный' : 'малый'} · ${m.half >= 179.5 ? '360°' : Math.round(m.half * 2) + '°'}`))}
+      {!ship.mounts.length && <div className="text-xs text-slate-600">нет модулей</div>}
+      <div className="panel-h">Двигатели</div>
+      {ship.engines.map((e, i) => row(e.id, sel?.t === 'engine' && sel.id === e.id, () => setSel({ t: 'engine', id: e.id }),
+        <span className="w-3 h-3 rounded-sm shrink-0" style={{ background: '#38bdf8' }} />, `Двигатель ${i + 1} · ширина ${Math.round(e.w * 10) / 10}`))}
+      {!ship.engines.length && <div className="text-xs text-slate-600">нет двигателей</div>}
+    </div>
+  );
+}
+
+/* ---------- проверка ---------- */
+export function Validation({ issues, ship, setSel }: { issues: Issue[]; ship: ShipDoc; setSel: (s: Sel) => void }) {
+  const col = { err: 'text-red-400 border-red-500/40 bg-red-950/30', warn: 'text-amber-300 border-amber-500/40 bg-amber-950/20', info: 'text-sky-300 border-sky-500/30 bg-sky-950/20' };
+  const ico = { err: '✕', warn: '!', info: 'i' };
+  return (
+    <div className="space-y-1.5">
+      <div className="panel-h !mt-0">Проверка перед переносом в игру</div>
+      <div className="text-[11px] text-slate-500 mb-1">Нормировочный радиус ext = {extOf(ship.shapes).toFixed(2)}</div>
+      {issues.map((it, i) => (
+        <div key={i} className={'text-xs border rounded px-2 py-1.5 flex gap-2 ' + col[it.level] + (it.sel ? ' cursor-pointer' : '')} onClick={() => it.sel && setSel(it.sel)}>
+          <span className="font-bold w-3 shrink-0 text-center">{ico[it.level]}</span><span>{it.text}</span>
+        </div>
+      ))}
+      {issues.every(i => i.level === 'info') && <div className="text-xs text-emerald-400 border border-emerald-500/30 rounded px-2 py-1.5 bg-emerald-950/20">✓ Ошибок нет — можно экспортировать.</div>}
+    </div>
+  );
+}
+.
+=== C:\Users\DSIML\Desktop\Новая папка (4)\src\components\ShipArt.tsx ===
+import { Engine, Kind, MC, Mount, ShipDoc } from '../types';
+import { extOf } from '../lib/ship';
+
+/** Рисует корабль в мировых координатах (x вправо, y вперёд). Родитель должен перевернуть ось Y. */
+export const arcPoints = (m: Mount, ext: number) => {
+  const full = m.half >= 179.5;
+  if (full) return null;
+  const r = ext * 0.75, pts: string[] = [`${m.x},${m.y}`];
+  const a0 = m.dir - m.half, a1 = m.dir + m.half, steps = Math.max(4, Math.ceil((a1 - a0) / 4));
+  for (let i = 0; i <= steps; i++) { const a = ((a0 + ((a1 - a0) * i) / steps) * Math.PI) / 180; pts.push(`${m.x + r * Math.sin(a)},${m.y + r * Math.cos(a)}`); }
+  return pts.join(' ');
+};
+
+export const mountR = (m: Mount, ext: number, z: number) => Math.max(4 / z, ext * (m.big ? 0.15 : 0.085));
+
+export function EngineArt({ e, z, active }: { e: Engine; z: number; active?: boolean }) {
+  const w = e.w, fl = w * 1.15;
+  return (
+    <g>
+      <polygon points={`${e.x - w / 2},${e.y} ${e.x + w / 2},${e.y} ${e.x},${e.y - fl}`} fill={MC.engine} fillOpacity={0.45} stroke={MC.engine} strokeOpacity={0.9} strokeWidth={1.2 / z} strokeLinejoin="round" />
+      <polygon points={`${e.x - w / 4},${e.y} ${e.x + w / 4},${e.y} ${e.x},${e.y - fl * 0.55}`} fill="#e6f7ff" fillOpacity={0.7} />
+      <rect x={e.x - w / 2} y={e.y - 1.5 / z} width={w} height={3 / z} fill={active ? '#fff' : '#0b2a3a'} stroke={MC.engine} strokeWidth={1.2 / z} />
+    </g>
+  );
+}
+
+export interface ArtProps {
+  doc: Pick<ShipDoc, 'shapes' | 'mounts' | 'engines'>;
+  z?: number;
+  hidden?: Set<string>;
+  selId?: string | null;
+  showArcs?: boolean;
+  showMounts?: boolean;
+  showEngines?: boolean;
+  outline?: string;
+}
+
+export function ShipArt({ doc, z = 1, hidden, selId, showArcs = true, showMounts = true, showEngines = true, outline = '#7fb8e0' }: ArtProps) {
+  const ext = extOf(doc.shapes);
+  const kinds: Kind[] = ['hull', 'core', 'win'];
+  return (
+    <g>
+      {showArcs && doc.mounts.map(m => {
+        if (hidden?.has(m.id)) return null;
+        const sel = selId === m.id, a = sel ? 0.42 : 0.2;
+        const full = m.half >= 179.5;
+        if (full) return <circle key={m.id} cx={m.x} cy={m.y} r={ext * 0.375} fill={`rgba(255,60,60,${a * 0.5})`} stroke={`rgba(255,70,70,${a + 0.4})`} strokeWidth={ext * 0.05 > 0 ? Math.max(1 / z, ext * 0.05 * 0.5) : 1} />;
+        return <polygon key={m.id} points={arcPoints(m, ext)!} fill={`rgba(255,60,60,${a})`} stroke={`rgba(255,70,70,${a + 0.45})`} strokeWidth={Math.max(1 / z, ext * 0.04 * 0.5)} strokeLinejoin="round" />;
+      })}
+      {showEngines && doc.engines.map(e => (hidden?.has(e.id) ? null : <EngineArt key={e.id} e={e} z={z} active={selId === e.id} />))}
+      {kinds.map(k => doc.shapes.filter(s => s.kind === k && !hidden?.has(s.id)).map(s => (
+        <polygon
+          key={s.id}
+          points={s.pts.map(p => `${p[0]},${p[1]}`).join(' ')}
+          fill={MC[k]}
+          stroke={k === 'hull' ? outline : 'rgba(0,0,0,0.55)'}
+          strokeWidth={ext * (k === 'hull' ? 0.045 : 0.025)}
+          strokeLinejoin="round"
+        />
+      )))}
+      {showMounts && doc.mounts.map((m, i) => {
+        if (hidden?.has(m.id)) return null;
+        const sel = selId === m.id;
+        return (
+          <g key={m.id}>
+            <circle cx={m.x} cy={m.y} r={mountR(m, ext, z)} fill={m.big ? MC.big : MC.small} stroke={sel ? '#fff' : 'rgba(0,0,0,0.7)'} strokeWidth={(sel ? 2.5 : 1.5) / z} />
+            <text x={m.x} y={-m.y} transform="scale(1,-1)" fontSize={Math.max(9 / z, ext * 0.07)} fontWeight="bold" fill="#04120a" textAnchor="middle" dominantBaseline="central" style={{ pointerEvents: 'none', fontFamily: 'ui-monospace,monospace' }}>{i + 1}</text>
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+export function ShipThumb({ doc, size = 56 }: { doc: ShipDoc; size?: number }) {
+  const ext = extOf(doc.shapes) * 1.12;
+  return (
+    <svg width={size} height={size} viewBox={`${-ext} ${-ext} ${ext * 2} ${ext * 2}`}>
+      <g transform="scale(1,-1)"><ShipArt doc={doc} showArcs={false} z={size / (ext * 2)} /></g>
+    </svg>
+  );
+}
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (4)\src\data\gameRaw.ts ===
+// Исходные чертежи шахтёров из игры (src/game/ships.ts → RAW). Координаты: x — вправо, y — вперёд.
+// Формат точки модуля: [x, y, направление°, полуугол°]
+type P = [number, number]; type M = [number, number, number, number];
+export interface RawShip { hull: P[][]; core: P[][]; win: P[][]; small: M[]; huge: M[] }
+const R = (hull: P[][], core: P[][], win: P[][], small: M[], huge: M[] = []): RawShip => ({ hull, core, win, small, huge });
+export const GAME_RAW: Record<string, RawShip> = {
+  cargo1: R([[[-32, 16], [32, 16], [15, -26], [-15, -26]]], [[[-12, 30], [12, 30], [15, -26], [-15, -26]]], [[[-9, 31], [9, 31], [9, 25], [-9, 25]]], [[-28, 13, -55, 90], [28, 13, 55, 90]]),
+  cargo2: R([[[-34, 22], [34, 22], [34, -26], [-34, -26]]], [[[-12, 36], [12, 36], [14, -26], [-14, -26]]], [[[-10, 37], [10, 37], [10, 30], [-10, 30]]], [[-27, 18, -60, 90], [27, 18, 60, 90]]),
+  cargo3: R([[[-12, 38], [12, 38], [36, -6], [36, -34], [-36, -34], [-36, -6]]], [[[-9, 46], [9, 46], [9, -8], [-9, -8]], [[-24, -6], [24, -6], [34, -32], [-34, -32]]], [[[-8, 47], [8, 47], [8, 41], [-8, 41]]], [[-20, 16, 0, 180], [20, 16, 0, 180]]),
+  cargo4: R([[[-14, 42], [14, 42], [44, -4], [44, -36], [-44, -36], [-44, -4]]], [[[-10, 48], [10, 48], [12, 0], [-12, 0]], [[-32, 2], [32, 2], [42, -34], [-42, -34]]], [[[-9, 49], [9, 49], [9, 43], [-9, 43]]], [[-22, 24, 0, 180], [22, 24, 0, 180]]),
+  cargo5: R([[[-14, 50], [14, 50], [30, 36], [48, -8], [48, -48], [-48, -48], [-48, -8], [-30, 36]]], [[[-12, 54], [12, 54], [14, 14], [-14, 14]], [[-32, 16], [32, 16], [46, -46], [-46, -46]]], [[[-10, 54], [10, 54], [10, 47], [-10, 47]]], [[-26, 36, 0, 180], [26, 36, 0, 180]], [[0, -14, 0, 180]]),
+  mixed1: R([[[-26, 6], [26, 6], [20, -22], [-20, -22]]], [[[-8, 28], [8, 28], [8, -22], [-8, -22]]], [[[-7, 29], [7, 29], [7, 24], [-7, 24]]], [[-20, 0, -70, 80], [20, 0, 70, 80]]),
+  mixed2: R([[[-30, 2], [-18, 20], [18, 20], [30, 2], [24, -26], [-24, -26]]], [[[-15, 38], [15, 38], [9, -26], [-9, -26]]], [[[-12, 39], [12, 39], [12, 33], [-12, 33]]], [[-24, 4, 0, 180], [24, 4, 0, 180]]),
+  mixed3: R([[[-34, 26], [34, 26], [40, -6], [20, -34], [-20, -34], [-40, -6]]], [[[-18, 46], [18, 46], [24, 28], [-24, 28]], [[-8, 28], [8, 28], [8, -34], [-8, -34]]], [[[-20, 45], [20, 45], [20, 40], [-20, 40]]], [[-16, 38, 0, 100], [16, 38, 0, 100], [-24, -4, 0, 180], [24, -4, 0, 180]]),
+  mixed4: R([[[-20, 42], [20, 42], [46, 4], [46, -42], [-46, -42], [-46, 4]]], [[[-26, 44], [26, 44], [14, -40], [-14, -40]]], [[[-9, 47], [9, 47], [9, 42], [-9, 42]]], [[-16, 34, 0, 180], [16, 34, 0, 180]], [[0, 0, 0, 180]]),
+  mixed5: R([[[-50, 0], [-30, 42], [30, 42], [50, 0], [46, -48], [-46, -48]]], [[[-26, 50], [26, 50], [26, 34], [-26, 34]], [[-12, 34], [12, 34], [14, -48], [-14, -48]]], [[[-28, 53], [28, 53], [28, 49], [-28, 49]], [[-28, 53], [-24, 53], [-24, 36], [-28, 36]], [[28, 53], [24, 53], [24, 36], [28, 36]]], [[0, 42, 0, 95], [-28, -4, 0, 180], [28, -4, 0, 180]], [[0, -8, 0, 180]]),
+  worker1: R([[[-30, -2], [30, -2], [36, -24], [-36, -24]]], [[[-26, 20], [-12, 20], [-12, -20], [-26, -20]], [[12, 20], [26, 20], [26, -20], [12, -20]]], [[[-25, 21], [-13, 21], [-13, 16], [-25, 16]], [[13, 21], [25, 21], [25, 16], [13, 16]]], [[-19, 2, 0, 180], [19, 2, 0, 180]]),
+  worker2: R([[[-26, 26], [26, 26], [38, 12], [38, -26], [-38, -26], [-38, 12]]], [[[-42, 30], [-26, 30], [-26, -30], [-42, -30]], [[26, 30], [42, 30], [42, -30], [26, -30]], [[-26, 6], [-14, 10], [14, 10], [26, 6], [26, -14], [14, -18], [-14, -18], [-26, -14]]], [[[-41, 32], [-27, 32], [-27, 26], [-41, 26]], [[27, 32], [41, 32], [41, 26], [27, 26]]], [[0, 22, 0, 50], [-34, 0, 0, 180], [34, 0, 0, 180]]),
+  worker3: R([[[-24, -10], [34, -10], [34, -36], [-24, -36]]], [[[-42, 38], [-6, 38], [-6, -36], [-42, -36]], [[12, 18], [36, 18], [36, -28], [12, -28]]], [[[-38, 41], [-10, 41], [-10, 35], [-38, 35]], [[14, 21], [34, 21], [34, 16], [14, 16]]], [[24, -4, 0, 180]], [[-24, 0, 0, 180]]),
+  worker4: R([[[-32, -12], [32, -12], [46, -46], [-46, -46]]], [[[-46, 20], [-30, 20], [-30, -28], [-46, -28]], [[-14, 46], [14, 46], [14, -32], [-14, -32]], [[30, 24], [46, 24], [46, -26], [30, -26]]], [[[-45, 23], [-31, 23], [-31, 18], [-45, 18]], [[-12, 49], [12, 49], [12, 43], [-12, 43]], [[31, 27], [45, 27], [45, 22], [31, 22]]], [[-38, -2, 0, 180], [38, -2, 0, 180]], [[0, 6, 0, 180]]),
+  worker5: R([[[-48, 42], [48, 42], [54, -50], [-54, -50]]], [[[-14, 48], [-44, 42], [-52, -32], [-14, -20]], [[14, 48], [44, 42], [52, -32], [14, -20]], [[-12, -14], [12, -14], [10, -48], [-10, -48]]], [[[-9, -16], [9, -16], [9, -22], [-9, -22]], [[-4, 50], [4, 50], [4, 46], [-4, 46]]], [[0, 40, 0, 50], [-30, 6, 0, 180]], [[30, 6, 0, 180]]),
+};
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (4)\src\lib\edit.ts ===
+import { Engine, Mount, Pt, Shape } from '../types';
+import { applySymShape, mountPartner, shapePartner } from './geom';
+
+export interface PartnerRef { otherId: string | null; perm: number[] }
+
+export function partnerRef(s: Shape, all: Shape[]): PartnerRef | null {
+  const p = shapePartner(s, all);
+  return p ? { otherId: p.other ? p.other.id : null, perm: p.perm } : null;
+}
+
+/** Записывает новые вершины фигуры и (если задан partner) синхронно обновляет зеркальную */
+export function writeShape(shapes: Shape[], id: string, pts: Pt[], pr: PartnerRef | null, masters?: number[]): Shape[] {
+  const res = shapes.map(s => (s.id === id ? { ...s, pts } : s));
+  if (!pr) return res;
+  const s = res.find(x => x.id === id)!;
+  const other = pr.otherId ? res.find(x => x.id === pr.otherId) ?? null : null;
+  if (pr.otherId && !other) return res;
+  const out = applySymShape(s, { other, perm: pr.perm }, masters);
+  return res.map(x => out.find(o => o.id === x.id) ?? x);
+}
+
+export type PointPartner = string | 'self' | null;
+export function pointPartnerId<T extends Mount | Engine>(m: T, list: T[]): PointPartner {
+  const p = mountPartner(m, list);
+  return p === 'self' ? 'self' : p ? p.id : null;
+}
+
+const mirrorPatch = (patch: Record<string, any>) => {
+  const o: Record<string, any> = { ...patch };
+  if ('x' in o) o.x = -o.x;
+  if ('dir' in o) o.dir = -o.dir;
+  return o;
+};
+
+/** Правка модуля/двигателя с зеркальным партнёром */
+export function patchPoint<T extends Mount | Engine>(list: T[], id: string, patch: Partial<T>, partner: PointPartner): T[] {
+  return list.map(m => {
+    if (m.id === id) {
+      const np = { ...m, ...patch } as any;
+      if (partner === 'self') { np.x = 0; if ('dir' in np) np.dir = 0; }
+      return np as T;
+    }
+    if (partner && partner !== 'self' && m.id === partner) return { ...m, ...mirrorPatch(patch as any) } as T;
+    return m;
+  });
+}
+
+const mid = (a: Pt, b: Pt): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+const mirrorEdge = (perm: number[], i: number, n: number) => {
+  const a = perm[i], b = perm[(i + 1) % n];
+  for (let e = 0; e < n; e++) { const f = (e + 1) % n; if ((e === a && f === b) || (e === b && f === a)) return e; }
+  return -1;
+};
+
+/** Вставляет вершину в середину ребра i (и в зеркальное ребро, если включена симметрия) */
+export function insertVertex(shapes: Shape[], id: string, i: number, pr: PartnerRef | null): Shape[] {
+  const s = shapes.find(x => x.id === id); if (!s) return shapes;
+  const n = s.pts.length, m = mid(s.pts[i], s.pts[(i + 1) % n]);
+  const ins = (pts: Pt[], at: number, p: Pt) => { const c = pts.slice(); c.splice(at + 1, 0, p); return c; };
+  if (!pr) return shapes.map(x => (x.id === id ? { ...x, pts: ins(x.pts, i, m) } : x));
+  if (pr.otherId) {
+    const e = mirrorEdge(pr.perm, i, n);
+    return shapes.map(x => (x.id === id ? { ...x, pts: ins(x.pts, i, m) } : x.id === pr.otherId && e >= 0 ? { ...x, pts: ins(x.pts, e, [-m[0], m[1]]) } : x));
+  }
+  const e = mirrorEdge(pr.perm, i, n); let pts = s.pts;
+  const list = e === i || e < 0 ? [i] : [i, e].sort((a, b) => b - a);
+  for (const k of list) pts = ins(pts, k, k === i ? m : [-m[0], m[1]]);
+  return shapes.map(x => (x.id === id ? { ...x, pts } : x));
+}
+
+/** Удаляет вершину (и зеркальную, если включена симметрия) */
+export function removeVertex(shapes: Shape[], id: string, i: number, pr: PartnerRef | null): Shape[] {
+  const s = shapes.find(x => x.id === id); if (!s || s.pts.length <= 3) return shapes;
+  if (!pr) return shapes.map(x => (x.id === id ? { ...x, pts: x.pts.filter((_, k) => k !== i) } : x));
+  if (pr.otherId) {
+    const o = shapes.find(x => x.id === pr.otherId);
+    return shapes.map(x => (x.id === id ? { ...x, pts: x.pts.filter((_, k) => k !== i) } : x.id === pr.otherId && o ? { ...x, pts: x.pts.filter((_, k) => k !== pr.perm[i]) } : x));
+  }
+  const rm = new Set([i, pr.perm[i]]);
+  if (s.pts.length - rm.size < 3) return shapes;
+  return shapes.map(x => (x.id === id ? { ...x, pts: x.pts.filter((_, k) => !rm.has(k)) } : x));
+}
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (4)\src\lib\exporter.ts ===
+import { CLS_RU, Kind, ShipDoc, StatKey } from '../types';
+import { extOf, finalStats, shipKey, STAT_ORDER } from './ship';
+import { r2 } from './geom';
+
+export type ExportMode = 'shape' | 'game' | 'full';
+export interface ExportOpts { dec: number }
+
+const n = (v: number, dec: number) => r2(v, dec);
+const pt = (p: number[], dec: number) => `[${p.map(v => n(v, dec)).join(', ')}]`;
+const poly = (pl: number[][], dec: number) => `[${pl.map(p => pt(p, dec)).join(', ')}]`;
+
+export function rawOf(d: ShipDoc, dec: number) {
+  const byKind = (k: Kind) => d.shapes.filter(s => s.kind === k).map(s => s.pts.map(p => [n(p[0], dec), n(p[1], dec)]));
+  const m = (big: boolean) => d.mounts.filter(a => a.big === big).map(a => [n(a.x, dec), n(a.y, dec), n(a.dir, 1), n(a.half, 1)]);
+  return {
+    hull: byKind('hull'), core: byKind('core'), win: byKind('win'),
+    small: m(false), huge: m(true),
+    engines: d.engines.map(e => [n(e.x, dec), n(e.y, dec), n(e.w, dec)]),
+  };
+}
+
+/** Одна строка RAW в формате src/game/ships.ts */
+function rawTs(d: ShipDoc, mode: ExportMode, dec: number) {
+  const r = rawOf(d, dec), key = shipKey(d);
+  const lst = (a: number[][][]) => `[${a.map(p => poly(p, dec)).join(', ')}]`;
+  const mm = (a: number[][]) => `[${a.map(p => pt(p, dec)).join(', ')}]`;
+  const hull = lst(r.hull), core = lst(r.core), win = lst(r.win);
+  if (mode === 'shape') return `  ${key}: R(${hull}, ${core}, ${win}, []),`;
+  const eng = r.engines.length ? `, [${r.engines.map(e => pt(e, dec)).join(', ')}]` : '';
+  return `  ${key}: R(${hull}, ${core}, ${win}, ${mm(r.small)}${r.huge.length || eng ? `, ${mm(r.huge)}` : ''}${eng}),`;
+}
+
+export function arcText(half: number, dir: number) {
+  return half >= 179.5 ? 'обзор 360°' : `обзор ${Math.round(half * 2)}° (${dir === 0 ? 'вперёд' : dir < 0 ? 'влево' : 'вправо'})`;
+}
+
+export function buildFull(d: ShipDoc, dec: number) {
+  const r = rawOf(d, dec), ext = extOf(d.shapes), { auto, final } = finalStats(d);
+  const nrm = (x: number, y: number) => [r2(y / ext, 5), r2(x / ext, 5)]; // как minerLayout: x — вперёд, y — вправо
+  const stats: Record<string, number> = {};
+  for (const k of STAT_ORDER) stats[k] = r2(final[k], 3);
+  const statsOverride: Partial<Record<StatKey, number>> = {};
+  for (const k of Object.keys(d.overrides) as StatKey[]) if (typeof d.overrides[k] === 'number') statsOverride[k] = d.overrides[k];
+  const mounts = [...d.mounts.filter(m => !m.big), ...d.mounts.filter(m => m.big)].map((m, i) => ({
+    index: i, type: m.big ? 'huge' : 'small', slot: m.big ? 'hg' : 'hp', x: n(m.x, dec), y: n(m.y, dec), dir: n(m.dir, 1), half: n(m.half, 1), view: arcText(m.half, m.dir),
+  }));
+  return {
+    format: 'miner-ship/1',
+    key: shipKey(d),
+    name: d.name,
+    description: d.desc,
+    class: d.cls,
+    classRu: CLS_RU[d.cls],
+    level: d.tier,
+    price: stats.price,
+    hullSlots: stats.slots,
+    mountCount: { small: r.small.length, huge: r.huge.length, total: d.mounts.length },
+    mounts,
+    engines: d.engines.map(e => ({ x: n(e.x, dec), y: n(e.y, dec), w: n(e.w, dec) })),
+    stats,
+    statsAuto: Object.fromEntries(STAT_ORDER.map(k => [k, r2(auto[k], 3)])),
+    statsOverride,
+    geometry: { hull: r.hull, core: r.core, win: r.win, small: r.small, huge: r.huge, engines: r.engines },
+    normalized: {
+      ext: r2(ext, 4),
+      note: 'Координаты как после minerLayout(): [вперёд, вправо] / ext',
+      mounts: [...d.mounts.filter(m => !m.big), ...d.mounts.filter(m => m.big)].map(m => nrm(m.x, m.y)),
+      engines: d.engines.map(e => nrm(e.x, e.y)),
+    },
+    meta: { editor: 'Ship Forge', exportedAt: new Date().toISOString() },
+  };
+}
+
+export function buildExport(d: ShipDoc, mode: ExportMode, fmt: 'ts' | 'json', o: ExportOpts): string {
+  const dec = o.dec, key = shipKey(d), r = rawOf(d, dec);
+  if (fmt === 'json') {
+    if (mode === 'shape') return JSON.stringify({ key, hull: r.hull, core: r.core, win: r.win }, null, 2);
+    if (mode === 'game') return JSON.stringify({ key, hull: r.hull, core: r.core, win: r.win, small: r.small, huge: r.huge, engines: r.engines }, null, 2);
+    return JSON.stringify(buildFull(d, dec), null, 2);
+  }
+  const header = `// ${d.name} — ${CLS_RU[d.cls]}, уровень ${d.tier}  (вставить в RAW в src/game/ships.ts)\n`;
+  if (mode === 'shape' || mode === 'game') return header + rawTs(d, mode, dec);
+  const f = buildFull(d, dec), { final } = finalStats(d);
+  let s = header + rawTs(d, 'game', dec) + '\n\n';
+  s += `// src/game/data.ts → CLS_NAMES.${d.cls}[${d.tier - 1}] = '${d.name.replace(/'/g, "\\'")}';\n`;
+  s += `// Цена: ${final.price} • Корпусных модулей: ${final.slots} • Модулей: ${f.mountCount.small} малых + ${f.mountCount.huge} огромных • Уровень ${d.tier}\n`;
+  s += `// Описание: ${d.desc}\n`;
+  if (Object.keys(f.statsOverride).length) s += `// Переопределённые характеристики (в игре считаются формулой baseStats):\nexport const STAT_OVERRIDES = { ${key}: ${JSON.stringify(f.statsOverride)} };\n`;
+  s += `\n// Все характеристики:\n/*\n${STAT_ORDER.map(k => `${k}: ${f.stats[k]}`).join('\n')}\n*/\n`;
+  return s;
+}
+
+/** Все корабли проекта одним блоком RAW */
+export function buildAllTs(ships: ShipDoc[], mode: ExportMode, dec: number) {
+  const sorted = [...ships].sort((a, b) => shipKey(a).localeCompare(shipKey(b)));
+  return `const RAW: Record<string, Raw> = {\n${sorted.map(s => rawTs(s, mode === 'shape' ? 'shape' : 'game', dec)).join('\n')}\n};`;
+}
+
+export const ENGINE_PATCH = `// ─── src/game/ships.ts ───────────────────────────────────────────
+// 1) Raw получает 6-й параметр — двигатели [x, y, ширина]:
+interface Raw { hull: P[][]; core: P[][]; win: P[][]; small: M[]; huge: M[]; eng: [number, number, number][] }
+const R = (hull: P[][], core: P[][], win: P[][], small: M[], huge: M[] = [], eng: [number, number, number][] = []): Raw =>
+  ({ hull, core, win, small, huge, eng });
+
+// 2) ShipLayout:
+export interface EngineDef { x: number; y: number; w: number }
+export interface ShipLayout { /* …как было… */ engines: EngineDef[] }
+
+// 3) В minerLayout(), рядом с mounts (та же нормировка на ext):
+const engines: EngineDef[] = r.eng.map(e => ({ x: e[1] / ext, y: e[0] / ext, w: e[2] / ext }));
+const L: ShipLayout = { polys, mounts, engines, /* …остальное как было… */ };
+
+// ─── src/client/shipart.ts → drawMinerBody(), перед рисованием корпуса ─────
+// thrust: 0 | 1 | 2  (s.thrust из sim.ts)
+for (const e of L.engines) {
+  const fl = (thrust ? 0.5 + 0.5 * Math.random() : 0.12) * (thrust === 2 ? 1.8 : 1) * r * 0.5;
+  ctx.fillStyle = thrust === 2 ? '#7ad7ff' : '#ff9b2e';
+  ctx.beginPath();
+  ctx.moveTo(e.x * r, -e.w * r / 2 + e.y * r);   // x — вперёд, y — вправо (как у mounts)
+  ctx.lineTo(e.x * r - fl, e.y * r);
+  ctx.lineTo(e.x * r, e.w * r / 2 + e.y * r);
+  ctx.closePath(); ctx.fill();
+}`;
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (4)\src\lib\geom.ts ===
+import { Pt, Shape, Mount, Engine } from '../types';
+
+export const uid = () => Math.random().toString(36).slice(2, 9);
+export const EPS = 0.05;
+
+export const mirrorPt = (p: Pt): Pt => [-p[0], p[1]];
+export const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+export const near = (a: Pt, b: Pt, e = EPS) => dist(a, b) <= e;
+
+export function bbox(pts: Pt[]) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of pts) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+  return { x0, y0, x1, y1, w: x1 - x0, h: y1 - y0, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
+}
+
+export function polyArea(pts: Pt[]) {
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; }
+  return a / 2;
+}
+
+export function pointInPoly(pt: Pt, poly: Pt[]) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if (yi > pt[1] !== yj > pt[1] && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+export function segIntersect(a: Pt, b: Pt, c: Pt, d: Pt) {
+  const o = (p: Pt, q: Pt, r: Pt) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  const d1 = o(a, b, c), d2 = o(a, b, d), d3 = o(c, d, a), d4 = o(c, d, b);
+  return d1 * d2 < 0 && d3 * d4 < 0;
+}
+export function selfIntersects(pts: Pt[]) {
+  const n = pts.length;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    if (Math.abs(i - j) === 1 || (i === 0 && j === n - 1)) continue;
+    if (segIntersect(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n])) return true;
+  }
+  return false;
+}
+
+export function distToSeg(p: Pt, a: Pt, b: Pt) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+  let t = l2 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2 : 0; t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+}
+
+export const rotPt = (p: Pt, c: Pt, a: number): Pt => {
+  const s = Math.sin(a), co = Math.cos(a), dx = p[0] - c[0], dy = p[1] - c[1];
+  return [c[0] + dx * co - dy * s, c[1] + dx * s + dy * co];
+};
+
+/* ---------- симметрия (ось X = 0, зеркало по вертикали) ---------- */
+
+/** Находит соответствие вершин: для каждой вершины S зеркальная вершина в T. null — нет симметрии. */
+export function matchMirror(S: Pt[], T: Pt[], e = EPS): number[] | null {
+  if (S.length !== T.length) return null;
+  const perm: number[] = []; const used = new Set<number>();
+  for (let i = 0; i < S.length; i++) {
+    const m = mirrorPt(S[i]); let found = -1;
+    for (let j = 0; j < T.length; j++) if (!used.has(j) && near(m, T[j], e)) { found = j; break; }
+    if (found < 0) return null;
+    used.add(found); perm.push(found);
+  }
+  return perm;
+}
+
+export interface ShapePartner { other: Shape | null; perm: number[] } // other=null → самосимметричная фигура
+export function shapePartner(s: Shape, all: Shape[]): ShapePartner | null {
+  const self = matchMirror(s.pts, s.pts);
+  if (self) return { other: null, perm: self };
+  for (const t of all) {
+    if (t.id === s.id || t.kind !== s.kind) continue;
+    const perm = matchMirror(s.pts, t.pts);
+    if (perm) return { other: t, perm };
+  }
+  return null;
+}
+
+/** Применяет симметрию после правки фигуры S. masters — индексы изменённых вершин (иначе — все ведущие). */
+export function applySymShape(s: Shape, partner: ShapePartner | null, masters?: number[]): Shape[] {
+  if (!partner) return [s];
+  if (partner.other) {
+    const pts = partner.other.pts.map(p => p) as Pt[];
+    s.pts.forEach((p, i) => { pts[partner.perm[i]] = mirrorPt(p); });
+    return [s, { ...partner.other, pts }];
+  }
+  const pts = s.pts.map(p => [...p] as Pt);
+  const idxs = masters ?? s.pts.map((_, i) => i).filter(i => i <= partner.perm[i]);
+  for (const i of idxs) {
+    const j = partner.perm[i];
+    if (j === i) pts[i] = [0, pts[i][1]]; else pts[j] = mirrorPt(pts[i]);
+  }
+  return [{ ...s, pts }];
+}
+
+export function mountPartner<T extends Mount | Engine>(m: T, all: T[]): T | 'self' | null {
+  if (Math.abs(m.x) < EPS) return 'self';
+  for (const t of all) {
+    if (t.id === m.id) continue;
+    if (Math.abs(t.x + m.x) < EPS && Math.abs(t.y - m.y) < EPS) {
+      if ('big' in m && (t as Mount).big !== m.big) continue;
+      return t;
+    }
+  }
+  return null;
+}
+
+/* ---------- шаблоны фигур ---------- */
+
+export function regularPoly(n: number): Pt[] {
+  // нечётные — вершина вверх; кратные 4 — плоские грани (квадрат лежит ровно)
+  const off = n % 4 === 0 ? Math.PI / n : 0;
+  const pts: Pt[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = Math.PI / 2 + off + (2 * Math.PI * i) / n;
+    pts.push([Math.cos(a), Math.sin(a)]);
+  }
+  return pts;
+}
+
+export type TemplateId = 'poly' | 'rect' | 'trap' | 'tri' | 'circle' | 'pen';
+export function templatePts(id: TemplateId, n: number, trapRatio = 0.55): Pt[] {
+  switch (id) {
+    case 'rect': return [[-1, 1], [1, 1], [1, -1], [-1, -1]];
+    case 'trap': return [[-trapRatio, 1], [trapRatio, 1], [1, -1], [-1, -1]];
+    case 'tri': return [[0, 1], [1, -1], [-1, -1]];
+    case 'circle': return regularPoly(24);
+    case 'poly': return regularPoly(n);
+    default: return [];
+  }
+}
+
+/** Вписывает шаблон в прямоугольник */
+export function fitTemplate(tpl: Pt[], x0: number, y0: number, x1: number, y1: number): Pt[] {
+  const b = bbox(tpl); const sx = b.w || 1, sy = b.h || 1;
+  const lx = Math.min(x0, x1), hx = Math.max(x0, x1), ly = Math.min(y0, y1), hy = Math.max(y0, y1);
+  return tpl.map(p => [lx + ((p[0] - b.x0) / sx) * (hx - lx), ly + ((p[1] - b.y0) / sy) * (hy - ly)] as Pt);
+}
+
+export const snapV = (v: number, g: number) => (g > 0 ? Math.round(v / g) * g : v);
+export const r2 = (v: number, d = 2) => { const k = Math.pow(10, d); const r = Math.round(v * k) / k; return Object.is(r, -0) ? 0 : r; };
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (4)\src\lib\ship.ts ===
+import { Cls, CLS_HULL0, CLS_LIST, Engine, Kind, Mount, Pt, ShipDoc, Shape, StatKey } from '../types';
+import { GAME_RAW, RawShip } from '../data/gameRaw';
+import { uid } from './geom';
+
+export const CLS_NAMES: Record<Cls, string[]> = {
+  cargo: ['Жук-Тягач', 'Рудовоз', 'Балкер', 'Титан-Трюм', 'Левиафан'],
+  mixed: ['Жук', 'Крот', 'Бурильщик', 'Титан-Бур', 'Колосс Недр'],
+  worker: ['Бурёнок', 'Двойняшка', 'Тяжеловес', 'Трилистник', 'Рассекатель'],
+};
+export const CLS_DESC: Record<Cls, string> = {
+  cargo: 'Огромный трюм и броня, мало рабочих узлов. 3 корпусных модуля на старте.',
+  mixed: 'Золотая середина: трюм, батарея и инструменты. 2 корпусных модуля на старте.',
+  worker: 'Много энергии и мощные инструменты, малый трюм. 1 корпусной модуль на старте.',
+};
+
+export const shipKey = (d: Pick<ShipDoc, 'cls' | 'tier'>) => d.cls + d.tier;
+
+/* ---------- характеристики (копия baseStats для type = 'miner') ---------- */
+const B = { hull: 120, shield: 50, spd: 300, acc: 240, turn: 2.4, en: 300, reg: 8, cargo: 30, fuel: 130, rng: 42, js: 0.18, r: 13, gh: 2, gs: 1.9, gc: 2, ge: 2.2, gf: 1.6, sp: 0.93, pass: [1, 1, 2, 2, 3, 4], pm: 1 };
+const CLS_MOD: Record<Cls, { cargo: number; hull: number; shield: number; en: number; reg: number; spd: number; turn: number; price: number; fuel: number }> = {
+  cargo: { cargo: 2.1, hull: 1.2, shield: 0.9, en: 0.75, reg: 0.8, spd: 0.9, turn: 0.9, price: 1.0, fuel: 1.15 },
+  mixed: { cargo: 1.0, hull: 1.0, shield: 1.0, en: 1.0, reg: 1.0, spd: 1.0, turn: 1.0, price: 1.1, fuel: 1.0 },
+  worker: { cargo: 0.5, hull: 0.9, shield: 1.0, en: 1.7, reg: 1.5, spd: 1.08, turn: 1.12, price: 1.0, fuel: 0.9 },
+};
+const SHIP_PRICE = [800, 3000, 11000, 40000, 140000, 480000];
+
+export const STAT_LABELS: Record<StatKey, string> = {
+  price: 'Цена', hull: 'Прочность корпуса', shield: 'Щит', speed: 'Скорость', accel: 'Ускорение', turn: 'Поворот',
+  energy: 'Энергия', regen: 'Реген. энергии', cargo: 'Трюм', fuel: 'Топливо', range: 'Дальность', jspeed: 'Скор. прыжка',
+  radius: 'Радиус (в игре)', slots: 'Корпусные модули', pass: 'Пассажиры', gunSeats: 'Места стрелков', mass: 'Масса',
+};
+export const STAT_ORDER: StatKey[] = ['price', 'slots', 'hull', 'shield', 'energy', 'regen', 'cargo', 'fuel', 'speed', 'accel', 'turn', 'range', 'jspeed', 'radius', 'pass', 'gunSeats', 'mass'];
+
+export function autoStats(cls: Cls, tier: number, mountCount: number): Record<StatKey, number> {
+  const k = tier - 1, m = CLS_MOD[cls], b = B;
+  return {
+    hull: Math.round(b.hull * Math.pow(b.gh, k) * m.hull),
+    shield: Math.round(b.shield * Math.pow(b.gs, k) * m.shield),
+    speed: b.spd * Math.pow(b.sp, k) * m.spd,
+    accel: b.acc * Math.pow(b.sp, k) * m.spd,
+    turn: b.turn * Math.pow(0.9, k) * m.turn,
+    energy: Math.round(b.en * Math.pow(b.ge, k) * m.en),
+    regen: b.reg * Math.pow(1.8, k) * m.reg,
+    cargo: Math.round(b.cargo * Math.pow(b.gc, k) * m.cargo),
+    fuel: Math.round(b.fuel * Math.pow(b.gf, k) * m.fuel),
+    range: b.rng * Math.pow(1.08, k),
+    jspeed: b.js * (1 + 0.04 * k),
+    radius: b.r * Math.pow(1.45, k),
+    slots: CLS_HULL0[cls] + tier - 1,
+    pass: b.pass[k],
+    gunSeats: tier >= 2 ? Math.max(0, mountCount - 1) : 0,
+    price: Math.round(SHIP_PRICE[k] * b.pm * m.price),
+    mass: 1 + tier * tier,
+  };
+}
+export function finalStats(d: ShipDoc) {
+  const auto = autoStats(d.cls, d.tier, d.mounts.length);
+  const out = { ...auto };
+  for (const k of Object.keys(d.overrides) as StatKey[]) { const v = d.overrides[k]; if (typeof v === 'number' && isFinite(v)) out[k] = v; }
+  return { auto, final: out };
+}
+
+/** ext — нормировочный радиус игры: максимум hypot по точкам hull/core/win (точки модулей не учитываются!) */
+export function extOf(shapes: Shape[]) {
+  let ext = 1;
+  for (const s of shapes) for (const p of s.pts) ext = Math.max(ext, Math.hypot(p[0], p[1]));
+  return ext;
+}
+
+/* ---------- RAW <-> ShipDoc ---------- */
+export function docFromRaw(key: string, raw: RawShip & { eng?: [number, number, number][] }, nameOverride?: string): ShipDoc {
+  const m = /^(cargo|mixed|worker)(\d)$/.exec(key);
+  const cls = (m ? m[1] : 'mixed') as Cls; const tier = m ? Math.max(1, Math.min(5, +m[2])) : 1;
+  const shapes: Shape[] = [];
+  (['hull', 'core', 'win'] as Kind[]).forEach(kind => raw[kind].forEach(pl => shapes.push({ id: uid(), kind, pts: pl.map(p => [p[0], p[1]] as Pt) })));
+  const mounts: Mount[] = [
+    ...raw.small.map(a => ({ id: uid(), x: a[0], y: a[1], dir: a[2], half: a[3], big: false })),
+    ...raw.huge.map(a => ({ id: uid(), x: a[0], y: a[1], dir: a[2], half: a[3], big: true })),
+  ];
+  const engines: Engine[] = (raw.eng || []).map(e => ({ id: uid(), x: e[0], y: e[1], w: e[2] ?? 10 }));
+  return { id: uid(), name: nameOverride ?? (m ? CLS_NAMES[cls][tier - 1] : key), desc: CLS_DESC[cls], cls, tier, shapes, mounts, engines, overrides: {} };
+}
+
+/** Добавляет двигатели к стандартным кораблям, чтобы было с чего начать (в игре их пока нет) */
+function defaultEngines(d: ShipDoc) {
+  let minY = Infinity;
+  const hulls = d.shapes.filter(s => s.kind === 'hull');
+  for (const s of hulls) for (const p of s.pts) minY = Math.min(minY, p[1]);
+  const low = hulls.flatMap(s => s.pts).filter(p => p[1] < minY + 0.5);
+  const x = low.length ? Math.round((low.reduce((a, p) => a + p[0], 0) / low.length) * 10) / 10 : 0;
+  d.engines = [{ id: uid(), x, y: minY, w: 14 }];
+  return d;
+}
+
+export function presetShips(): ShipDoc[] {
+  const out: ShipDoc[] = [];
+  for (const cls of CLS_LIST) for (let t = 1; t <= 5; t++) {
+    const key = cls + t; const raw = GAME_RAW[key]; if (!raw) continue;
+    out.push(defaultEngines(docFromRaw(key, raw)));
+  }
+  return out;
+}
+
+export function newShip(): ShipDoc {
+  return {
+    id: uid(), name: 'Новый корабль', desc: CLS_DESC.mixed, cls: 'mixed', tier: 1,
+    shapes: [
+      { id: uid(), kind: 'hull', pts: [[-26, 6], [26, 6], [20, -22], [-20, -22]] },
+      { id: uid(), kind: 'core', pts: [[-8, 28], [8, 28], [8, -22], [-8, -22]] },
+      { id: uid(), kind: 'win', pts: [[-7, 29], [7, 29], [7, 24], [-7, 24]] },
+    ],
+    mounts: [{ id: uid(), x: -20, y: 0, dir: -70, half: 80, big: false }, { id: uid(), x: 20, y: 0, dir: 70, half: 80, big: false }],
+    engines: [{ id: uid(), x: 0, y: -22, w: 14 }],
+    overrides: {},
+  };
+}
+
+/* ---------- разбор импорта ---------- */
+export interface ImportResult { ships: ShipDoc[]; note: string }
+
+export function parseImport(text: string): ImportResult {
+  const t = text.trim();
+  if (!t) throw new Error('Пусто');
+  if (t.startsWith('{') || t.startsWith('[')) {
+    const j = JSON.parse(t);
+    const arr: any[] = Array.isArray(j) ? j : j.ships ? j.ships : [j];
+    const ships = arr.map(jsonToDoc);
+    return { ships, note: `JSON: загружено кораблей — ${ships.length}` };
+  }
+  // TS-код: либо весь ships.ts, либо фрагменты «key: R(...)»
+  let body = t;
+  const m = /const\s+RAW\b[^=]*=\s*\{/.exec(t);
+  if (m) { body = t.slice(m.index + m[0].length); const end = body.search(/\n\};/); if (end >= 0) body = body.slice(0, end); }
+  body = body.replace(/^\s*\/\/.*$/gm, '');
+  const R = (hull: any, core: any, win: any, small: any, huge: any = [], eng: any = []) => ({ hull, core, win, small: small || [], huge, eng });
+  // eslint-disable-next-line no-new-func
+  const obj = new Function('R', `return ({${body}\n})`)(R) as Record<string, any>;
+  const ships = Object.keys(obj).map(k => docFromRaw(k, obj[k]));
+  if (!ships.length) throw new Error('Не найдено ни одного корабля');
+  return { ships, note: `TS: загружено кораблей — ${ships.length}` };
+}
+
+function jsonToDoc(j: any): ShipDoc {
+  const g = j.geometry || j; // экспорт режимов 2/3 или «голая» геометрия
+  const key = j.key || j.id || 'mixed1';
+  const raw = { hull: g.hull || [], core: g.core || [], win: g.win || [], small: g.small || [], huge: g.huge || [], eng: g.engines || g.eng || [] };
+  const d = docFromRaw(typeof key === 'string' ? key : 'mixed1', raw as any, j.name);
+  if (j.class && CLS_LIST.includes(j.class)) d.cls = j.class;
+  if (typeof j.level === 'number') d.tier = Math.max(1, Math.min(5, j.level));
+  if (typeof j.description === 'string') d.desc = j.description;
+  if (j.statsOverride && typeof j.statsOverride === 'object') d.overrides = j.statsOverride;
+  return d;
+}
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (4)\src\lib\validate.ts ===
+import { ShipDoc } from '../types';
+import { extOf } from './ship';
+import { bbox, dist, distToSeg, EPS, mountPartner, pointInPoly, polyArea, selfIntersects, shapePartner } from './geom';
+import { GAME_RAW } from '../data/gameRaw';
+
+export interface Issue { level: 'err' | 'warn' | 'info'; text: string; sel?: { t: 'shape' | 'mount' | 'engine'; id: string } }
+
+export function validate(d: ShipDoc): Issue[] {
+  const out: Issue[] = [];
+  const ext = extOf(d.shapes);
+  const hulls = d.shapes.filter(s => s.kind === 'hull');
+  const body = d.shapes.filter(s => s.kind !== 'win');
+
+  if (!hulls.length) out.push({ level: 'err', text: 'Нет ни одного полигона слоя «Корпус» — в игре корабль будет невидим.' });
+  if (!d.shapes.some(s => s.kind === 'win')) out.push({ level: 'warn', text: 'Нет кабины (оранжевый слой «win») — игра её не требует, но по эскизам она есть у всех кораблей.' });
+  if (!d.mounts.length) out.push({ level: 'err', text: 'Нет ни одной точки модуля (зелёной/фиолетовой). hardpoints = 0.' });
+  if (!d.mounts.some(m => !m.big)) out.push({ level: 'warn', text: 'Нет ни одного малого (зелёного) модуля.' });
+  if (!d.engines.length) out.push({ level: 'warn', text: 'Не задана точка двигателя (в текущем коде игры двигателей нет — понадобится патч из экспорта).' });
+
+  for (const s of d.shapes) {
+    if (s.pts.length < 3) out.push({ level: 'err', text: `Полигон «${s.kind}» с ${s.pts.length} вершинами — минимум 3.`, sel: { t: 'shape', id: s.id } });
+    else {
+      if (Math.abs(polyArea(s.pts)) < 1) out.push({ level: 'err', text: `Вырожденный полигон «${s.kind}» (нулевая площадь).`, sel: { t: 'shape', id: s.id } });
+      if (selfIntersects(s.pts)) out.push({ level: 'warn', text: `Полигон «${s.kind}» самопересекается — канва заливает его с «дырами».`, sel: { t: 'shape', id: s.id } });
+    }
+  }
+
+  d.mounts.forEach((m, i) => {
+    const p: [number, number] = [m.x, m.y];
+    const lbl = `Модуль ${m.big ? 'огромный' : 'малый'} #${i + 1}`;
+    if (!body.some(s => pointInPoly(p, s.pts))) out.push({ level: 'warn', text: `${lbl}: точка вне корпуса.`, sel: { t: 'mount', id: m.id } });
+    if (Math.hypot(m.x, m.y) > ext) out.push({ level: 'warn', text: `${lbl}: дальше радиуса корабля (${ext.toFixed(1)}).`, sel: { t: 'mount', id: m.id } });
+    for (let j = 0; j < i; j++) {
+      const o = d.mounts[j]; const need = ext * ((m.big ? 0.15 : 0.085) + (o.big ? 0.15 : 0.085));
+      if (dist(p, [o.x, o.y]) < need) { out.push({ level: 'warn', text: `${lbl} перекрывается с модулем #${j + 1}.`, sel: { t: 'mount', id: m.id } }); break; }
+    }
+    if (m.half < 1 || m.half > 180) out.push({ level: 'err', text: `${lbl}: полуугол обзора должен быть 1…180°.`, sel: { t: 'mount', id: m.id } });
+  });
+
+  d.engines.forEach((e, i) => {
+    const ep: [number, number] = [e.x, e.y];
+    if (!body.some(s => pointInPoly(ep, s.pts) || s.pts.some((q, k) => distToSeg(ep, q, s.pts[(k + 1) % s.pts.length]) < ext * 0.08)))
+      out.push({ level: 'warn', text: `Двигатель #${i + 1} далеко от корпуса.`, sel: { t: 'engine', id: e.id } });
+    if (e.w <= 0) out.push({ level: 'err', text: `Двигатель #${i + 1}: ширина должна быть > 0.`, sel: { t: 'engine', id: e.id } });
+  });
+
+  // симметрия
+  const asym: string[] = [];
+  d.shapes.forEach(s => { if (!shapePartner(s, d.shapes)) asym.push(s.id); });
+  const asymM = d.mounts.filter(m => { const p = mountPartner(m, d.mounts); return p === null; });
+  if (asym.length || asymM.length) out.push({ level: 'info', text: `Несимметричных элементов: ${asym.length} фигур, ${asymM.length} модулей (это нормально для асимметричных кораблей).` });
+  else out.push({ level: 'info', text: 'Корабль полностью симметричен относительно вертикальной оси.' });
+
+  const key = d.cls + d.tier;
+  if (GAME_RAW[key]) out.push({ level: 'info', text: `Ключ «${key}» уже есть в игре — экспорт заменит существующий корабль.` });
+  out.push({ level: 'info', text: `Нос — вверх (+Y). Радиус нормировки ext = ${ext.toFixed(2)}: игра масштабирует чертёж так, что самая дальняя точка = радиус корабля.` });
+  const bb = bbox(d.shapes.flatMap(s => s.pts));
+  if (isFinite(bb.w) && Math.abs(bb.cx) > 1.5) out.push({ level: 'info', text: `Корабль смещён по X на ${bb.cx.toFixed(1)} — центр вращения в игре = (0,0).` });
+  if (isFinite(bb.w) && bb.y1 < 0) out.push({ level: 'warn', text: 'Весь корабль ниже начала координат (0,0) — центр вращения в игре = (0,0).' });
+  void EPS;
+  return out;
+}
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (4)\src\utils\cn.ts ===
+import { clsx, type ClassValue } from "clsx";
+import { twMerge } from "tailwind-merge";
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+echo ..
