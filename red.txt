@@ -1,7 +1,7 @@
-=== C:\Users\DSIML\Desktop\Новая папка (4)\src\store.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (5)\src\store.ts ===
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Project, ShipDoc } from './types';
-import { newShip, presetShips } from './lib/ship';
+import { newShip, presetShips, shipKey, uniqueKey } from './lib/ship';
 import { uid } from './lib/geom';
 import type { Store } from './components/Canvas';
 
@@ -66,10 +66,11 @@ export function useProject() {
     duplicate: () => {
       const d = cur(ref.current); const copy: ShipDoc = JSON.parse(JSON.stringify(d));
       copy.id = uid(); copy.name = d.name + ' (копия)';
+      copy.key = uniqueKey(shipKey(d) + '_copy', ref.current.ships.map(shipKey));
       copy.shapes.forEach(s => (s.id = uid())); copy.mounts.forEach(s => (s.id = uid())); copy.engines.forEach(s => (s.id = uid()));
       begin(); set({ ships: [...ref.current.ships, copy], currentId: copy.id });
     },
-    create: () => { const d = newShip(); begin(); set({ ships: [...ref.current.ships, d], currentId: d.id }); },
+    create: () => { const d = newShip(ref.current.ships.map(shipKey)); begin(); set({ ships: [...ref.current.ships, d], currentId: d.id }); },
     resetPresets: () => { const ships = presetShips(); begin(); set({ ships, currentId: ships[0].id }); },
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), []);
@@ -84,7 +85,7 @@ export function useProject() {
   return { project, ship, store, lib, canUndo: past.current.length > 0, canRedo: future.current.length > 0 };
 }
 
-=== C:\Users\DSIML\Desktop\Новая папка (4)\src\types.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (5)\src\types.ts ===
 export type Kind = 'hull' | 'core' | 'win';
 export type Cls = 'cargo' | 'mixed' | 'worker';
 export type Pt = [number, number];
@@ -101,6 +102,8 @@ export type StatKey =
 
 export interface ShipDoc {
   id: string;
+  /** Свой ключ корабля в игре (RAW). Если пусто — class+уровень, напр. mixed1 */
+  key?: string;
   name: string;
   desc: string;
   cls: Cls;
@@ -127,7 +130,7 @@ export const CLS_RU: Record<Cls, string> = { cargo: 'Грузовой', mixed: '
 export const CLS_HULL0: Record<Cls, number> = { cargo: 3, mixed: 2, worker: 1 };
 export const MINER_MAX_TIER = 5;
 
-=== C:\Users\DSIML\Desktop\Новая папка (4)\src\App.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (5)\src\App.tsx ===
 import { useEffect, useMemo, useState } from 'react';
 import Canvas, { Tool, Tpl, Underlay } from './components/Canvas';
 import { Inspector, Layers, ShipPanel, Validation } from './components/Panels';
@@ -345,7 +348,7 @@ export default function App() {
   );
 }
 
-=== C:\Users\DSIML\Desktop\Новая папка (4)\src\main.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (5)\src\main.tsx ===
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
@@ -357,7 +360,7 @@ createRoot(document.getElementById("root")!).render(
   </StrictMode>
 );
 
-=== C:\Users\DSIML\Desktop\Новая папка (4)\src\index.css ===
+=== C:\Users\DSIML\Desktop\Новая папка (5)\src\index.css ===
 @import "tailwindcss";
 
 html, body, #root { height: 100%; margin: 0; background: #060a12; color: #cbd5e1; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -376,7 +379,7 @@ html, body, #root { height: 100%; margin: 0; background: #060a12; color: #cbd5e1
 .lbl { font-size: 11px; color: #7b8ba5; }
 .panel-h { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #6b7c96; margin: 12px 0 6px; }
 
-=== C:\Users\DSIML\Desktop\Новая папка (4)\src\components\Canvas.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (5)\src\components\Canvas.tsx ===
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Kind, MC, Pt, Sel, Shape, ShipDoc } from '../types';
 import { ShipArt, mountR } from './ShipArt';
@@ -925,7 +928,7 @@ export default function Canvas(props: Props) {
   );
 }
 .
-=== C:\Users\DSIML\Desktop\Новая папка (4)\src\components\Modals.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (5)\src\components\Modals.tsx ===
 import { useMemo, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ShipDoc } from '../types';
@@ -1073,14 +1076,14 @@ export function ImportModal({ onClose, onAdd, onReplace }: { onClose: () => void
     </Modal>
   );
 }
-.
-=== C:\Users\DSIML\Desktop\Новая папка (4)\src\components\Panels.tsx ===
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (5)\src\components\Panels.tsx ===
 import { useEffect, useRef, useState } from 'react';
 import { CLS_LIST, CLS_RU, Cls, Kind, KIND_COLOR, KIND_RU, Mount, Pt, Sel, ShipDoc, StatKey } from '../types';
 import { Store } from './Canvas';
 import { bbox, mirrorPt, uid } from '../lib/geom';
 import { partnerRef, patchPoint, pointPartnerId, writeShape } from '../lib/edit';
-import { autoStats, CLS_DESC, CLS_NAMES, extOf, finalStats, shipKey, STAT_LABELS, STAT_ORDER } from '../lib/ship';
+import { autoKey, autoStats, sanitizeKey, uniqueKey, CLS_DESC, CLS_NAMES, extOf, finalStats, shipKey, STAT_LABELS, STAT_ORDER } from '../lib/ship';
 import { Issue } from '../lib/validate';
 import { GAME_RAW } from '../data/gameRaw';
 
@@ -1250,10 +1253,26 @@ export function ShipPanel({ ship, store, allShips }: { ship: ShipDoc; store: Sto
           </select>
         </label>
       </div>
-      <div className="text-[11px] rounded-md border border-slate-700/60 bg-slate-900/50 p-2 leading-relaxed">
-        Ключ в игре: <code className="text-sky-300">{key}</code>{' '}
-        {inGame ? <span className="text-amber-400">— уже существует (будет заменён)</span> : <span className="text-emerald-400">— новый</span>}
-        {dup > 0 && <div className="text-red-400">В библиотеке уже есть корабль с таким ключом ({dup})</div>}
+      <div className="text-[11px] rounded-md border border-slate-700/60 bg-slate-900/50 p-2 leading-relaxed space-y-1.5">
+        <div className="flex items-center gap-1.5">
+          <span className="lbl shrink-0">Ключ в игре</span>
+          <input className="inp font-mono !text-sky-300" value={ship.key ?? ''} placeholder={autoKey(ship)} spellCheck={false}
+            onFocus={e => { e.currentTarget.dataset.first = '1'; }}
+            onChange={e => {
+              const f = e.currentTarget.dataset.first === '1'; e.currentTarget.dataset.first = '0';
+              const v = sanitizeKey(e.target.value);
+              if (f) store.begin();
+              store.live(d => { const n = { ...d }; if (v) n.key = v; else delete n.key; return n; });
+            }} />
+          <button className="btn" title="Свободный уникальный ключ" onClick={() => store.edit(d => ({ ...d, key: uniqueKey('custom', allShips.filter(s => s.id !== d.id).map(shipKey)) }))}>🔑 Новый</button>
+          {ship.key && <button className="btn" title="Сбросить на класс+уровень" onClick={() => store.edit(d => { const n = { ...d }; delete n.key; return n; })}>↺</button>}
+        </div>
+        <div>
+          Итоговый ключ: <code className="text-sky-300">{key}</code>{' '}
+          {inGame ? <span className="text-amber-400">— уже есть в игре (будет заменён)</span> : <span className="text-emerald-400">— новый</span>}
+        </div>
+        {!ship.key && <div className="text-slate-500">Ключ не задан — берётся «класс + уровень». Впишите своё имя (латиница, цифры, _), чтобы сохранить корабль отдельно.</div>}
+        {dup > 0 && <div className="text-red-400">В библиотеке уже есть корабль с таким ключом ({dup}). Измените ключ — нажмите «🔑 Новый».</div>}
       </div>
 
       <div className="panel-h">Характеристики <span className="normal-case tracking-normal text-slate-600">(авто — формула игры, можно переопределить)</span></div>
@@ -1347,8 +1366,8 @@ export function Validation({ issues, ship, setSel }: { issues: Issue[]; ship: Sh
     </div>
   );
 }
-.
-=== C:\Users\DSIML\Desktop\Новая папка (4)\src\components\ShipArt.tsx ===
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (5)\src\components\ShipArt.tsx ===
 import { Engine, Kind, MC, Mount, ShipDoc } from '../types';
 import { extOf } from '../lib/ship';
 
@@ -1391,13 +1410,6 @@ export function ShipArt({ doc, z = 1, hidden, selId, showArcs = true, showMounts
   const kinds: Kind[] = ['hull', 'core', 'win'];
   return (
     <g>
-      {showArcs && doc.mounts.map(m => {
-        if (hidden?.has(m.id)) return null;
-        const sel = selId === m.id, a = sel ? 0.42 : 0.2;
-        const full = m.half >= 179.5;
-        if (full) return <circle key={m.id} cx={m.x} cy={m.y} r={ext * 0.375} fill={`rgba(255,60,60,${a * 0.5})`} stroke={`rgba(255,70,70,${a + 0.4})`} strokeWidth={ext * 0.05 > 0 ? Math.max(1 / z, ext * 0.05 * 0.5) : 1} />;
-        return <polygon key={m.id} points={arcPoints(m, ext)!} fill={`rgba(255,60,60,${a})`} stroke={`rgba(255,70,70,${a + 0.45})`} strokeWidth={Math.max(1 / z, ext * 0.04 * 0.5)} strokeLinejoin="round" />;
-      })}
       {showEngines && doc.engines.map(e => (hidden?.has(e.id) ? null : <EngineArt key={e.id} e={e} z={z} active={selId === e.id} />))}
       {kinds.map(k => doc.shapes.filter(s => s.kind === k && !hidden?.has(s.id)).map(s => (
         <polygon
@@ -1409,6 +1421,14 @@ export function ShipArt({ doc, z = 1, hidden, selId, showArcs = true, showMounts
           strokeLinejoin="round"
         />
       )))}
+      {/* зоны модулей — всегда поверх корпуса, ядра, кабины и двигателей */}
+      {showArcs && <g style={{ pointerEvents: 'none' }}>{doc.mounts.map(m => {
+        if (hidden?.has(m.id)) return null;
+        const sel = selId === m.id, a = sel ? 0.42 : 0.2;
+        const full = m.half >= 179.5;
+        if (full) return <circle key={m.id} cx={m.x} cy={m.y} r={ext * 0.375} fill={`rgba(255,60,60,${a * 0.5})`} stroke={`rgba(255,70,70,${a + 0.4})`} strokeWidth={ext * 0.05 > 0 ? Math.max(1 / z, ext * 0.05 * 0.5) : 1} />;
+        return <polygon key={m.id} points={arcPoints(m, ext)!} fill={`rgba(255,60,60,${a})`} stroke={`rgba(255,70,70,${a + 0.45})`} strokeWidth={Math.max(1 / z, ext * 0.04 * 0.5)} strokeLinejoin="round" />;
+      })}</g>}
       {showMounts && doc.mounts.map((m, i) => {
         if (hidden?.has(m.id)) return null;
         const sel = selId === m.id;
@@ -1432,7 +1452,7 @@ export function ShipThumb({ doc, size = 56 }: { doc: ShipDoc; size?: number }) {
   );
 }
 echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (4)\src\data\gameRaw.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (5)\src\data\gameRaw.ts ===
 // Исходные чертежи шахтёров из игры (src/game/ships.ts → RAW). Координаты: x — вправо, y — вперёд.
 // Формат точки модуля: [x, y, направление°, полуугол°]
 type P = [number, number]; type M = [number, number, number, number];
@@ -1456,7 +1476,7 @@ export const GAME_RAW: Record<string, RawShip> = {
   worker5: R([[[-48, 42], [48, 42], [54, -50], [-54, -50]]], [[[-14, 48], [-44, 42], [-52, -32], [-14, -20]], [[14, 48], [44, 42], [52, -32], [14, -20]], [[-12, -14], [12, -14], [10, -48], [-10, -48]]], [[[-9, -16], [9, -16], [9, -22], [-9, -22]], [[-4, 50], [4, 50], [4, 46], [-4, 46]]], [[0, 40, 0, 50], [-30, 6, 0, 180]], [[30, 6, 0, 180]]),
 };
 echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (4)\src\lib\edit.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (5)\src\lib\edit.ts ===
 import { Engine, Mount, Pt, Shape } from '../types';
 import { applySymShape, mountPartner, shapePartner } from './geom';
 
@@ -1540,7 +1560,7 @@ export function removeVertex(shapes: Shape[], id: string, i: number, pr: Partner
   return shapes.map(x => (x.id === id ? { ...x, pts: x.pts.filter((_, k) => !rm.has(k)) } : x));
 }
 echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (4)\src\lib\exporter.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (5)\src\lib\exporter.ts ===
 import { CLS_RU, Kind, ShipDoc, StatKey } from '../types';
 import { extOf, finalStats, shipKey, STAT_ORDER } from './ship';
 import { r2 } from './geom';
@@ -1665,7 +1685,7 @@ for (const e of L.engines) {
   ctx.closePath(); ctx.fill();
 }`;
 echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (4)\src\lib\geom.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (5)\src\lib\geom.ts ===
 import { Pt, Shape, Mount, Engine } from '../types';
 
 export const uid = () => Math.random().toString(36).slice(2, 9);
@@ -1812,7 +1832,7 @@ export function fitTemplate(tpl: Pt[], x0: number, y0: number, x1: number, y1: n
 export const snapV = (v: number, g: number) => (g > 0 ? Math.round(v / g) * g : v);
 export const r2 = (v: number, d = 2) => { const k = Math.pow(10, d); const r = Math.round(v * k) / k; return Object.is(r, -0) ? 0 : r; };
 echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (4)\src\lib\ship.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (5)\src\lib\ship.ts ===
 import { Cls, CLS_HULL0, CLS_LIST, Engine, Kind, Mount, Pt, ShipDoc, Shape, StatKey } from '../types';
 import { GAME_RAW, RawShip } from '../data/gameRaw';
 import { uid } from './geom';
@@ -1828,7 +1848,18 @@ export const CLS_DESC: Record<Cls, string> = {
   worker: 'Много энергии и мощные инструменты, малый трюм. 1 корпусной модуль на старте.',
 };
 
-export const shipKey = (d: Pick<ShipDoc, 'cls' | 'tier'>) => d.cls + d.tier;
+export const KEY_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+export const autoKey = (d: Pick<ShipDoc, 'cls' | 'tier'>) => d.cls + d.tier;
+export const shipKey = (d: Pick<ShipDoc, 'cls' | 'tier'> & { key?: string }) => (d.key && KEY_RE.test(d.key) ? d.key : autoKey(d));
+/** Убирает недопустимые символы из ключа (допустимы латиница, цифры, _ и $; первый символ — не цифра) */
+export const sanitizeKey = (v: string) => v.replace(/\s+/g, '_').replace(/[^A-Za-z0-9_$]/g, '').replace(/^[0-9]+/, '');
+/** Подбирает свободный ключ на основе base: base, base2, base3… */
+export function uniqueKey(base: string, taken: Iterable<string>) {
+  const set = new Set(taken); let b = sanitizeKey(base) || 'ship';
+  if (!set.has(b)) return b;
+  let i = 2; while (set.has(b + i)) i++;
+  return b + i;
+}
 
 /* ---------- характеристики (копия baseStats для type = 'miner') ---------- */
 const B = { hull: 120, shield: 50, spd: 300, acc: 240, turn: 2.4, en: 300, reg: 8, cargo: 30, fuel: 130, rng: 42, js: 0.18, r: 13, gh: 2, gs: 1.9, gc: 2, ge: 2.2, gf: 1.6, sp: 0.93, pass: [1, 1, 2, 2, 3, 4], pm: 1 };
@@ -1893,7 +1924,8 @@ export function docFromRaw(key: string, raw: RawShip & { eng?: [number, number, 
     ...raw.huge.map(a => ({ id: uid(), x: a[0], y: a[1], dir: a[2], half: a[3], big: true })),
   ];
   const engines: Engine[] = (raw.eng || []).map(e => ({ id: uid(), x: e[0], y: e[1], w: e[2] ?? 10 }));
-  return { id: uid(), name: nameOverride ?? (m ? CLS_NAMES[cls][tier - 1] : key), desc: CLS_DESC[cls], cls, tier, shapes, mounts, engines, overrides: {} };
+  const custom = KEY_RE.test(key) && key !== cls + tier ? { key } : {};
+  return { id: uid(), ...custom, name: nameOverride ?? (m ? CLS_NAMES[cls][tier - 1] : key), desc: CLS_DESC[cls], cls, tier, shapes, mounts, engines, overrides: {} };
 }
 
 /** Добавляет двигатели к стандартным кораблям, чтобы было с чего начать (в игре их пока нет) */
@@ -1916,9 +1948,9 @@ export function presetShips(): ShipDoc[] {
   return out;
 }
 
-export function newShip(): ShipDoc {
+export function newShip(takenKeys: string[] = []): ShipDoc {
   return {
-    id: uid(), name: 'Новый корабль', desc: CLS_DESC.mixed, cls: 'mixed', tier: 1,
+    id: uid(), key: uniqueKey('custom', takenKeys), name: 'Новый корабль', desc: CLS_DESC.mixed, cls: 'mixed', tier: 1,
     shapes: [
       { id: uid(), kind: 'hull', pts: [[-26, 6], [26, 6], [20, -22], [-20, -22]] },
       { id: uid(), kind: 'core', pts: [[-8, 28], [8, 28], [8, -22], [-8, -22]] },
@@ -1964,12 +1996,13 @@ function jsonToDoc(j: any): ShipDoc {
   if (typeof j.level === 'number') d.tier = Math.max(1, Math.min(5, j.level));
   if (typeof j.description === 'string') d.desc = j.description;
   if (j.statsOverride && typeof j.statsOverride === 'object') d.overrides = j.statsOverride;
+  if (typeof key === 'string' && KEY_RE.test(key)) { if (key !== autoKey(d)) d.key = key; else delete d.key; }
   return d;
 }
 echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (4)\src\lib\validate.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (5)\src\lib\validate.ts ===
 import { ShipDoc } from '../types';
-import { extOf } from './ship';
+import { extOf, shipKey } from './ship';
 import { bbox, dist, distToSeg, EPS, mountPartner, pointInPoly, polyArea, selfIntersects, shapePartner } from './geom';
 import { GAME_RAW } from '../data/gameRaw';
 
@@ -2021,7 +2054,7 @@ export function validate(d: ShipDoc): Issue[] {
   if (asym.length || asymM.length) out.push({ level: 'info', text: `Несимметричных элементов: ${asym.length} фигур, ${asymM.length} модулей (это нормально для асимметричных кораблей).` });
   else out.push({ level: 'info', text: 'Корабль полностью симметричен относительно вертикальной оси.' });
 
-  const key = d.cls + d.tier;
+  const key = shipKey(d);
   if (GAME_RAW[key]) out.push({ level: 'info', text: `Ключ «${key}» уже есть в игре — экспорт заменит существующий корабль.` });
   out.push({ level: 'info', text: `Нос — вверх (+Y). Радиус нормировки ext = ${ext.toFixed(2)}: игра масштабирует чертёж так, что самая дальняя точка = радиус корабля.` });
   const bb = bbox(d.shapes.flatMap(s => s.pts));
@@ -2031,7 +2064,7 @@ export function validate(d: ShipDoc): Issue[] {
   return out;
 }
 echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (4)\src\utils\cn.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (5)\src\utils\cn.ts ===
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
