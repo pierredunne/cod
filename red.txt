@@ -1,10 +1,102 @@
-=== C:\Users\DSIML\Desktop\redd\src\store.ts ===
+=== C:\Users\DSIML\Desktop\redd\src\app\layout.tsx ===
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: "Ship Forge — корабли, станции, эмблемы, помещения",
+  description: "Редактор кораблей, станций, эмблем и интерьеров с тестовым вылетом и тестовой ходьбой.",
+};
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="ru">
+      <body className="antialiased">{children}</body>
+    </html>
+  );
+}
+
+=== C:\Users\DSIML\Desktop\redd\src\app\page.tsx ===
+import EditorLoader from "@/editor/Loader";
+
+export default function HomePage() {
+  return <EditorLoader />;
+}
+
+=== C:\Users\DSIML\Desktop\redd\src\app\globals.css ===
+@import "tailwindcss";
+
+html, body { height: 100%; margin: 0; background: #060a12; color: #cbd5e1; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+* { scrollbar-width: thin; scrollbar-color: #334155 transparent; }
+
+.btn { padding: 4px 10px; font-size: 12px; border-radius: 6px; background: #121c2e; border: 1px solid #25344d; color: #cbd5e1; cursor: pointer; transition: background .12s, border-color .12s; white-space: nowrap; }
+.btn:hover { background: #1a2942; border-color: #3b5278; }
+.btn:disabled { opacity: .35; cursor: default; }
+.btn.on { background: #15507a; border-color: #4cc9ff; color: #fff; }
+.btn.pink.on { background: #7a1c4f; border-color: #ff74b4; }
+.btn.danger:hover { background: #4a1620; border-color: #ff6b6b; }
+.btn.primary { background: #1d6fd1; border-color: #4aa3ff; color: #fff; }
+.btn.primary:hover { background: #2a82ea; }
+.inp { background: #0a1220; border: 1px solid #25344d; border-radius: 6px; padding: 3px 7px; font-size: 12px; color: #e2e8f0; width: 100%; outline: none; }
+.inp:focus { border-color: #4cc9ff; }
+.lbl { font-size: 11px; color: #7b8ba5; }
+.panel-h { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #6b7c96; margin: 12px 0 6px; }
+
+=== C:\Users\DSIML\Desktop\redd\src\app\api\health\route.ts ===
+import { db } from "@/db";
+import { sql } from "drizzle-orm";
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  try {
+    await db.execute(sql`select 1`);
+    return Response.json({ ok: true });
+  } catch {
+    return Response.json({ ok: false }, { status: 500 });
+  }
+}
+.
+=== C:\Users\DSIML\Desktop\redd\src\db\index.ts ===
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
+
+const databaseUrl = process.env.DATABASE_URL;
+
+if (!databaseUrl) {
+  throw new Error("DATABASE_URL is required");
+}
+
+const globalForDb = globalThis as typeof globalThis & {
+  __arenaNextJsPostgresqlPool?: Pool;
+};
+
+export const pool =
+  globalForDb.__arenaNextJsPostgresqlPool ??
+  new Pool({
+    connectionString: databaseUrl,
+  });
+
+if (process.env.NODE_ENV !== "production") {
+  globalForDb.__arenaNextJsPostgresqlPool = pool;
+}
+
+export const db = drizzle(pool);
+.
+=== C:\Users\DSIML\Desktop\redd\src\db\schema.ts ===
+// Keep the schema entrypoint present so models can define tables and run
+// `npx drizzle-kit push` without bootstrapping Drizzle config first.
+export {};
+.
+=== C:\Users\DSIML\Desktop\redd\src\editor\store.ts ===
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ClassDef, Cls, Obj, Project, ShipDoc, StKind } from './types';
 import { cloneDoc, ensureClasses, newEmblem, newShip, presetAll, presetEmblems, presetShips, shipKey, uniqueKey } from './lib/ship';
 import { newStationDoc, presetStations } from './lib/station';
 import { BUILTIN_CLASSES, setClasses } from './lib/classes';
 import type { Store } from './components/Canvas';
+import { RoomDoc, cloneRoom, genShipRoom, presetRooms, uniqueRoomKey, blankFromTemplate, bindImported } from './lib/room';
+import { uid } from './lib/geom';
 
 const KEY = 'shipforge.project.v2';
 const OLD_KEY = 'shipforge.project.v1';
@@ -16,9 +108,10 @@ function fixDoc(d: any): ShipDoc {
   };
 }
 
-function build(ships: ShipDoc[], classes: ClassDef[] | undefined, currentId?: string): Project {
+function build(ships: ShipDoc[], classes: ClassDef[] | undefined, currentId?: string, rooms?: RoomDoc[], roomId?: string): Project {
   const cls = ensureClasses(classes ?? BUILTIN_CLASSES, ships);
-  return { ships, classes: cls, currentId: ships.some(s => s.id === currentId) ? currentId! : (ships.find(s => s.obj === 'ship' && s.klass === 'miner' && s.cls === 'worker' && s.tier === 3) ?? ships[0]).id };
+  const rs = rooms ?? presetRooms(ships);
+  return { rooms: rs, currentRoomId: rs.some(r => r.id === roomId) ? roomId! : (rs[0]?.id ?? ''), ships, classes: cls, currentId: ships.some(s => s.id === currentId) ? currentId! : (ships.find(s => s.obj === 'ship' && s.klass === 'miner' && s.cls === 'worker' && s.tier === 3) ?? ships[0]).id };
 }
 
 function initial(): Project {
@@ -26,7 +119,7 @@ function initial(): Project {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const p = JSON.parse(raw) as Project;
-      if (p.ships?.length) return build(p.ships.map(fixDoc), p.classes, p.currentId);
+      if (p.ships?.length) return build(p.ships.map(fixDoc), p.classes, p.currentId, p.rooms, p.currentRoomId);
     }
     const old = localStorage.getItem(OLD_KEY); // миграция из первой версии: корабли сохраняем, добавляем флагман, станции и эмблемы
     if (old) {
@@ -38,6 +131,15 @@ function initial(): Project {
     }
   } catch { /* ignore */ }
   return build(presetAll(), undefined);
+}
+
+export interface RoomStore {
+  get: () => RoomDoc | null;
+  begin: () => void;
+  live: (fn: (r: RoomDoc) => RoomDoc) => void;
+  edit: (fn: (r: RoomDoc) => RoomDoc) => void;
+  undo: () => void;
+  redo: () => void;
 }
 
 export function useProject() {
@@ -64,7 +166,7 @@ export function useProject() {
 
   const restore = (p: Project) => {
     const keep = ref.current.currentId;
-    set({ ...p, currentId: p.ships.some(s => s.id === keep) ? keep : p.ships[0].id });
+    const kr = ref.current.currentRoomId; set({ ...p, currentId: p.ships.some(s => s.id === keep) ? keep : p.ships[0].id, currentRoomId: p.rooms.some(r => r.id === kr) ? kr : (p.rooms[0]?.id ?? '') });
   };
   const undo = useCallback(() => {
     const p = past.current.pop(); if (!p) return;
@@ -80,15 +182,27 @@ export function useProject() {
   /** Операции над библиотекой (с историей) */
   const lib = useMemo(() => {
     const P = () => ref.current;
-    const put = (ships: ShipDoc[], currentId: string, classes?: ClassDef[]) => set({ ships, currentId, classes: ensureClasses(classes ?? P().classes, ships) });
+    const put = (ships: ShipDoc[], currentId: string, classes?: ClassDef[]) => set({ ...P(), ships, currentId, classes: ensureClasses(classes ?? P().classes, ships) });
     return {
       select: (id: string) => set({ ...P(), currentId: id }),
       add: (d: ShipDoc) => { begin(); put([...P().ships, d], d.id); },
       addMany: (ds: ShipDoc[]) => { begin(); put([...P().ships, ...ds], ds[0].id); },
       replaceAll: (ds: ShipDoc[]) => { begin(); put(ds, ds[0].id); },
+      /** Импорт пачки: корабли/станции/эмблемы (добавить или заменить того же вида) + помещения */
+      importBatch: (ds: ShipDoc[], rooms: RoomDoc[], replace: boolean) => {
+        begin(); const p = P();
+        let ships = p.ships;
+        if (ds.length) { if (replace) { const kinds = new Set(ds.map(d => d.obj)); ships = [...ds, ...p.ships.filter(s => !kinds.has(s.obj))]; } else ships = [...p.ships, ...ds]; }
+        const keys = replace && rooms.length ? [] : p.rooms.map(r => r.key);
+        const fixed = bindImported(rooms, ships).map(r => { const k = uniqueRoomKey(r.key, keys); keys.push(k); return { ...r, key: k }; });
+        const rs = rooms.length ? (replace ? fixed : [...p.rooms, ...fixed]) : p.rooms;
+        const cls = ensureClasses(p.classes, ships);
+        const cur = ds.length ? ds[0].id : p.currentId;
+        set({ ...p, ships, classes: cls, currentId: ships.some(s => s.id === cur) ? cur : ships[0].id, rooms: rs, currentRoomId: fixed.length ? fixed[0].id : (rs.some(r => r.id === p.currentRoomId) ? p.currentRoomId : (rs[0]?.id ?? '')) });
+      },
       remove: (id: string) => {
         const p = P(); if (p.ships.length <= 1) return; begin();
-        const ships = p.ships.filter(s => s.id !== id); put(ships, p.currentId === id ? ships[0].id : p.currentId);
+        const ships = p.ships.filter(s => s.id !== id); const rooms = p.rooms.map(r => (r.bind?.docId === id ? { ...r, bind: null } : r)); set({ ...p, rooms }); put(ships, p.currentId === id ? ships[0].id : p.currentId);
       },
       duplicate: () => {
         const d = cur(P()); const copy = cloneDoc(d);
@@ -102,7 +216,15 @@ export function useProject() {
         const d = obj === 'ship' ? newShip(taken('ship'), o.klass, o.cls, o.tier) : obj === 'station' ? (() => { const s = newStationDoc(o.skind ?? 'trade', o.tier ?? 1); s.key = uniqueKey(shipKey(s) + '_custom', taken('station')); return s; })() : newEmblem(taken('emblem'));
         begin(); put([...P().ships, d], d.id);
       },
-      resetPresets: () => { const ships = presetAll(); begin(); put(ships, build(ships, undefined).currentId, BUILTIN_CLASSES); },
+      resetPresets: () => { const ships = presetAll(); begin(); const b = build(ships, undefined); set({ ...b }); },
+      /* помещения */
+      selectRoom: (id: string) => set({ ...P(), currentRoomId: id }),
+      addRoom: (r: RoomDoc) => { begin(); const p = P(); set({ ...p, rooms: [...p.rooms, r], currentRoomId: r.id }); },
+      addRooms: (rs: RoomDoc[]) => { if (!rs.length) return; begin(); const p = P(); const keys = p.rooms.map(r => r.key); const fixed = bindImported(rs, p.ships).map(r => { const k = uniqueRoomKey(r.key, keys); keys.push(k); return { ...r, key: k }; }); set({ ...p, rooms: [...p.rooms, ...fixed], currentRoomId: fixed[0].id }); },
+      newRoom: (template = 'empty', bind: RoomDoc['bind'] = null) => { begin(); const p = P(); const r = blankFromTemplate(template, p.rooms.map(x => x.key)); r.bind = bind; set({ ...p, rooms: [...p.rooms, r], currentRoomId: r.id }); },
+      genRoomFor: (docId: string) => { const p = P(); const d = p.ships.find(s => s.id === docId); if (!d || d.obj !== 'ship') return null; begin(); const r = genShipRoom(d, p.rooms.map(x => x.key)); set({ ...p, rooms: [...p.rooms, r], currentRoomId: r.id }); return r.id; },
+      dupRoom: () => { const p = P(); const c = p.rooms.find(r => r.id === p.currentRoomId); if (!c) return; begin(); const r = cloneRoom(c); r.id = uid(); r.objs = r.objs.map(o => ({ ...o, id: uid() })); r.name += ' (копия)'; r.key = uniqueRoomKey(c.key + '_copy', p.rooms.map(x => x.key)); set({ ...p, rooms: [...p.rooms, r], currentRoomId: r.id }); },
+      removeRoom: (id: string) => { const p = P(); begin(); const rooms = p.rooms.filter(r => r.id !== id); set({ ...p, rooms, currentRoomId: p.currentRoomId === id ? (rooms[0]?.id ?? '') : p.currentRoomId }); },
       /* классы */
       addClass: (c: ClassDef) => { begin(); const p = P(); set({ ...p, classes: [...p.classes, c] }); },
       updateClass: (id: string, patch: Partial<ClassDef>) => { begin(); const p = P(); set({ ...p, classes: p.classes.map(c => (c.id === id ? { ...c, ...patch } : c)) }); },
@@ -116,12 +238,20 @@ export function useProject() {
     return () => clearTimeout(t);
   }, [project]);
 
+  const room = project.rooms.find(r => r.id === project.currentRoomId) ?? null;
+  const liveRoom = useCallback((fn: (r: RoomDoc) => RoomDoc) => {
+    const p = ref.current; set({ ...p, rooms: p.rooms.map(r => (r.id === p.currentRoomId ? fn(r) : r)) });
+  }, [set]);
+  const roomStore: RoomStore = useMemo(() => ({
+    get: () => ref.current.rooms.find(r => r.id === ref.current.currentRoomId) ?? null,
+    begin, live: liveRoom, edit: (fn: (r: RoomDoc) => RoomDoc) => { begin(); liveRoom(fn); }, undo, redo,
+  }), [begin, liveRoom, undo, redo]);
   const ship = cur(project);
   const store: Store = useMemo(() => ({ get: () => cur(ref.current), begin, live, edit, undo, redo }), [begin, live, edit, undo, redo]);
-  return { project, ship, store, lib, canUndo: past.current.length > 0, canRedo: future.current.length > 0 };
+  return { project, ship, store, lib, room, roomStore, canUndo: past.current.length > 0, canRedo: future.current.length > 0 };
 }
-
-=== C:\Users\DSIML\Desktop\redd\src\types.ts ===
+.
+=== C:\Users\DSIML\Desktop\redd\src\editor\types.ts ===
 export type Obj = 'ship' | 'station' | 'emblem';
 /** hull/core/win — слои корабля и станции; emb — единственный тип фигуры эмблемы (цвет у каждой свой) */
 export type Kind = 'hull' | 'core' | 'win' | 'emb';
@@ -179,7 +309,8 @@ export interface ShipDoc {
   overrides: Partial<Record<StatKey, number>>;
 }
 
-export interface Project { ships: ShipDoc[]; currentId: string; classes: ClassDef[] }
+import type { RoomDoc } from './lib/room';
+export interface Project { ships: ShipDoc[]; currentId: string; classes: ClassDef[]; rooms: RoomDoc[]; currentRoomId: string }
 
 export type Sel =
   | { t: 'shape'; id: string }
@@ -208,12 +339,18 @@ export const EMB_MAX_VERTS = 12;
 /** Эмблема рисуется в квадрате 100×100 (от −50 до +50) */
 export const EMB_HALF = 50;
 export const ST_R = 100; // радиус станции R в единицах чертежа
-
-=== C:\Users\DSIML\Desktop\redd\src\App.tsx ===
+.
+=== C:\Users\DSIML\Desktop\redd\src\editor\App.tsx ===
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Canvas, { Tool, Tpl, Underlay, toolsFor } from './components/Canvas';
 import { ColorField, EmblemPanel, Inspector, Layers, ShipPanel, StationPanel, Validation } from './components/Panels';
-import { ClassesModal, ExportModal, ImportModal } from './components/Modals';
+import { ClassesModal, ExportModal } from './components/Modals';
+import { ImportModal } from './components/ImportMulti';
+import { RoomExportModal } from './components/RoomModals';
+import RoomEditor from './components/RoomEditor';
+import WalkTest from './components/WalkTest';
+import FlightTest from './components/FlightTest';
+import { RoomDoc, genShipRoom, roomsOf, testStationRoom } from './lib/room';
 import { ShipThumb } from './components/ShipArt';
 import { useProject } from './store';
 import { EMB_MAX_POLYS, EMB_MAX_VERTS, Kind, KIND_COLOR, KIND_RU, MC, Obj, OBJ_RU, Sel, ST_COL, ST_RU } from './types';
@@ -250,7 +387,7 @@ type Tab = 'obj' | 'ship' | 'layers' | 'check';
 const OBJ_ICON: Record<Obj, string> = { ship: '🚀', station: '🛰', emblem: '🏳' };
 
 export default function App() {
-  const { project, ship, store, lib, canUndo, canRedo } = useProject();
+  const { project, ship, store, lib, room, roomStore, canUndo, canRedo } = useProject();
   const [sel, setSel] = useState<Sel>(null);
   const [tool, setTool] = useState<Tool>('select');
   const [sym, setSym] = useState(true);
@@ -263,6 +400,9 @@ export default function App() {
   const [showGrid, setShowGrid] = useState(true);
   const [tab, setTab] = useState<Tab>('obj');
   const [fitSignal] = useState(0);
+  const [roomMode, setRoomMode] = useState(false);
+  const [walkRoom, setWalkRoom] = useState<RoomDoc | null>(null);
+  const [flightOpen, setFlightOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [classesOpen, setClassesOpen] = useState(false);
@@ -316,12 +456,23 @@ export default function App() {
     store.live(d => { const n = { ...d, tier: t }; if (isDefaultName(d)) n.name = defaultName(n.klass, n.cls, t); return n; });
   };
 
+  const linked = roomsOf(project.rooms, ship.id);
+  const walkFromDoc = () => {
+    if (linked.length) { setWalkRoom(linked[0]); return; }
+    const keys = project.rooms.map(x => x.key);
+    if (ship.obj === 'ship') { if (!confirm('У корабля пока нет помещения. Сгенерировать его по правилам игры и пройтись по нему?')) return; const r = genShipRoom(ship, keys); lib.addRoom(r); setWalkRoom(r); }
+    else if (ship.obj === 'station') { if (!confirm('У станции пока нет помещения. Создать тестовый отсек и пройтись по нему?')) return; const r = testStationRoom(keys); r.bind = { obj: 'station', docId: ship.id }; lib.addRoom(r); setWalkRoom(r); }
+  };
+  const editRooms = () => {
+    if (linked.length) lib.selectRoom(linked[0].id); else if (ship.obj === 'ship') lib.genRoomFor(ship.id); else lib.newRoom('station', { obj: 'station', docId: ship.id });
+    setRoomMode(true);
+  };
   const tools = toolDefs(obj);
   const label = obj === 'ship' ? 'Корабль' : obj === 'station' ? 'Станция' : 'Эмблема';
   const subtitle = obj === 'ship' ? `${getClass(ship.klass).name} · ур. ${ship.tier}` : obj === 'station' ? `${ST_RU[ship.skind ?? 'trade']} · ур. ${ship.tier}` : `${ship.shapes.length}/${EMB_MAX_POLYS} полигонов`;
 
   return (
-    <div className="h-full flex flex-col text-slate-300">
+    <div className="h-full flex flex-col text-slate-300 bg-[#060a12]">
       {/* верхняя панель */}
       <header className="h-12 shrink-0 flex items-center gap-2 px-3 border-b border-slate-800 bg-[#080e1a]">
         <div className="flex items-center gap-2 mr-1">
@@ -330,11 +481,32 @@ export default function App() {
         </div>
         <div className="flex rounded-lg border border-slate-700 overflow-hidden">
           {(['ship', 'station', 'emblem'] as Obj[]).map(o => (
-            <button key={o} onClick={() => setMode(o)} className={'px-3 py-1.5 text-xs transition ' + (obj === o ? 'bg-sky-700 text-white' : 'bg-[#0d1626] text-slate-400 hover:text-white')}>
+            <button key={o} onClick={() => { setRoomMode(false); setMode(o); }} className={'px-3 py-1.5 text-xs transition ' + (!roomMode && obj === o ? 'bg-sky-700 text-white' : 'bg-[#0d1626] text-slate-400 hover:text-white')}>
               {OBJ_ICON[o]} {OBJ_RU[o]} <span className="opacity-60">{project.ships.filter(s => s.obj === o).length}</span>
             </button>
           ))}
+          <button onClick={() => setRoomMode(true)} className={'px-3 py-1.5 text-xs transition border-l border-slate-700 ' + (roomMode ? 'bg-sky-700 text-white' : 'bg-[#0d1626] text-slate-400 hover:text-white')}>
+            🏠 Помещения <span className="opacity-60">{project.rooms.length}</span>
+          </button>
         </div>
+        {roomMode ? (<>
+        <select className="inp !w-64" value={room?.id ?? ''} onChange={e => lib.selectRoom(e.target.value)}>
+          {project.rooms.length === 0 && <option value="">— нет помещений —</option>}
+          {project.rooms.map(r => <option key={r.id} value={r.id}>{r.key} — {r.name}</option>)}
+        </select>
+        <select className="inp !w-36" value="" onChange={e => { if (e.target.value) lib.newRoom(e.target.value, e.target.value === 'station' ? (() => { const d = project.ships.find(x => x.obj === 'station' && x.id === ship.id) ?? project.ships.find(x => x.obj === 'station'); return d ? { obj: 'station' as const, docId: d.id } : null; })() : null); }}>
+          <option value="">＋ Новое…</option>
+          <option value="empty">Пустая комната</option>
+          <option value="corridor">Коридор</option>
+          <option value="hall">Холл (терминалы)</option>
+          <option value="station">Тестовый отсек станции</option>
+        </select>
+        <button className="btn" disabled={!room} onClick={lib.dupRoom}>⧉ Дубль</button>
+        <button className="btn danger" disabled={!room} onClick={() => room && confirm(`Удалить помещение «${room.name}»?`) && lib.removeRoom(room.id)}>Удалить</button>
+        <div className="w-px h-6 bg-slate-800 mx-1" />
+        <button className="btn" disabled={!canUndo} onClick={roomStore.undo} title="Ctrl+Z">↶</button>
+        <button className="btn" disabled={!canRedo} onClick={roomStore.redo} title="Ctrl+Shift+Z">↷</button>
+        </>) : (<>
         <select className="inp !w-60" value={ship.id} onChange={e => lib.select(e.target.value)}>
           {docs.map(s => <option key={s.id} value={s.id}>{shipKey(s)} — {s.name}</option>)}
         </select>
@@ -353,13 +525,21 @@ export default function App() {
         </label>
         <button className={'btn ' + (showGrid ? 'on' : '')} onClick={() => setShowGrid(!showGrid)}>▦</button>
         {obj === 'ship' && <button className={'btn ' + (showArcs ? 'on' : '')} onClick={() => setShowArcs(!showArcs)} title="Углы обзора модулей">◔ Углы</button>}
+        </>)}
         <div className="flex-1" />
-        {obj === 'ship' && <button className="btn" onClick={() => setClassesOpen(true)}>⚙ Классы</button>}
+        {!roomMode && obj !== 'emblem' && <button className="btn" onClick={walkFromDoc} title="Ходьба по помещению, привязанному к этому объекту">🚶 Ходьба{linked.length > 0 && <span className="ml-1 opacity-60">{linked.length}</span>}</button>}
+        {!roomMode && obj !== 'emblem' && <button className="btn" onClick={editRooms} title="Редактор помещения этого объекта">🏠 Помещение</button>}
+        {!roomMode && obj === 'ship' && <button className="btn" onClick={() => setFlightOpen(true)} title="Тестовый вылет по пустой площадке">▶ Тест полёта</button>}
+        {roomMode && <button className="btn" disabled={!room} onClick={() => room && setWalkRoom(room)}>🚶 Ходьба</button>}
+        {!roomMode && obj === 'ship' && <button className="btn" onClick={() => setClassesOpen(true)}>⚙ Классы</button>}
         <button className="btn" onClick={() => setImportOpen(true)}>⬆ Импорт</button>
         <button className="btn primary" onClick={() => setExportOpen(true)}>⬇ Экспорт{libErr > 0 && <span className="ml-1 px-1 rounded bg-red-600 text-white text-[10px]">{libErr}</span>}</button>
       </header>
 
-      <div className="flex-1 min-h-0 flex">
+      {roomMode && <RoomEditor room={room} store={roomStore} docs={project.ships} rooms={project.rooms} onWalk={r => setWalkRoom(r)}
+        onNewFor={docId => { const d = project.ships.find(x => x.id === docId); if (!d) return; if (d.obj === 'ship') lib.genRoomFor(docId); else lib.newRoom('station', { obj: 'station', docId }); }}
+        onCreate={t => lib.newRoom(t)} onSelectDoc={id => { lib.select(id); const d = project.ships.find(x => x.id === id); setRoomMode(false); if (d) last.current[d.obj] = id; }} />}
+      {!roomMode && <div className="flex-1 min-h-0 flex">
         {/* левая колонка */}
         <aside className="w-56 shrink-0 border-r border-slate-800 bg-[#080e1a] overflow-y-auto p-2.5">
           <div className="panel-h !mt-0">Инструменты</div>
@@ -469,49 +649,32 @@ export default function App() {
             {tab === 'check' && <Validation issues={issues} ship={ship} rows={rows} onPick={lib.select} setSel={s => { setSel(s); setTab('obj'); }} />}
           </div>
         </aside>
-      </div>
+      </div>}
 
-      {exportOpen && <ExportModal ship={ship} all={project.ships} onClose={() => setExportOpen(false)} />}
-      {importOpen && <ImportModal onClose={() => setImportOpen(false)} onAdd={lib.addMany}
-        onReplace={ds => { const kinds = new Set(ds.map(d => d.obj)); lib.replaceAll([...ds, ...project.ships.filter(s => !kinds.has(s.obj))]); }} />}
+      {exportOpen && !roomMode && <ExportModal ship={ship} all={project.ships} onClose={() => setExportOpen(false)} />}
+      {exportOpen && roomMode && <RoomExportModal room={room} rooms={project.rooms} docs={project.ships} project={project} onClose={() => setExportOpen(false)} />}
+      {importOpen && <ImportModal onClose={() => setImportOpen(false)} onImport={(ds, rs, replace) => lib.importBatch(ds, rs, replace)} />}
+      {walkRoom && <WalkTest room={walkRoom} docs={project.ships} onClose={() => setWalkRoom(null)} />}
+      {flightOpen && ship.obj === 'ship' && <FlightTest doc={ship} docs={project.ships} onClose={() => setFlightOpen(false)} />}
       {classesOpen && <ClassesModal classes={project.classes} ships={project.ships} onClose={() => setClassesOpen(false)} lib={lib} />}
     </div>
   );
 }
+.
+=== C:\Users\DSIML\Desktop\redd\src\editor\Loader.tsx ===
+"use client";
+import dynamic from "next/dynamic";
 
-=== C:\Users\DSIML\Desktop\redd\src\main.tsx ===
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import "./index.css";
-import App from "./App";
+const App = dynamic(() => import("./App"), {
+  ssr: false,
+  loading: () => <div className="h-screen flex items-center justify-center text-slate-500 text-sm">Загрузка редактора…</div>,
+});
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>
-);
-
-=== C:\Users\DSIML\Desktop\redd\src\index.css ===
-@import "tailwindcss";
-
-html, body, #root { height: 100%; margin: 0; background: #060a12; color: #cbd5e1; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-* { scrollbar-width: thin; scrollbar-color: #334155 transparent; }
-
-.btn { padding: 4px 10px; font-size: 12px; border-radius: 6px; background: #121c2e; border: 1px solid #25344d; color: #cbd5e1; cursor: pointer; transition: background .12s, border-color .12s; white-space: nowrap; }
-.btn:hover { background: #1a2942; border-color: #3b5278; }
-.btn:disabled { opacity: .35; cursor: default; }
-.btn.on { background: #15507a; border-color: #4cc9ff; color: #fff; }
-.btn.pink.on { background: #7a1c4f; border-color: #ff74b4; }
-.btn.danger:hover { background: #4a1620; border-color: #ff6b6b; }
-.btn.primary { background: #1d6fd1; border-color: #4aa3ff; color: #fff; }
-.btn.primary:hover { background: #2a82ea; }
-.inp { background: #0a1220; border: 1px solid #25344d; border-radius: 6px; padding: 3px 7px; font-size: 12px; color: #e2e8f0; width: 100%; outline: none; }
-.inp:focus { border-color: #4cc9ff; }
-.lbl { font-size: 11px; color: #7b8ba5; }
-.panel-h { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #6b7c96; margin: 12px 0 6px; }
-
-
-=== C:\Users\DSIML\Desktop\redd\src\components\Canvas.tsx ===
+export default function EditorLoader() {
+  return <div className="h-screen w-screen"><App /></div>;
+}
+echo ..
+=== C:\Users\DSIML\Desktop\redd\src\editor\components\Canvas.tsx ===
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EMB_MAX_POLYS, EMB_MAX_VERTS, EmblemSlot, Kind, MC, Pt, Sel, Shape, ShipDoc } from '../types';
 import { ShipArt, mountR, slotToWorld } from './ShipArt';
@@ -1133,13 +1296,356 @@ export default function Canvas(props: Props) {
     </div>
   );
 }
-.
-=== C:\Users\DSIML\Desktop\redd\src\components\Modals.tsx ===
+echo ..
+=== C:\Users\DSIML\Desktop\redd\src\editor\components\FlightTest.tsx ===
+import { useEffect, useRef, useState } from 'react';
+import { MC, ShipDoc, ST_COL } from '../types';
+import { docExt, finalStats, shipKey } from '../lib/ship';
+import { stRadius } from '../lib/station';
+import { mountFrac, mountMode } from '../lib/classes';
+import { drawEmblemDoc, setEmblemDocs } from '../game/emblemBridge';
+
+// Тестовый вылет: пустая площадка (сетка, граница, параллакс-звёзды), полёт с инерцией по характеристикам корабля,
+// двигатели с факелами, турели по своим секторам обзора стреляют в сторону курсора.
+const ARENA = 4000;
+const norm = (a: number) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
+const hash = (n: number) => { n = (n ^ 61) ^ (n >>> 16); n = (n + (n << 3)) | 0; n ^= n >>> 4; n = Math.imul(n, 0x27d4eb2d); n ^= n >>> 15; return n >>> 0; };
+
+function pathPoly(ctx: CanvasRenderingContext2D, pts: [number, number][]) { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); }
+
+/** Корпус документа в координатах чертежа (канва уже повёрнута/отражена вызывающим) */
+function drawBody(ctx: CanvasRenderingContext2D, d: ShipDoc, outline: string) {
+  const ext = docExt(d);
+  for (const k of ['hull', 'core', 'win'] as const) for (const s of d.shapes) {
+    if (s.kind !== k || s.pts.length < 3) continue;
+    pathPoly(ctx, s.pts); ctx.fillStyle = MC[k]; ctx.fill();
+    if (k === 'hull') { ctx.strokeStyle = outline; ctx.lineWidth = ext * 0.035; ctx.lineJoin = 'round'; ctx.stroke(); }
+    else { ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = ext * 0.02; ctx.lineJoin = 'round'; ctx.stroke(); }
+  }
+}
+
+interface Turret { x: number; y: number; dir: number; half: number; kind: 0 | 1 | 2; id: string; ang: number; cd: number }
+interface Bullet { x: number; y: number; vx: number; vy: number; life: number; kind: 0 | 1 | 2 }
+const KIND = [
+  { spd: 950, range: 800, col: '#3ddc6b', len: 16, w: 2.4, cd: 0.16, barrel: 0.6 },
+  { spd: 680, range: 1000, col: '#c07bff', len: 26, w: 4.2, cd: 0.55, barrel: 0.9 },
+  { spd: 480, range: 1200, col: '#ffb04a', len: 40, w: 7, cd: 1.3, barrel: 1.3 },
+];
+
+export default function FlightTest({ doc, docs, onClose }: { doc: ShipDoc; docs: ShipDoc[]; onClose: () => void }) {
+  const cvs = useRef<HTMLCanvasElement>(null);
+  const closeRef = useRef(onClose); closeRef.current = onClose;
+  const stations = docs.filter(d => d.obj === 'station');
+  const [stationId, setStationId] = useState('');
+  const [assist, setAssist] = useState(true);
+  const [arcs, setArcs] = useState(false);
+  const [hud, setHud] = useState({ v: 0, max: 0, x: 0, y: 0, boost: false });
+  const opt = useRef({ assist: true, arcs: false, stationId: '' });
+  opt.current = { assist, arcs, stationId };
+  const reset = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    const cv = cvs.current!; const ctx = cv.getContext('2d')!;
+    setEmblemDocs(docs, shipKey);
+    const { final: st } = finalStats(doc); const ext = docExt(doc) || 1; const K = st.radius / ext;
+    const emblemDoc = doc.emblemRef ? docs.find(e => e.obj === 'emblem' && (shipKey(e) === doc.emblemRef || e.id === doc.emblemRef)) : undefined;
+    const mode = mountMode(doc);
+    const turrets: Turret[] = doc.mounts.map(m => ({ x: m.x, y: m.y, dir: (m.dir * Math.PI) / 180, half: m.half >= 179.5 ? Math.PI : (m.half * Math.PI) / 180, kind: m.fl ? 2 : m.big ? 1 : 0, id: m.id, ang: (m.dir * Math.PI) / 180, cd: 0 }));
+    const S = { x: 0, y: 0, vx: 0, vy: 0, h: 0, thrust: 0, boost: false };
+    const bullets: Bullet[] = []; const keys = new Set<string>(); const mouse = { x: 0, y: 0, down: false };
+    let zoom = Math.max(0.5, Math.min(6, 70 / Math.max(6, st.radius))); const cam = { x: 0, y: 0 };
+    const stationDocOf = () => docs.find(d => d.id === opt.current.stationId);
+    const stTurrets = new Map<string, number>();
+    reset.current = () => { S.x = 0; S.y = stationDocOf() ? stRadius(stationDocOf()!.tier) * 2.4 : 0; S.vx = S.vy = 0; S.h = 0; bullets.length = 0; };
+    reset.current();
+    let W = 0, H = 0, raf = 0, last = performance.now(), hudT = 0;
+    const resize = () => { const r = cv.getBoundingClientRect(); const dpr = Math.min(2, window.devicePixelRatio || 1); W = cv.width = Math.floor(r.width * dpr); H = cv.height = Math.floor(r.height * dpr); };
+    resize(); const ro = new ResizeObserver(resize); ro.observe(cv);
+    const px = (e: MouseEvent) => { const r = cv.getBoundingClientRect(); mouse.x = ((e.clientX - r.left) / r.width) * W; mouse.y = ((e.clientY - r.top) / r.height) * H; };
+    const kd = (e: KeyboardEvent) => {
+      e.stopPropagation(); if (e.code === 'Escape') { closeRef.current(); return; } keys.add(e.code); if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); if (e.code === 'KeyR') reset.current(); if (e.code === 'KeyV') setAssist(a => !a); if (e.code === 'KeyT') setArcs(a => !a); };
+    const ku = (e: KeyboardEvent) => { e.stopPropagation(); keys.delete(e.code); };
+    const md = (e: MouseEvent) => { if (e.button === 0) mouse.down = true; }; const mu = () => { mouse.down = false; };
+    const wh = (e: WheelEvent) => { zoom = Math.max(0.15, Math.min(12, zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12))); };
+    window.addEventListener('keydown', kd, true); window.addEventListener('keyup', ku, true); cv.addEventListener('mousemove', px); cv.addEventListener('mousedown', md); window.addEventListener('mouseup', mu); cv.addEventListener('wheel', wh, { passive: true });
+
+    const w2s = (x: number, y: number): [number, number] => [(x - cam.x) * zoom + W / 2, (y - cam.y) * zoom + H / 2];
+    const dprK = () => Math.max(1, W / Math.max(1, cv.getBoundingClientRect().width));
+
+    function drawTurretWorld(ox: number, oy: number, scale: number, rot: number, m: { x: number; y: number; big: boolean; fl?: boolean }, ang: number, kind: number, md2: 'ship' | 'flag' | 'station', exts: number) {
+      // ox,oy — мировая позиция объекта, scale — мир/чертёж, rot — курс объекта (рад. по часовой), ang — угол турели от курса
+      void rot;
+      const r = Math.max(2, exts * mountFrac(m, md2) * scale * 0.9);
+      ctx.save(); ctx.translate(m.x, m.y); // уже в координатах чертежа
+      const rr = r / scale;
+      ctx.fillStyle = kind === 2 ? MC.fl : kind === 1 ? MC.big : MC.small; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = rr * 0.18; ctx.beginPath(); ctx.arc(0, 0, rr, 0, 6.3); ctx.fill(); ctx.stroke();
+      ctx.rotate(-ang); ctx.fillStyle = '#d7dde8'; ctx.strokeStyle = '#000'; ctx.lineWidth = rr * 0.12; const bl = rr * KIND[kind].barrel * 2.2, bw = rr * (kind === 0 ? 0.35 : kind === 1 ? 0.55 : 0.8); ctx.fillRect(-bw / 2, 0, bw, bl); ctx.strokeRect(-bw / 2, 0, bw, bl);
+      ctx.restore(); void ox; void oy;
+    }
+
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      const o = opt.current; const stn = stationDocOf();
+      // ---- управление и физика
+      const boost = keys.has('ShiftLeft') || keys.has('ShiftRight'); S.boost = boost;
+      const tr = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+      S.h += tr * st.turn * dt * 1.15;
+      const fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0), str = (keys.has('KeyE') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0);
+      const fx = Math.sin(S.h), fy = -Math.cos(S.h), rx = Math.cos(S.h), ry = Math.sin(S.h); const acc = st.accel * (boost ? 1.9 : 1);
+      const ax = (fx * (fwd > 0 ? fwd : fwd * 0.55) + rx * str * 0.5) * acc, ay = (fy * (fwd > 0 ? fwd : fwd * 0.55) + ry * str * 0.5) * acc;
+      S.vx += ax * dt; S.vy += ay * dt;
+      const pushing = fwd !== 0 || str !== 0; const tgt = fwd > 0 ? 1 : pushing ? 0.35 : 0; S.thrust += (tgt - S.thrust) * Math.min(1, dt * 9);
+      if (keys.has('KeyX')) { const k = Math.exp(-3.2 * dt); S.vx *= k; S.vy *= k; } else if (o.assist && !pushing) { const k = Math.exp(-0.9 * dt); S.vx *= k; S.vy *= k; }
+      const vmax = st.speed * (boost ? 1.9 : 1); const sp = Math.hypot(S.vx, S.vy); if (sp > vmax) { const k = Math.max(vmax / sp, 1 - dt * 3); S.vx *= k; S.vy *= k; }
+      S.x += S.vx * dt; S.y += S.vy * dt;
+      if (Math.abs(S.x) > ARENA) { S.x = Math.sign(S.x) * ARENA; S.vx *= -0.4; } if (Math.abs(S.y) > ARENA) { S.y = Math.sign(S.y) * ARENA; S.vy *= -0.4; }
+      if (stn) { const R = stRadius(stn.tier) * 0.9 + st.radius; const d = Math.hypot(S.x, S.y); if (d < R) { const nx = S.x / (d || 1), ny = S.y / (d || 1); S.x = nx * R; S.y = ny * R; const vn = S.vx * nx + S.vy * ny; if (vn < 0) { S.vx -= 1.4 * vn * nx; S.vy -= 1.4 * vn * ny; } } }
+      cam.x += (S.x - cam.x) * Math.min(1, dt * 8); cam.y += (S.y - cam.y) * Math.min(1, dt * 8);
+
+      // ---- турели
+      const mxw = (mouse.x - W / 2) / zoom + cam.x, myw = (mouse.y - H / 2) / zoom + cam.y;
+      for (const t of turrets) {
+        const wx = S.x + (rx * t.x + fx * t.y) * K, wy = S.y + (ry * t.x + fy * t.y) * K;
+        const aim = Math.atan2(mxw - wx, -(myw - wy)); const des = norm(aim - S.h);
+        let target = des, inArc = true;
+        if (t.half < Math.PI - 0.01) { const dl = norm(des - t.dir); if (Math.abs(dl) > t.half) { inArc = false; target = t.dir + Math.sign(dl) * t.half; } }
+        const dd = norm(target - t.ang); const rate = (t.kind === 0 ? 7 : t.kind === 1 ? 3.5 : 1.6) * dt; t.ang = norm(t.ang + Math.max(-rate, Math.min(rate, dd)));
+        t.cd -= dt;
+        if (mouse.down || keys.has('Space')) if (t.cd <= 0 && inArc && Math.abs(norm(target - t.ang)) < 0.12) {
+          const kd2 = KIND[t.kind]; t.cd = kd2.cd; const a = S.h + t.ang; const bl = st.radius * 0.15 * kd2.barrel * 2;
+          bullets.push({ x: wx + Math.sin(a) * bl, y: wy - Math.cos(a) * bl, vx: Math.sin(a) * kd2.spd + S.vx * 0.6, vy: -Math.cos(a) * kd2.spd + S.vy * 0.6, life: kd2.range / kd2.spd, kind: t.kind });
+        }
+      }
+      for (let i = bullets.length - 1; i >= 0; i--) { const b = bullets[i]; b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt; if (b.life <= 0 || Math.abs(b.x) > ARENA * 1.2 || Math.abs(b.y) > ARENA * 1.2) bullets.splice(i, 1); }
+
+      // ---- рисование
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#02050c'; ctx.fillRect(0, 0, W, H);
+      const gd = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.7); gd.addColorStop(0, 'rgba(25,45,85,0.35)'); gd.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gd; ctx.fillRect(0, 0, W, H);
+      // звёзды (параллакс)
+      for (const [f, size, al] of [[0.12, 170, 0.35], [0.3, 190, 0.55], [0.55, 230, 0.85]] as const) {
+        const ox = cam.x * f, oy = cam.y * f; const x0 = Math.floor((ox - W / 2) / size), x1 = Math.floor((ox + W / 2) / size), y0 = Math.floor((oy - H / 2) / size), y1 = Math.floor((oy + H / 2) / size);
+        for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
+          const h = hash(cx * 73856093 ^ cy * 19349663 ^ Math.floor(f * 1000)); if (h % 4 === 0) continue;
+          const sx = (cx * size + ((h >> 4) & 255) / 255 * size - ox) + W / 2, sy = (cy * size + ((h >> 12) & 255) / 255 * size - oy) + H / 2;
+          ctx.globalAlpha = al * (0.5 + ((h >> 20) & 7) / 14); ctx.fillStyle = (h & 3) === 1 ? '#ffe3b8' : (h & 3) === 2 ? '#bcd3ff' : '#fff'; const s = f > 0.5 ? 2 * dprK() : dprK(); ctx.fillRect(sx, sy, s, s);
+        }
+      }
+      ctx.globalAlpha = 1;
+      // сетка площадки
+      const gs = 100; ctx.lineWidth = 1;
+      const [ax0, ay0] = [cam.x - W / 2 / zoom, cam.y - H / 2 / zoom], [ax1, ay1] = [cam.x + W / 2 / zoom, cam.y + H / 2 / zoom];
+      for (let gx = Math.max(-ARENA, Math.ceil(ax0 / gs) * gs); gx <= Math.min(ARENA, ax1); gx += gs) { const major = gx % 500 === 0; ctx.strokeStyle = major ? 'rgba(110,160,230,0.22)' : 'rgba(110,160,230,0.07)'; const [sx] = w2s(gx, 0); const [, s0] = w2s(0, Math.max(-ARENA, ay0)), [, s1] = w2s(0, Math.min(ARENA, ay1)); ctx.beginPath(); ctx.moveTo(sx, s0); ctx.lineTo(sx, s1); ctx.stroke(); }
+      for (let gy = Math.max(-ARENA, Math.ceil(ay0 / gs) * gs); gy <= Math.min(ARENA, ay1); gy += gs) { const major = gy % 500 === 0; ctx.strokeStyle = major ? 'rgba(110,160,230,0.22)' : 'rgba(110,160,230,0.07)'; const [, sy] = w2s(0, gy); const [s0] = w2s(Math.max(-ARENA, ax0), 0), [s1] = w2s(Math.min(ARENA, ax1), 0); ctx.beginPath(); ctx.moveTo(s0, sy); ctx.lineTo(s1, sy); ctx.stroke(); }
+      // подписи километража и кольца
+      ctx.fillStyle = 'rgba(150,185,235,0.55)'; ctx.font = `${11 * dprK()}px ui-monospace,monospace`; ctx.textAlign = 'left';
+      for (let gx = Math.ceil(ax0 / 500) * 500; gx <= ax1; gx += 500) { if (Math.abs(gx) > ARENA) continue; const [sx] = w2s(gx, 0); ctx.fillText(String(gx), sx + 3, 14 * dprK()); }
+      for (let gy = Math.ceil(ay0 / 500) * 500; gy <= ay1; gy += 500) { if (Math.abs(gy) > ARENA) continue; const [, sy] = w2s(0, gy); ctx.fillText(String(gy), 4, sy - 3); }
+      ctx.strokeStyle = 'rgba(255,90,74,0.8)'; ctx.lineWidth = 3 * dprK(); const [bx0, by0] = w2s(-ARENA, -ARENA), [bx1, by1] = w2s(ARENA, ARENA); ctx.strokeRect(bx0, by0, bx1 - bx0, by1 - by0);
+      ctx.strokeStyle = 'rgba(120,180,255,0.14)'; ctx.lineWidth = 1; ctx.setLineDash([6, 8]); for (const rr of [500, 1000, 2000]) { const [ox0, oy0] = w2s(0, 0); ctx.beginPath(); ctx.arc(ox0, oy0, rr * zoom, 0, 6.3); ctx.stroke(); } ctx.setLineDash([]);
+
+      // станция
+      if (stn) {
+        const Ks = stRadius(stn.tier) / 100; const [sx, sy] = w2s(0, 0);
+        ctx.save(); ctx.translate(sx, sy); ctx.scale(zoom * Ks, -zoom * Ks); drawBody(ctx, stn, ST_COL[stn.skind ?? 'trade']);
+        for (const m of stn.mounts) {
+          const key = m.id; const wx = m.x * Ks, wy = -m.y * Ks; let ang = stTurrets.get(key) ?? 0; const des = Math.atan2(S.x - wx, -(S.y - wy)); ang = norm(ang + Math.max(-2 * dt, Math.min(2 * dt, norm(des - ang)))); stTurrets.set(key, ang);
+          drawTurretWorld(0, 0, Ks, 0, m, ang, m.fl ? 2 : m.big ? 1 : 0, 'station', 100);
+        }
+        ctx.restore();
+      }
+
+      // пули
+      ctx.globalCompositeOperation = 'lighter';
+      for (const b of bullets) { const k = KIND[b.kind]; const [sx, sy] = w2s(b.x, b.y); const sp = Math.hypot(b.vx, b.vy); const dx = (b.vx / sp) * k.len * zoom, dy = (b.vy / sp) * k.len * zoom; ctx.strokeStyle = k.col; ctx.lineCap = 'round'; ctx.lineWidth = k.w * Math.max(0.8, zoom) * 1.8; ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - dx, sy - dy); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineWidth = k.w * Math.max(0.8, zoom) * 0.7; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - dx * 0.8, sy - dy * 0.8); ctx.stroke(); }
+      ctx.globalCompositeOperation = 'source-over';
+
+      // корабль
+      const [shx, shy] = w2s(S.x, S.y);
+      ctx.save(); ctx.translate(shx, shy); ctx.rotate(S.h); ctx.scale(zoom * K, -zoom * K);
+      // двигатели
+      ctx.globalCompositeOperation = 'lighter';
+      for (const e of doc.engines) {
+        const len = e.w * 1.15 * (0.25 + S.thrust * (S.boost ? 3.4 : 2.2)) * (0.9 + Math.random() * 0.2); const g = ctx.createLinearGradient(0, e.y, 0, e.y - len);
+        g.addColorStop(0, S.boost ? 'rgba(255,200,120,0.95)' : 'rgba(190,240,255,0.95)'); g.addColorStop(0.35, S.boost ? 'rgba(255,120,40,0.6)' : 'rgba(56,189,248,0.55)'); g.addColorStop(1, 'rgba(56,189,248,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(e.x - e.w / 2, e.y); ctx.lineTo(e.x + e.w / 2, e.y); ctx.lineTo(e.x, e.y - len); ctx.closePath(); ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      for (const e of doc.engines) { ctx.fillStyle = '#0b2a3a'; ctx.strokeStyle = MC.engine; ctx.lineWidth = ext * 0.012; ctx.fillRect(e.x - e.w / 2, e.y - ext * 0.01, e.w, ext * 0.03); ctx.strokeRect(e.x - e.w / 2, e.y - ext * 0.01, e.w, ext * 0.03); }
+      drawBody(ctx, doc, '#7fb8e0');
+      if (doc.emblem && emblemDoc) { ctx.save(); ctx.translate(doc.emblem.x, doc.emblem.y); ctx.rotate((-doc.emblem.rot * Math.PI) / 180); ctx.scale(1, -1); drawEmblemDoc(ctx, emblemDoc, 0, 0, doc.emblem.size); ctx.restore(); }
+      if (o.arcs) for (const t of turrets) {
+        ctx.fillStyle = 'rgba(255,60,60,0.12)'; ctx.strokeStyle = 'rgba(255,70,70,0.5)'; ctx.lineWidth = ext * 0.01; ctx.beginPath();
+        if (t.half >= Math.PI - 0.01) ctx.arc(t.x, t.y, ext * 0.6, 0, 6.3); else { ctx.moveTo(t.x, t.y); for (let i = 0; i <= 24; i++) { const a = t.dir - t.half + (2 * t.half * i) / 24; ctx.lineTo(t.x + Math.sin(a) * ext * 0.9, t.y + Math.cos(a) * ext * 0.9); } ctx.closePath(); }
+        ctx.fill(); ctx.stroke();
+      }
+      doc.mounts.forEach((m, i) => drawTurretWorld(0, 0, K, S.h, m, turrets[i].ang, turrets[i].kind, mode, ext));
+      ctx.restore();
+      // прицел
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.5 * dprK(); ctx.beginPath(); ctx.arc(mouse.x, mouse.y, 9 * dprK(), 0, 6.3); ctx.moveTo(mouse.x - 14 * dprK(), mouse.y); ctx.lineTo(mouse.x - 5 * dprK(), mouse.y); ctx.moveTo(mouse.x + 5 * dprK(), mouse.y); ctx.lineTo(mouse.x + 14 * dprK(), mouse.y); ctx.stroke();
+      // вектор скорости
+      if (sp > 5) { ctx.strokeStyle = 'rgba(93,255,138,0.6)'; ctx.lineWidth = 2 * dprK(); ctx.beginPath(); ctx.moveTo(shx, shy); ctx.lineTo(shx + S.vx * zoom * 0.25, shy + S.vy * zoom * 0.25); ctx.stroke(); }
+
+      hudT -= dt; if (hudT <= 0) { hudT = 0.1; setHud({ v: Math.round(Math.hypot(S.vx, S.vy)), max: Math.round(vmax), x: Math.round(S.x), y: Math.round(S.y), boost }); }
+    };
+    raf = requestAnimationFrame(frame);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', kd, true); window.removeEventListener('keyup', ku, true); cv.removeEventListener('mousemove', px); cv.removeEventListener('mousedown', md); window.removeEventListener('mouseup', mu); cv.removeEventListener('wheel', wh); };
+  }, [doc, docs]);
+
+  const { final: f } = finalStats(doc);
+  return (
+    <div className="fixed inset-0 z-[60] bg-black">
+      <canvas ref={cvs} className="w-full h-full block cursor-none" />
+      <div className="absolute top-3 left-3 px-3 py-2 rounded-lg bg-black/65 border border-slate-700 text-xs text-slate-300 leading-relaxed pointer-events-none max-w-md">
+        <div className="text-sm text-white font-semibold">🚀 Тест полёта · {doc.name} <span className="text-slate-500 font-normal">{shipKey(doc)}</span></div>
+        <div><b>W/S</b> — тяга/назад · <b>A/D</b> — поворот · <b>Q/E</b> — боковая тяга · <b>Shift</b> — форсаж · <b>X</b> — тормоз</div>
+        <div><b>ЛКМ / Пробел</b> — огонь (турели целятся в курсор в своих секторах) · <b>колесо</b> — масштаб · <b>R</b> — сброс · <b>V</b> — инерция · <b>T</b> — сектора</div>
+      </div>
+      <div className="absolute top-3 right-3 flex flex-col items-end gap-2">
+        <button className="btn !px-3 !py-1.5" onClick={onClose}>✕ Выйти (Esc)</button>
+        <div className="px-3 py-2 rounded-lg bg-black/65 border border-slate-700 text-xs text-slate-300 space-y-1 text-right font-mono">
+          <div>скорость <b className={hud.boost ? 'text-orange-300' : 'text-emerald-300'}>{hud.v}</b> / {hud.max}</div>
+          <div className="text-slate-500">x {hud.x} · y {hud.y}</div>
+          <div className="text-slate-500">разгон {Math.round(f.accel)} · поворот {f.turn.toFixed(2)} · R {f.radius.toFixed(1)}</div>
+        </div>
+      </div>
+      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 px-3 py-2 rounded-lg bg-black/65 border border-slate-700 text-xs">
+        <button className={'btn ' + (assist ? 'on' : '')} onClick={() => setAssist(!assist)}>Гашение инерции {assist ? 'вкл' : 'выкл'}</button>
+        <button className={'btn ' + (arcs ? 'on' : '')} onClick={() => setArcs(!arcs)}>Сектора обзора</button>
+        <label className="flex items-center gap-1 text-slate-400">Станция в центре
+          <select className="inp !w-48" value={stationId} onChange={e => { setStationId(e.target.value); setTimeout(() => reset.current(), 0); }}>
+            <option value="">— пустая площадка —</option>
+            {stations.map(s => <option key={s.id} value={s.id}>{shipKey(s)} — {s.name}</option>)}
+          </select>
+        </label>
+        <button className="btn" onClick={() => reset.current()}>⟲ Сброс</button>
+      </div>
+    </div>
+  );
+}
+echo ..
+=== C:\Users\DSIML\Desktop\redd\src\editor\components\ImportMulti.tsx ===
+import { useMemo, useRef, useState } from 'react';
+import type { ShipDoc } from '../types';
+import type { RoomDoc } from '../lib/room';
+import { Parsed, mergeParsed, parseAny } from '../lib/importAny';
+import { Modal } from './Modals';
+
+const RAW_URLS = ['https://raw.githubusercontent.com/pierredunne/cod/refs/heads/main/all_code.txt'];
+interface Item { id: number; name: string; size: number; parsed: Parsed; on: boolean }
+let seq = 1;
+
+export function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (ships: ShipDoc[], rooms: RoomDoc[], replace: boolean) => void }) {
+  const [items, setItems] = useState<Item[]>([]);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [over, setOver] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null), dirRef = useRef<HTMLInputElement>(null);
+
+  const addTexts = (list: { name: string; text: string }[]) => {
+    setItems(prev => [...prev, ...list.map(f => ({ id: seq++, name: f.name, size: f.text.length, parsed: parseAny(f.text), on: true }))]);
+    setMsg(null);
+  };
+  const addFiles = async (files: FileList | File[]) => {
+    const arr = Array.from(files).filter(f => /\.(ts|tsx|js|json|txt|md)$/i.test(f.name) || !f.name.includes('.'));
+    if (!arr.length) { setMsg({ ok: false, t: 'Нет подходящих файлов (.ts, .json, .txt)' }); return; }
+    setBusy(true);
+    try { addTexts(await Promise.all(arr.map(async f => ({ name: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name, text: await f.text() })))); }
+    finally { setBusy(false); }
+  };
+  const onDrop = async (e: React.DragEvent) => {
+    e.preventDefault(); setOver(false);
+    const files: File[] = [];
+    const its = e.dataTransfer.items;
+    if (its && its.length && (its[0] as DataTransferItem & { webkitGetAsEntry?: () => any }).webkitGetAsEntry) {
+      const walk = async (en: any): Promise<void> => {
+        if (!en) return;
+        if (en.isFile) await new Promise<void>(res => en.file((f: File) => { files.push(f); res(); }, () => res()));
+        else if (en.isDirectory) { const rd = en.createReader(); const all: any[] = []; for (;;) { const b: any[] = await new Promise(res => rd.readEntries(res, () => res([]))); if (!b.length) break; all.push(...b); } for (const c of all) await walk(c); }
+      };
+      const entries = Array.from(its).map(i => (i as any).webkitGetAsEntry?.()).filter(Boolean);
+      for (const en of entries) await walk(en);
+    }
+    if (!files.length) files.push(...Array.from(e.dataTransfer.files));
+    await addFiles(files);
+  };
+  const fromRepo = async () => {
+    setBusy(true); setMsg(null);
+    try { const got = await Promise.all(RAW_URLS.map(async u => ({ name: u.split('/').pop()!, text: await (await fetch(u)).text() }))); addTexts(got); }
+    catch (e: any) { setMsg({ ok: false, t: 'Не удалось загрузить репозиторий: ' + (e?.message || e) }); }
+    setBusy(false);
+  };
+  const addPasted = () => { if (text.trim()) { addTexts([{ name: 'вставленный текст', text }]); setText(''); } };
+
+  const active = useMemo(() => items.filter(i => i.on && !i.parsed.error), [items]);
+  const merged = useMemo(() => mergeParsed(active.map(i => i.parsed)), [active]);
+  const kinds = useMemo(() => { const c: Record<string, number> = { ship: 0, station: 0, emblem: 0 }; merged.ships.forEach(s => c[s.obj]++); return c; }, [merged]);
+  const run = (replace: boolean) => {
+    if (!merged.ships.length && !merged.rooms.length) return;
+    onImport(merged.ships, merged.rooms, replace); setMsg({ ok: true, t: `Импортировано: кораблей ${kinds.ship}, станций ${kinds.station}, эмблем ${kinds.emblem}, помещений ${merged.rooms.length}` }); setTimeout(onClose, 800);
+  };
+
+  return (
+    <Modal title="Импорт (можно сразу много файлов)" onClose={onClose} wide>
+      <div onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop}
+        className={'rounded-xl border-2 border-dashed p-5 text-center transition ' + (over ? 'border-sky-400 bg-sky-950/30' : 'border-slate-700 bg-slate-900/30')}>
+        <div className="text-sm text-slate-200">Перетащите сюда файлы или целую папку</div>
+        <div className="text-[11px] text-slate-500 mt-1 leading-relaxed">Поддерживается: <code>ships.ts</code> / строки <code>key: R(…)</code>, <code>interior.ts</code> с <code>RoomDef</code>, JSON из этого редактора (корабль, станция, эмблема, помещение, проект целиком), <code>all_code.txt</code> игры.</div>
+        <div className="flex flex-wrap gap-2 justify-center mt-3">
+          <button className="btn primary" onClick={() => fileRef.current?.click()}>Выбрать файлы…</button>
+          <button className="btn" onClick={() => dirRef.current?.click()}>Выбрать папку…</button>
+          <button className="btn" disabled={busy} onClick={fromRepo}>{busy ? 'Загрузка…' : '⟳ Из GitHub (pierredunne/cod)'}</button>
+        </div>
+        <input ref={fileRef} type="file" multiple accept=".ts,.tsx,.js,.json,.txt,.md" className="hidden" onChange={e => { if (e.target.files) addFiles(e.target.files); e.target.value = ''; }} />
+        {/* @ts-expect-error webkitdirectory нестандартный атрибут */}
+        <input ref={dirRef} type="file" webkitdirectory="" multiple className="hidden" onChange={e => { if (e.target.files) addFiles(e.target.files); e.target.value = ''; }} />
+      </div>
+
+      <details className="mt-3">
+        <summary className="text-xs text-slate-400 cursor-pointer">Или вставить текст вручную</summary>
+        <textarea value={text} onChange={e => setText(e.target.value)} spellCheck={false} placeholder="worker3: R([[[…]]], …),   или   export const ROOM: RoomDef = {…}" className="w-full h-28 mt-2 bg-[#050a14] border border-slate-800 rounded-lg p-3 font-mono text-[11px] text-slate-300 outline-none resize-none" />
+        <button className="btn mt-1" disabled={!text.trim()} onClick={addPasted}>Добавить в список</button>
+      </details>
+
+      {items.length > 0 && (
+        <div className="mt-3 border border-slate-800 rounded-lg overflow-hidden">
+          <div className="flex items-center px-3 py-1.5 bg-slate-900/60 text-[11px] text-slate-400">
+            <span className="flex-1">Файлов: {items.length} · к импорту: {active.length}</span>
+            <button className="hover:text-white mr-3" onClick={() => setItems(i => i.map(x => ({ ...x, on: !x.parsed.error })))}>выбрать все</button>
+            <button className="hover:text-red-300" onClick={() => setItems([])}>очистить</button>
+          </div>
+          <div className="max-h-56 overflow-y-auto divide-y divide-slate-800">
+            {items.map(it => (
+              <div key={it.id} className="flex items-center gap-2 px-3 py-1.5 text-xs">
+                <input type="checkbox" checked={it.on && !it.parsed.error} disabled={!!it.parsed.error} onChange={e => setItems(l => l.map(x => (x.id === it.id ? { ...x, on: e.target.checked } : x)))} />
+                <span className="truncate flex-1 text-slate-200" title={it.name}>{it.name}</span>
+                <span className="text-slate-600">{(it.size / 1024).toFixed(1)} КБ</span>
+                {it.parsed.error ? <span className="text-red-400 max-w-[18rem] truncate" title={it.parsed.error}>✕ {it.parsed.error}</span> : <span className="text-emerald-400">✓ {it.parsed.notes.join(', ')}</span>}
+                <button className="text-slate-500 hover:text-red-300" onClick={() => setItems(l => l.filter(x => x.id !== it.id))}>✕</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2 mt-3">
+        <div className="text-xs text-slate-400 flex-1">
+          Итого: 🚀 {kinds.ship} · 🛰 {kinds.station} · 🏳 {kinds.emblem} · 🏠 {merged.rooms.length}{merged.dup > 0 && <span className="text-amber-300"> · дублей по ключу (взят последний): {merged.dup}</span>}
+        </div>
+        <button className="btn" disabled={!merged.ships.length && !merged.rooms.length} onClick={() => run(false)}>Добавить в библиотеку</button>
+        <button className="btn primary" disabled={!merged.ships.length && !merged.rooms.length} onClick={() => run(true)}>Заменить (того же вида)</button>
+      </div>
+      {msg && <div className={'mt-3 text-xs rounded px-2 py-1.5 border ' + (msg.ok ? 'text-emerald-300 border-emerald-500/40 bg-emerald-950/30' : 'text-red-300 border-red-500/40 bg-red-950/30')}>{msg.t}</div>}
+    </Modal>
+  );
+}
+echo ..
+=== C:\Users\DSIML\Desktop\redd\src\editor\components\Modals.tsx ===
 import { useMemo, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ClassDef, ShipDoc } from '../types';
 import { buildAllJson, buildAllTs, buildExport, ExportMode, PATCH_EMBLEM, PATCH_SHIPS, PATCH_STATION } from '../lib/exporter';
-import { CLASS_RE, docExt, parseImport, sanitizeClassId, shipKey } from '../lib/ship';
+import { CLASS_RE, docExt, sanitizeClassId, shipKey } from '../lib/ship';
 import { validateAll } from '../lib/validate';
 import { ShipArt } from './ShipArt';
 
@@ -1277,38 +1783,6 @@ export function ExportModal({ ship, all, onClose }: { ship: ShipDoc; all: ShipDo
   );
 }
 
-const RAW_URL = 'https://raw.githubusercontent.com/pierredunne/cod/refs/heads/main/all_code.txt';
-
-export function ImportModal({ onClose, onAdd, onReplace }: { onClose: () => void; onAdd: (s: ShipDoc[]) => void; onReplace: (s: ShipDoc[]) => void }) {
-  const [text, setText] = useState('');
-  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const run = (mode: 'add' | 'replace', src = text) => {
-    try { const r = parseImport(src); (mode === 'add' ? onAdd : onReplace)(r.ships); setMsg({ ok: true, t: r.note }); setTimeout(onClose, 700); }
-    catch (e: any) { setMsg({ ok: false, t: 'Ошибка разбора: ' + (e?.message || e) }); }
-  };
-  const fromRepo = async () => {
-    setBusy(true); setMsg(null);
-    try { const r = await fetch(RAW_URL); const t = await r.text(); setText(t.slice(0, 200000)); run('replace', t); }
-    catch (e: any) { setMsg({ ok: false, t: 'Не удалось загрузить репозиторий: ' + (e?.message || e) }); }
-    setBusy(false);
-  };
-  return (
-    <Modal title="Импорт" onClose={onClose}>
-      <p className="text-xs text-slate-400 mb-2 leading-relaxed">Вставьте содержимое <code>ships.ts</code> (или блок <code>RAW</code> / строки <code>cargo1: R(…)</code>, в том числе <code>flagship_mixed1: R(…, fl, emb)</code>), либо JSON из этого редактора — корабли, станции и эмблемы (в JSON-режиме «Полный экспорт» чертёж восстанавливается без потерь).</p>
-      <textarea value={text} onChange={e => setText(e.target.value)} spellCheck={false} placeholder="worker3: R([[[…]]], …)," className="w-full h-56 bg-[#050a14] border border-slate-800 rounded-lg p-3 font-mono text-[11px] text-slate-300 outline-none resize-none" />
-      <div className="flex flex-wrap gap-2 mt-3 items-center">
-        <label className="btn cursor-pointer">Файл…<input type="file" accept=".ts,.txt,.json" className="hidden" onChange={async e => { const f = e.target.files?.[0]; if (f) setText(await f.text()); }} /></label>
-        <button className="btn" disabled={busy} onClick={fromRepo}>{busy ? 'Загрузка…' : '⟳ Корабли из GitHub (pierredunne/cod)'}</button>
-        <div className="flex-1" />
-        <button className="btn" disabled={!text.trim()} onClick={() => run('add')}>Добавить в библиотеку</button>
-        <button className="btn primary" disabled={!text.trim()} onClick={() => run('replace')}>Заменить (того же вида)</button>
-      </div>
-      {msg && <div className={'mt-3 text-xs rounded px-2 py-1.5 border ' + (msg.ok ? 'text-emerald-300 border-emerald-500/40 bg-emerald-950/30' : 'text-red-300 border-red-500/40 bg-red-950/30')}>{msg.t}</div>}
-    </Modal>
-  );
-}
-
 /* ---------- менеджер классов и уровней ---------- */
 export function ClassesModal({ classes, ships, onClose, lib }: {
   classes: ClassDef[]; ships: ShipDoc[]; onClose: () => void;
@@ -1371,8 +1845,8 @@ export function ClassesModal({ classes, ships, onClose, lib }: {
     </Modal>
   );
 }
-..
-=== C:\Users\DSIML\Desktop\redd\src\components\Panels.tsx ===
+echo ..
+=== C:\Users\DSIML\Desktop\redd\src\editor\components\Panels.tsx ===
 import { useEffect, useRef, useState } from 'react';
 import { EMB_MAX_POLYS, EMB_MAX_VERTS, Cls, Kind, KIND_COLOR, KIND_RU, MC, Mount, Pt, Sel, ShipDoc, StatKey, ST_COL, ST_KINDS, ST_RU, TYPE_LIST, TYPE_RU, StKind } from '../types';
 import { Store } from './Canvas';
@@ -1871,8 +2345,528 @@ export function Validation({ issues, ship, setSel, rows, onPick }: { issues: Iss
 }
 
 void autoStats;
-..
-=== C:\Users\DSIML\Desktop\redd\src\components\ShipArt.tsx ===
+echo ..
+=== C:\Users\DSIML\Desktop\redd\src\editor\components\RoomEditor.tsx ===
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ShipDoc } from '../types';
+import type { RoomStore } from '../store';
+import {
+  FLOORS, OBJ_BY_KIND, OBJ_DEFS, RObj, RObjKind, RoomDoc, THEMES, TILES, T_FLOOR, T_WALL, boundDoc, gameKey, genShipRoom, numberObjs, resizeRoom,
+  tileSolid, toRoomDef, validateRoom, KEY_OK,
+} from '../lib/room';
+import { uid } from '../lib/geom';
+import { finalStats, shipKey } from '../lib/ship';
+import { drawRoom, floorCanvas, objSprite, tileCanvas } from '../game/roomArt';
+import { ShipThumb } from './ShipArt';
+
+type Tool = 'select' | 'paint' | 'line' | 'rect' | 'box' | 'fill' | 'obj' | 'spawn' | 'hatch' | 'erase';
+type Brush = { t: 'tile'; code: number } | { t: 'floor'; id: number };
+type Cell = [number, number];
+
+const TOOLS: { id: Tool; key: string; icon: string; label: string; hint: string }[] = [
+  { id: 'select', key: 'V', icon: '➤', label: 'Выбор', hint: 'Выбрать и перетащить объект, маркер появления/люка' },
+  { id: 'paint', key: 'B', icon: '🖌', label: 'Кисть', hint: 'Рисовать выбранной плиткой / полом (зажмите и ведите)' },
+  { id: 'line', key: 'L', icon: '╱', label: 'Линия', hint: 'Линия плиток (стена, коридор, ряд окон)' },
+  { id: 'rect', key: 'R', icon: '▭', label: 'Область', hint: 'Залить прямоугольник выбранной плиткой' },
+  { id: 'box', key: 'M', icon: '▣', label: 'Комната', hint: 'Комната: стены по периметру + пол внутри' },
+  { id: 'fill', key: 'F', icon: '🪣', label: 'Заливка', hint: 'Залить связную область' },
+  { id: 'obj', key: 'O', icon: '🪑', label: 'Объект', hint: 'Поставить выбранный объект (кресло, терминал…)' },
+  { id: 'spawn', key: 'S', icon: '◎', label: 'Появление', hint: 'Точка появления игрока (SPAWN)' },
+  { id: 'hatch', key: 'H', icon: '⏏', label: 'Люк', hint: 'Точка возврата (HATCH)' },
+  { id: 'erase', key: 'E', icon: '⌫', label: 'Ластик', hint: 'Стереть плитку (в пол) и объект' },
+];
+
+function line(a: Cell, b: Cell): Cell[] {
+  const out: Cell[] = []; let [x0, y0] = a; const [x1, y1] = b; const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1; let err = dx + dy;
+  for (let n = 0; n < 4000; n++) { out.push([x0, y0]); if (x0 === x1 && y0 === y1) break; const e2 = 2 * err; if (e2 >= dy) { err += dy; x0 += sx; } if (e2 <= dx) { err += dx; y0 += sy; } }
+  return out;
+}
+function rectCells(a: Cell, b: Cell, hollow = false): Cell[] {
+  const out: Cell[] = []; const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (!hollow || x === x0 || x === x1 || y === y0 || y === y1) out.push([x, y]);
+  return out;
+}
+
+/** Мини-иконка текстуры (плитка / пол / спрайт объекта) */
+function TexIcon({ draw, size = 34 }: { draw: (c: CanvasRenderingContext2D, s: number) => void; size?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => { const c = ref.current; if (!c) return; const x = c.getContext('2d')!; x.imageSmoothingEnabled = false; x.clearRect(0, 0, size, size); draw(x, size); });
+  return <canvas ref={ref} width={size} height={size} className="rounded-sm shrink-0" style={{ imageRendering: 'pixelated', width: size, height: size }} />;
+}
+
+interface Props {
+  room: RoomDoc | null; store: RoomStore; docs: ShipDoc[]; rooms: RoomDoc[];
+  onWalk: (r: RoomDoc) => void; onNewFor: (docId: string) => void; onCreate: (template: string) => void; onSelectDoc: (id: string) => void;
+}
+
+export default function RoomEditor({ room, store, docs, rooms, onWalk, onNewFor, onCreate, onSelectDoc }: Props) {
+  const [tool, setTool] = useState<Tool>('paint');
+  const [brush, setBrush] = useState<Brush>({ t: 'tile', code: T_WALL });
+  const [objKind, setObjKind] = useState<RObjKind>('pass');
+  const [floorId, setFloorId] = useState(0);
+  const [mode, setMode] = useState<'tex' | 'plan'>('tex');
+  const [grid, setGrid] = useState(true);
+  const [snap, setSnap] = useState<'tile' | 'half' | 'free'>('tile');
+  const [sel, setSel] = useState<string | null>(null);
+  const [tab, setTab] = useState<'props' | 'bind' | 'check'>('props');
+  const [view, setView] = useState({ x: 40, y: 40, z: 32 });
+  const [size, setSize] = useState({ w: 800, h: 600 });
+  const [hover, setHover] = useState<[number, number] | null>(null);
+  const [preview, setPreview] = useState<Cell[]>([]);
+  const wrap = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null);
+  const drag = useRef<{ k: 'paint' | 'shape' | 'move' | 'pan'; a: Cell; last: Cell; px?: number; py?: number; vx?: number; vy?: number; id?: string } | null>(null);
+  const spaceDown = useRef(false);
+  const emblems = useMemo(() => docs.filter(d => d.obj === 'emblem'), [docs]);
+  const bd = room ? boundDoc(room, docs) : undefined;
+  const emblemKey = room ? (room.emblem || bd?.emblemRef || emblems[0] && shipKey(emblems[0]) || '') : '';
+  const issues = useMemo(() => (room ? validateRoom(room, docs, rooms.map(r => r.key)) : []), [room, docs, rooms]);
+  const nErr = issues.filter(i => i.level === 'err').length, nWarn = issues.filter(i => i.level === 'warn').length;
+
+  const fit = useCallback(() => {
+    if (!room) return; const z = Math.max(8, Math.min(64, Math.floor(Math.min((size.w - 60) / room.w, (size.h - 60) / room.h))));
+    setView({ z, x: Math.round((size.w - room.w * z) / 2), y: Math.round((size.h - room.h * z) / 2) });
+  }, [room, size]);
+  const lastId = useRef('');
+  useEffect(() => { if (room && room.id !== lastId.current && size.w > 100) { lastId.current = room.id; fit(); setSel(null); } }, [room, size, fit]);
+  useEffect(() => { const el = wrap.current; if (!el) return; const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight })); ro.observe(el); setSize({ w: el.clientWidth, h: el.clientHeight }); return () => ro.disconnect(); }, []);
+
+  const curBrush = useMemo<Brush>(() => (tool === 'erase' ? { t: 'tile', code: T_FLOOR } : brush), [tool, brush]);
+  const applyCells = (r: RoomDoc, cells: Cell[], b: Brush): RoomDoc => {
+    const tiles = r.tiles.slice(), floor = r.floor.slice();
+    for (const [x, y] of cells) { if (x < 0 || y < 0 || x >= r.w || y >= r.h) continue; const i = y * r.w + x; if (b.t === 'tile') tiles[i] = b.code; else floor[i] = b.id; }
+    return { ...r, tiles, floor };
+  };
+
+  /* ---------- отрисовка ---------- */
+  useLayoutEffect(() => {
+    const c = cv.current; if (!c) return; const dpr = window.devicePixelRatio || 1;
+    c.width = Math.floor(size.w * dpr); c.height = Math.floor(size.h * dpr);
+    const ctx = c.getContext('2d')!; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#05080f'; ctx.fillRect(0, 0, size.w, size.h);
+    // фоновая сетка холста
+    ctx.strokeStyle = 'rgba(120,150,200,0.05)'; ctx.lineWidth = 1; ctx.beginPath(); for (let x = view.x % view.z; x < size.w; x += view.z) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, size.h); } for (let y = view.y % view.z; y < size.h; y += view.z) { ctx.moveTo(0, y + 0.5); ctx.lineTo(size.w, y + 0.5); } ctx.stroke();
+    if (!room) return;
+    drawRoom(ctx, room, { cell: view.z, ox: view.x, oy: view.y, w: size.w, h: size.h, mode, emblemKey, grid, selId: sel });
+    // предпросмотр инструмента
+    const cb = curBrush; const col = cb.t === 'tile' ? (TILES.find(t => t.code === cb.code)?.color ?? '#fff') : FLOORS[cb.id]?.color ?? '#fff';
+    if (preview.length) {
+      ctx.fillStyle = col + 'aa'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1;
+      for (const [x, y] of preview) { ctx.fillRect(view.x + x * view.z, view.y + y * view.z, view.z, view.z); }
+    } else if (hover && ['paint', 'line', 'rect', 'box', 'fill', 'erase'].includes(tool)) {
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.strokeRect(view.x + hover[0] * view.z + 1, view.y + hover[1] * view.z + 1, view.z - 2, view.z - 2);
+    }
+    if (hover && (tool === 'obj' || tool === 'spawn' || tool === 'hatch')) {
+      const p = snapPt(hover); const sx = view.x + p[0] * view.z, sy = view.y + p[1] * view.z;
+      ctx.globalAlpha = 0.65;
+      if (tool === 'obj') { const sp = objSprite(objKind, room.theme); const k = (view.z / 36) * 0.95; ctx.drawImage(sp, sx - sp.width * k / 2, sy - sp.height * k * 0.62, sp.width * k, sp.height * k); }
+      else { ctx.strokeStyle = tool === 'spawn' ? '#3ddc6b' : '#ffd24a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, view.z * 0.28, 0, 6.3); ctx.stroke(); }
+      ctx.globalAlpha = 1;
+    }
+    // подпись размера
+    ctx.fillStyle = 'rgba(180,200,230,0.6)'; ctx.font = '11px ui-monospace,monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(`${room.w}×${room.h}`, view.x, view.y - 6);
+    if (hover) ctx.fillText(`x ${hover[0]}  y ${hover[1]}`, 8, size.h - 8);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room, view, size, mode, grid, sel, hover, preview, tool, curBrush, objKind, emblemKey, snap]);
+
+  /* ---------- координаты ---------- */
+  const toWorld = (e: { clientX: number; clientY: number }) => { const r = cv.current!.getBoundingClientRect(); return [(e.clientX - r.left - view.x) / view.z, (e.clientY - r.top - view.y) / view.z] as [number, number]; };
+  const cellOf = (w: [number, number]): Cell => [Math.floor(w[0]), Math.floor(w[1])];
+  function snapPt(w: [number, number]): [number, number] {
+    if (snap === 'tile') return [Math.floor(w[0]) + 0.5, Math.floor(w[1]) + 0.5];
+    if (snap === 'half') return [Math.round(w[0] * 2) / 2, Math.round(w[1] * 2) / 2];
+    return [Math.round(w[0] * 10) / 10, Math.round(w[1] * 10) / 10];
+  }
+  const hit = (r: RoomDoc, w: [number, number]): string | null => {
+    const d2 = (p: [number, number]) => Math.hypot(p[0] - w[0], p[1] - w[1]);
+    if (d2(r.spawn) < 0.45) return 'spawn'; if (d2(r.hatch) < 0.45) return 'hatch';
+    let best: string | null = null, bd2 = 0.55; for (const o of r.objs) { const d = d2([o.x, o.y]); if (d < bd2) { bd2 = d; best = o.id; } } return best;
+  };
+
+  /* ---------- мышь ---------- */
+  const onDown = (e: React.PointerEvent) => {
+    if (!room) return; const c = cv.current!; c.setPointerCapture(e.pointerId);
+    if (e.button === 1 || e.button === 2 || spaceDown.current) { drag.current = { k: 'pan', a: [0, 0], last: [0, 0], px: e.clientX, py: e.clientY, vx: view.x, vy: view.y }; return; }
+    if (e.button !== 0) return;
+    const w = toWorld(e), cell = cellOf(w);
+    if (tool === 'select') {
+      const id = hit(room, w); setSel(id);
+      if (id) { store.begin(); drag.current = { k: 'move', a: cell, last: cell, id }; }
+      return;
+    }
+    if (tool === 'obj') { store.edit(r => ({ ...r, objs: [...r.objs, { id: uid(), k: objKind, x: snapPt(w)[0], y: snapPt(w)[1], i: 0 }] })); return; }
+    if (tool === 'spawn') { const p = snapPt(w); store.edit(r => ({ ...r, spawn: p })); return; }
+    if (tool === 'hatch') { const p = snapPt(w); store.edit(r => ({ ...r, hatch: p })); return; }
+    if (tool === 'fill') { store.edit(r => floodFill(r, cell, curBrush)); return; }
+    store.begin();
+    if (tool === 'paint' || tool === 'erase') {
+      drag.current = { k: 'paint', a: cell, last: cell };
+      store.live(r => applyCells(r, [cell], curBrush));
+      if (tool === 'erase') store.live(r => ({ ...r, objs: r.objs.filter(o => !(Math.floor(o.x) === cell[0] && Math.floor(o.y) === cell[1])) }));
+    } else { drag.current = { k: 'shape', a: cell, last: cell }; setPreview(shapeCells(cell, cell)); }
+  };
+  const shapeCells = (a: Cell, b: Cell): Cell[] => (tool === 'line' ? line(a, b) : tool === 'box' ? rectCells(a, b) : rectCells(a, b));
+  const onMove = (e: React.PointerEvent) => {
+    if (!room) return; const w = toWorld(e), cell = cellOf(w); setHover(cell);
+    const d = drag.current; if (!d) return;
+    if (d.k === 'pan') { setView(v => ({ ...v, x: d.vx! + e.clientX - d.px!, y: d.vy! + e.clientY - d.py! })); return; }
+    if (d.k === 'paint') {
+      if (cell[0] === d.last[0] && cell[1] === d.last[1]) return; const cells = line(d.last, cell); d.last = cell;
+      store.live(r => applyCells(r, cells, curBrush));
+      if (tool === 'erase') store.live(r => ({ ...r, objs: r.objs.filter(o => !cells.some(c => Math.floor(o.x) === c[0] && Math.floor(o.y) === c[1])) }));
+    } else if (d.k === 'shape') { if (cell[0] !== d.last[0] || cell[1] !== d.last[1]) { d.last = cell; setPreview(shapeCells(d.a, cell)); } }
+    else if (d.k === 'move') {
+      const p = snapPt(w); const px = Math.max(0, Math.min(room.w, p[0])), py = Math.max(0, Math.min(room.h, p[1]));
+      store.live(r => (d.id === 'spawn' ? { ...r, spawn: [px, py] } : d.id === 'hatch' ? { ...r, hatch: [px, py] } : { ...r, objs: r.objs.map(o => (o.id === d.id ? { ...o, x: px, y: py } : o)) }));
+    }
+  };
+  const onUp = () => {
+    const d = drag.current; drag.current = null;
+    if (d?.k === 'shape') {
+      const a = d.a, b = d.last;
+      if (tool === 'box') {
+        const wallCode = brush.t === 'tile' && brush.code !== T_FLOOR ? brush.code : T_WALL;
+        store.live(r => { let n = applyCells(r, rectCells(a, b, true), { t: 'tile', code: wallCode }); const inner = rectCells([Math.min(a[0], b[0]) + 1, Math.min(a[1], b[1]) + 1], [Math.max(a[0], b[0]) - 1, Math.max(a[1], b[1]) - 1]).filter(([x, y]) => x >= Math.min(a[0], b[0]) + 1 && y >= Math.min(a[1], b[1]) + 1 && x <= Math.max(a[0], b[0]) - 1 && y <= Math.max(a[1], b[1]) - 1); n = applyCells(n, inner, { t: 'tile', code: T_FLOOR }); return applyCells(n, inner, { t: 'floor', id: floorId }); });
+      } else store.live(r => applyCells(r, shapeCells(a, b), curBrush));
+      setPreview([]);
+    }
+  };
+  function floodFill(r: RoomDoc, c: Cell, b: Brush): RoomDoc {
+    if (c[0] < 0 || c[1] < 0 || c[0] >= r.w || c[1] >= r.h) return r;
+    const key = (i: number) => (b.t === 'tile' ? r.tiles[i] : r.tiles[i] * 16 + r.floor[i]); const i0 = c[1] * r.w + c[0], k0 = key(i0);
+    if (b.t === 'tile' && k0 === b.code) return r; if (b.t === 'floor' && r.floor[i0] === b.id) return r;
+    const st = [i0], seen = new Uint8Array(r.w * r.h), cells: Cell[] = []; seen[i0] = 1;
+    while (st.length) { const i = st.pop()!, x = i % r.w, y = (i / r.w) | 0; cells.push([x, y]); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= r.w || ny >= r.h) continue; const j = ny * r.w + nx; if (!seen[j] && key(j) === k0) { seen[j] = 1; st.push(j); } } }
+    return applyCells(r, cells, b);
+  }
+  const onWheel = (e: React.WheelEvent) => {
+    const rect = cv.current!.getBoundingClientRect(); const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    setView(v => { const z = Math.max(6, Math.min(96, v.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); const k = z / v.z; return { z, x: mx - (mx - v.x) * k, y: my - (my - v.y) * k }; });
+  };
+
+  /* ---------- клавиатура ---------- */
+  useEffect(() => {
+    const kd = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+      if (e.code === 'Space') { spaceDown.current = true; e.preventDefault(); return; }
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? store.redo() : store.undo(); return; }
+      if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); store.redo(); return; }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && sel && sel !== 'spawn' && sel !== 'hatch') { store.edit(r => ({ ...r, objs: r.objs.filter(o => o.id !== sel) })); setSel(null); return; }
+      if (e.key === 'Escape') { setSel(null); drag.current = null; setPreview([]); return; }
+      if (mod) return;
+      const m = TOOLS.find(x => x.key.toLowerCase() === e.key.toLowerCase()); if (m) { setTool(m.id); return; }
+      if (e.key === '0') fit();
+      if (e.key.toLowerCase() === 'g') setGrid(g => !g);
+    };
+    const ku = (e: KeyboardEvent) => { if (e.code === 'Space') spaceDown.current = false; };
+    window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
+    return () => { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
+  }, [sel, store, fit]);
+
+  const selObj: RObj | undefined = room?.objs.find(o => o.id === sel);
+
+  /* ---------- UI ---------- */
+  const tileBtn = (code: number) => {
+    const t = TILES.find(x => x.code === code)!; const on = brush.t === 'tile' && brush.code === code;
+    return (
+      <button key={code} title={t.name + ' — ' + t.hint} onClick={() => { setBrush({ t: 'tile', code }); if (!['paint', 'line', 'rect', 'box', 'fill'].includes(tool)) setTool('paint'); }}
+        className={'flex items-center gap-1.5 rounded-md border p-1 text-left text-[11px] ' + (on ? 'border-sky-400 bg-sky-950/60 text-white' : 'border-slate-800 bg-[#060b15] text-slate-400 hover:border-slate-600')}>
+        <TexIcon size={28} draw={(x, s) => {
+          if (!room) return; const th = THEMES[room.theme] ?? THEMES.station;
+          if (code === T_FLOOR) x.drawImage(floorCanvas(room.theme, floorId), 0, 0, s, s);
+          else { if (code === 2) { x.fillStyle = '#04060e'; x.fillRect(0, 0, s, s); } const tc = tileCanvas(code, room.theme, emblemKey); if (tc) x.drawImage(tc, 0, 0, s, s); else { x.fillStyle = th.floor; x.fillRect(0, 0, s, s); } }
+        }} />
+        <span className="truncate">{t.name}</span>
+      </button>
+    );
+  };
+
+  if (!room) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-slate-400">
+        <div className="text-center space-y-3">
+          <div className="text-lg text-slate-200">Помещений пока нет</div>
+          <div className="flex gap-2 justify-center flex-wrap">
+            <button className="btn primary" onClick={() => onCreate('empty')}>＋ Пустое помещение</button>
+            <button className="btn" onClick={() => onCreate('station')}>Тестовый отсек станции</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const shipsOnly = docs.filter(d => d.obj === 'ship'), stationsOnly = docs.filter(d => d.obj === 'station');
+  const bindList = room.bind?.obj === 'station' ? stationsOnly : shipsOnly;
+  const syncSeats = () => {
+    if (bd?.obj !== 'ship') return; const { final } = finalStats(bd);
+    store.edit(r => {
+      let objs = r.objs.slice(); const free = (x: number, y: number) => !tileSolid(r, x, y) && !objs.some(o => Math.hypot(o.x - x, o.y - y) < 0.7) && Math.hypot(r.spawn[0] - x, r.spawn[1] - y) > 0.6;
+      const need = (k: RObjKind, n: number) => {
+        const have = objs.filter(o => o.k === k).length; if (have > n) { let rm = have - n; objs = objs.filter(o => (o.k === k && rm > 0 ? (rm--, false) : true)); return; }
+        let add = n - have; for (let y = 1; y < r.h - 1 && add > 0; y++) for (let x = 1; x < r.w - 1 && add > 0; x++) { const px = x + 0.5, py = y + 0.5; if (free(px, py)) { objs.push({ id: uid(), k, x: px, y: py, i: 0 }); add--; } }
+      };
+      need('gun', Math.round(final.gunSeats)); need('pass', Math.round(final.pass)); if (!objs.some(o => o.k === 'helm')) need('helm', 1);
+      return { ...r, objs: numberObjs(objs) };
+    });
+  };
+  const regen = () => {
+    if (bd?.obj !== 'ship') return; if (!confirm('Заменить содержимое помещения автогенерацией по кораблю?')) return;
+    const g = genShipRoom(bd, []); store.edit(r => ({ ...r, w: g.w, h: g.h, tiles: g.tiles, floor: g.floor, objs: g.objs, spawn: g.spawn, hatch: g.hatch, theme: g.theme }));
+  };
+  const mutate = (fn: (r: RoomDoc) => RoomDoc) => store.edit(fn);
+  const flip = (axis: 'x' | 'y') => mutate(r => {
+    const tiles = r.tiles.slice(), floor = r.floor.slice();
+    for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) { const sx = axis === 'x' ? r.w - 1 - x : x, sy = axis === 'y' ? r.h - 1 - y : y; tiles[y * r.w + x] = r.tiles[sy * r.w + sx]; floor[y * r.w + x] = r.floor[sy * r.w + sx]; }
+    const fp = (p: [number, number]): [number, number] => (axis === 'x' ? [r.w - p[0], p[1]] : [p[0], r.h - p[1]]);
+    return { ...r, tiles, floor, spawn: fp(r.spawn), hatch: fp(r.hatch), objs: r.objs.map(o => { const q = fp([o.x, o.y]); return { ...o, x: q[0], y: q[1] }; }) };
+  });
+  const walls = () => mutate(r => { const tiles = r.tiles.slice(); for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) if (x === 0 || y === 0 || x === r.w - 1 || y === r.h - 1) { const v = tiles[y * r.w + x]; if (v === T_FLOOR) tiles[y * r.w + x] = T_WALL; } return { ...r, tiles }; });
+  const NumIn = ({ v, on, step = 0.5, w = 'w-full' }: { v: number; on: (n: number) => void; step?: number; w?: string }) => <input type="number" step={step} className={'inp ' + w} value={Math.round(v * 100) / 100} onChange={e => { const n = parseFloat(e.target.value); if (isFinite(n)) on(n); }} onFocus={() => store.begin()} />;
+
+  return (
+    <div className="flex-1 min-h-0 flex">
+      {/* левая панель */}
+      <aside className="w-60 shrink-0 border-r border-slate-800 bg-[#080e1a] overflow-y-auto p-2.5">
+        <div className="panel-h !mt-0">Инструменты</div>
+        <div className="grid grid-cols-2 gap-1">
+          {TOOLS.map(t => (
+            <button key={t.id} title={`${t.hint} (${t.key})`} onClick={() => setTool(t.id)} className={'btn text-left flex items-center gap-1.5 ' + (tool === t.id ? 'on' : '')}>
+              <span className="w-4 text-center">{t.icon}</span><span className="truncate">{t.label}</span><span className="ml-auto text-[9px] opacity-50">{t.key}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="panel-h">Плитки (текстуры игры)</div>
+        <div className="grid grid-cols-2 gap-1">{TILES.map(t => tileBtn(t.code))}</div>
+
+        <div className="panel-h">Покрытие пола</div>
+        <div className="grid grid-cols-1 gap-1">
+          {FLOORS.map(f => {
+            const on = brush.t === 'floor' && brush.id === f.id;
+            return (
+              <button key={f.id} onClick={() => { setBrush({ t: 'floor', id: f.id }); setFloorId(f.id); if (!['paint', 'line', 'rect', 'box', 'fill'].includes(tool)) setTool('paint'); }}
+                className={'flex items-center gap-2 rounded-md border p-1 text-left text-[11px] ' + (on ? 'border-sky-400 bg-sky-950/60 text-white' : 'border-slate-800 bg-[#060b15] text-slate-400 hover:border-slate-600')}>
+                <TexIcon size={28} draw={(x, s) => x.drawImage(floorCanvas(room.theme, f.id), 0, 0, s, s)} /><span>{f.name}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[10px] text-slate-500 mt-1 leading-snug">«Комната» заливает пол выбранным покрытием. Покрытие красится независимо от плитки.</p>
+
+        <div className="panel-h">Объекты</div>
+        {(['ship', 'station', 'deco'] as const).map(g => (
+          <div key={g} className="mb-1.5">
+            <div className="text-[10px] text-slate-600 mb-0.5">{g === 'ship' ? 'Корабль' : g === 'station' ? 'Станция' : 'Декор'}</div>
+            <div className="grid grid-cols-2 gap-1">
+              {OBJ_DEFS.filter(o => o.group === g).map(o => (
+                <button key={o.k} title={o.name + ' — ' + o.hint} onClick={() => { setObjKind(o.k); setTool('obj'); }}
+                  className={'flex items-center gap-1 rounded-md border p-1 text-left text-[10px] leading-tight ' + (tool === 'obj' && objKind === o.k ? 'border-sky-400 bg-sky-950/60 text-white' : 'border-slate-800 bg-[#060b15] text-slate-400 hover:border-slate-600')}>
+                  <TexIcon size={26} draw={(x, s) => { const sp = objSprite(o.k, room.theme); const k = Math.min(s / sp.width, s / sp.height); x.drawImage(sp, (s - sp.width * k) / 2, (s - sp.height * k) / 2, sp.width * k, sp.height * k); }} />
+                  <span>{o.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+        <label className="block mt-2"><span className="lbl">Привязка объектов к сетке</span>
+          <select className="inp" value={snap} onChange={e => setSnap(e.target.value as typeof snap)}><option value="tile">центр плитки</option><option value="half">0.5</option><option value="free">свободно (0.1)</option></select>
+        </label>
+        <div className="panel-h">Вид</div>
+        <div className="flex gap-1 flex-wrap">
+          <button className={'btn ' + (mode === 'tex' ? 'on' : '')} onClick={() => setMode('tex')}>Текстуры</button>
+          <button className={'btn ' + (mode === 'plan' ? 'on' : '')} onClick={() => setMode('plan')}>Схема</button>
+          <button className={'btn ' + (grid ? 'on' : '')} onClick={() => setGrid(!grid)} title="G">▦</button>
+          <button className="btn" onClick={fit} title="0">⌖ Вписать</button>
+        </div>
+        <p className="text-[10px] text-slate-500 mt-2 leading-snug">Колесо — масштаб · ПКМ / средняя / Пробел+ЛКМ — сдвиг · Del — удалить объект · Ctrl+Z — отмена.</p>
+      </aside>
+
+      {/* холст */}
+      <main className="flex-1 min-w-0 relative overflow-hidden" ref={wrap}>
+        <canvas ref={cv} style={{ width: size.w, height: size.h, cursor: tool === 'select' ? 'default' : 'crosshair', touchAction: 'none' }} className="block"
+          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={() => setHover(null)} onWheel={onWheel} onContextMenu={e => e.preventDefault()} />
+        <div className="absolute top-3 left-3 flex gap-2 pointer-events-none">
+          <div className="px-2.5 py-1 rounded-md bg-black/60 border border-slate-700 text-xs"><span className="text-slate-500">Помещение · </span><span className="text-slate-100 font-medium">{room.name}</span> <span className="text-slate-500">· {room.key} · {room.w}×{room.h}</span></div>
+          {bd && <div className="px-2.5 py-1 rounded-md bg-sky-950/70 border border-sky-500/40 text-xs text-sky-300">{bd.obj === 'ship' ? '🚀' : '🛰'} {shipKey(bd)} — {bd.name}</div>}
+        </div>
+        <div className="absolute bottom-3 right-3 flex gap-2">
+          <button className="btn primary !px-4 !py-2 text-sm shadow-lg" onClick={() => onWalk(room)}>🚶 Тест ходьбы</button>
+        </div>
+      </main>
+
+      {/* правая панель */}
+      <aside className="w-80 shrink-0 border-l border-slate-800 bg-[#080e1a] flex flex-col min-h-0">
+        <div className="flex border-b border-slate-800 text-xs">
+          {([['props', 'Помещение'], ['bind', 'Привязка'], ['check', 'Проверка']] as const).map(([id, l]) => (
+            <button key={id} onClick={() => setTab(id)} className={'flex-1 py-2.5 border-b-2 transition ' + (tab === id ? 'border-sky-400 text-white' : 'border-transparent text-slate-500 hover:text-slate-300')}>
+              {l}{id === 'check' && nErr + nWarn > 0 && <span className={'ml-1 px-1 rounded text-[10px] ' + (nErr ? 'bg-red-600 text-white' : 'bg-amber-500 text-black')}>{nErr + nWarn}</span>}
+            </button>
+          ))}
+        </div>
+        <div className="flex-1 overflow-y-auto p-3 space-y-3">
+          {tab === 'props' && (
+            <>
+              {(selObj || sel === 'spawn' || sel === 'hatch') && (
+                <div className="rounded-lg border border-sky-500/40 bg-sky-950/20 p-2.5 space-y-2">
+                  <div className="text-xs font-semibold text-sky-300">{sel === 'spawn' ? 'Точка появления' : sel === 'hatch' ? 'Точка возврата (люк)' : OBJ_BY_KIND[selObj!.k].name}</div>
+                  {selObj && (
+                    <label className="block"><span className="lbl">Тип</span>
+                      <select className="inp" value={selObj.k} onChange={e => mutate(r => ({ ...r, objs: numberObjs(r.objs.map(o => (o.id === selObj.id ? { ...o, k: e.target.value as RObjKind } : o))) }))}>
+                        {OBJ_DEFS.map(o => <option key={o.k} value={o.k}>{o.name}</option>)}
+                      </select>
+                    </label>
+                  )}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <label><span className="lbl">X</span><NumIn v={sel === 'spawn' ? room.spawn[0] : sel === 'hatch' ? room.hatch[0] : selObj!.x} on={n => store.live(r => (sel === 'spawn' ? { ...r, spawn: [n, r.spawn[1]] } : sel === 'hatch' ? { ...r, hatch: [n, r.hatch[1]] } : { ...r, objs: r.objs.map(o => (o.id === sel ? { ...o, x: n } : o)) }))} /></label>
+                    <label><span className="lbl">Y</span><NumIn v={sel === 'spawn' ? room.spawn[1] : sel === 'hatch' ? room.hatch[1] : selObj!.y} on={n => store.live(r => (sel === 'spawn' ? { ...r, spawn: [r.spawn[0], n] } : sel === 'hatch' ? { ...r, hatch: [r.hatch[0], n] } : { ...r, objs: r.objs.map(o => (o.id === sel ? { ...o, y: n } : o)) }))} /></label>
+                  </div>
+                  {selObj && <button className="btn danger w-full" onClick={() => { mutate(r => ({ ...r, objs: r.objs.filter(o => o.id !== sel) })); setSel(null); }}>Удалить объект</button>}
+                </div>
+              )}
+              <label className="block"><span className="lbl">Название</span><input className="inp" value={room.name} onFocus={() => store.begin()} onChange={e => store.live(r => ({ ...r, name: e.target.value }))} /></label>
+              <label className="block"><span className="lbl">Ключ (латиница, для экспорта)</span>
+                <input className={'inp ' + (KEY_OK.test(room.key) ? '' : '!border-red-500')} value={room.key} onFocus={() => store.begin()} onChange={e => store.live(r => ({ ...r, key: e.target.value.replace(/\s+/g, '_') }))} /></label>
+              <label className="block"><span className="lbl">Описание</span><textarea className="inp h-14 resize-none" value={room.desc} onFocus={() => store.begin()} onChange={e => store.live(r => ({ ...r, desc: e.target.value }))} /></label>
+              <label className="block"><span className="lbl">Тема текстур (стены, пол, потолок)</span>
+                <select className="inp" value={room.theme} onChange={e => mutate(r => ({ ...r, theme: e.target.value }))}>{Object.entries(THEMES).map(([k, t]) => <option key={k} value={k}>{t.name}</option>)}</select>
+              </label>
+              <label className="block"><span className="lbl">Эмблема на табличках</span>
+                <select className="inp" value={room.emblem} onChange={e => mutate(r => ({ ...r, emblem: e.target.value }))}>
+                  <option value="">— эмблема владельца —</option>
+                  {emblems.map(e => <option key={e.id} value={shipKey(e)}>{shipKey(e)} — {e.name}</option>)}
+                </select>
+              </label>
+              <div>
+                <div className="lbl mb-1">Размер сетки: {room.w}×{room.h}</div>
+                <div className="grid grid-cols-4 gap-1 text-[11px]">
+                  {([['← +', () => resizeRoom(room, room.w + 1, room.h, 1, 0)], ['← −', () => resizeRoom(room, room.w - 1, room.h, -1, 0)], ['→ −', () => resizeRoom(room, room.w - 1, room.h)], ['→ +', () => resizeRoom(room, room.w + 1, room.h)],
+                    ['↑ +', () => resizeRoom(room, room.w, room.h + 1, 0, 1)], ['↑ −', () => resizeRoom(room, room.w, room.h - 1, 0, -1)], ['↓ −', () => resizeRoom(room, room.w, room.h - 1)], ['↓ +', () => resizeRoom(room, room.w, room.h + 1)]] as [string, () => RoomDoc][]).map(([l, f]) => (
+                    <button key={l} className="btn !px-0" onClick={() => mutate(() => f())}>{l}</button>
+                  ))}
+                </div>
+                <div className="flex gap-1 mt-1.5 flex-wrap">
+                  <button className="btn" onClick={() => flip('x')}>⇋ Отразить по X</button>
+                  <button className="btn" onClick={() => flip('y')}>⇵ Отразить по Y</button>
+                  <button className="btn" onClick={walls} title="Закрыть пол на краю стеной">Закрыть края</button>
+                </div>
+              </div>
+              <div className="text-[11px] text-slate-500 leading-snug">Объектов: {room.objs.length} · кресел орудий {room.objs.filter(o => o.k === 'gun').length} · пассажиров {room.objs.filter(o => o.k === 'pass').length}</div>
+            </>
+          )}
+          {tab === 'bind' && (
+            <>
+              <p className="text-xs text-slate-400 leading-snug">Помещение привязывается к кораблю (интерьер корабля: <code>registerShipInterior(&quot;класс:уровень:тип&quot;)</code>) или к станции (<code>registerStationInterior(&quot;вид&quot;)</code>).</p>
+              <div className="flex gap-1">
+                {([['none', 'Нет'], ['ship', '🚀 Корабль'], ['station', '🛰 Станция']] as const).map(([id, l]) => {
+                  const on = (room.bind?.obj ?? 'none') === id;
+                  return <button key={id} className={'btn flex-1 ' + (on ? 'on' : '')} onClick={() => mutate(r => ({ ...r, bind: id === 'none' ? null : { obj: id, docId: (id === 'ship' ? shipsOnly : stationsOnly)[0]?.id ?? '' } }))}>{l}</button>;
+                })}
+              </div>
+              {room.bind && (
+                <label className="block"><span className="lbl">{room.bind.obj === 'ship' ? 'Корабль' : 'Станция'}</span>
+                  <select className="inp" value={room.bind.docId} onChange={e => mutate(r => ({ ...r, bind: { obj: r.bind!.obj, docId: e.target.value } }))}>
+                    {bindList.map(d => <option key={d.id} value={d.id}>{shipKey(d)} — {d.name}</option>)}
+                  </select>
+                </label>
+              )}
+              {bd && (
+                <div className="rounded-lg border border-slate-700 bg-slate-900/40 p-2.5 flex gap-3 items-center">
+                  <ShipThumb doc={bd} size={72} />
+                  <div className="text-xs leading-relaxed text-slate-300">
+                    <div className="font-semibold text-slate-100">{bd.name}</div>
+                    <div className="text-slate-500">Ключ в игре: <code className="text-sky-300">{gameKey(room, docs)}</code></div>
+                    {bd.obj === 'ship' && (() => { const f = finalStats(bd).final; return <div className="text-slate-400">Кресел орудий: <b>{Math.round(f.gunSeats)}</b> · пассажиров: <b>{Math.round(f.pass)}</b></div>; })()}
+                    <button className="text-sky-400 hover:underline" onClick={() => onSelectDoc(bd.id)}>открыть чертёж →</button>
+                  </div>
+                </div>
+              )}
+              {bd?.obj === 'ship' && (
+                <div className="grid grid-cols-1 gap-1.5">
+                  <button className="btn" onClick={syncSeats}>⚙ Подогнать кресла под корабль</button>
+                  <button className="btn" onClick={regen}>↻ Перегенерировать по кораблю</button>
+                </div>
+              )}
+              <div className="panel-h">Создать помещение для объекта</div>
+              <select className="inp" id="bindnew" defaultValue="" onChange={e => { if (e.target.value) { onNewFor(e.target.value); e.target.value = ''; } }}>
+                <option value="">— выбрать корабль / станцию —</option>
+                {shipsOnly.map(d => <option key={d.id} value={d.id}>🚀 {shipKey(d)} — {d.name}</option>)}
+                {stationsOnly.map(d => <option key={d.id} value={d.id}>🛰 {shipKey(d)} — {d.name}</option>)}
+              </select>
+              <p className="text-[11px] text-slate-500 leading-snug">Для корабля помещение генерируется по правилам игры (стены, окна, штурвал, кресла по числу модулей и пассажиров) — дальше его можно править.</p>
+            </>
+          )}
+          {tab === 'check' && (
+            <>
+              {issues.length === 0 && <div className="text-sm text-emerald-300 border border-emerald-500/40 bg-emerald-950/20 rounded-lg px-3 py-2">✓ Проблем не найдено</div>}
+              {issues.map((i, n) => (
+                <div key={n} className={'text-xs rounded-lg border px-2.5 py-1.5 leading-snug ' + (i.level === 'err' ? 'border-red-500/40 bg-red-950/30 text-red-300' : i.level === 'warn' ? 'border-amber-500/40 bg-amber-950/20 text-amber-200' : 'border-slate-700 bg-slate-900/40 text-slate-400')}>
+                  {i.level === 'err' ? '✕ ' : i.level === 'warn' ? '⚠ ' : 'ℹ '}{i.text}
+                  {i.at && <button className="ml-2 text-sky-400 hover:underline" onClick={() => { const at = i.at!; setView(v => ({ ...v, x: size.w / 2 - at[0] * v.z, y: size.h / 2 - at[1] * v.z })); }}>показать</button>}
+                </div>
+              ))}
+              <div className="panel-h">Формат игры (RoomDef)</div>
+              <pre className="text-[10px] leading-tight font-mono bg-[#050a14] border border-slate-800 rounded-lg p-2 overflow-auto max-h-60 text-slate-400">{toRoomDef(room).rows.join('\n')}</pre>
+            </>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}
+.echo
+=== C:\Users\DSIML\Desktop\redd\src\editor\components\RoomModals.tsx ===
+import { useMemo, useState } from 'react';
+import type { Project, ShipDoc } from '../types';
+import { RoomDoc, exportRoomTs, toRoomDef, validateRoom } from '../lib/room';
+import { Modal } from './Modals';
+
+function download(name: string, text: string, mime = 'text/plain') {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: mime })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+export function RoomExportModal({ room, rooms, docs, project, onClose }: { room: RoomDoc | null; rooms: RoomDoc[]; docs: ShipDoc[]; project: Project; onClose: () => void }) {
+  const [fmt, setFmt] = useState<'ts' | 'json' | 'project'>('ts');
+  const [scope, setScope] = useState<'one' | 'all'>(room ? 'one' : 'all');
+  const [copied, setCopied] = useState(false);
+  const list = useMemo(() => (scope === 'one' && room ? [room] : rooms), [scope, room, rooms]);
+  const text = useMemo(() => {
+    if (fmt === 'ts') return exportRoomTs(list, docs);
+    if (fmt === 'json') return JSON.stringify({ format: 'forge-room/1', rooms: list.map(r => ({ ...r })), defs: list.map(toRoomDef), meta: { editor: 'Ship Forge', exportedAt: new Date().toISOString() } }, null, 2);
+    return JSON.stringify({ format: 'forge-project/1', ships: project.ships, rooms: project.rooms, classes: project.classes, meta: { editor: 'Ship Forge', exportedAt: new Date().toISOString() } }, null, 2);
+  }, [fmt, list, docs, project]);
+  const errs = useMemo(() => list.reduce((a, r) => a + validateRoom(r, docs, rooms.map(x => x.key)).filter(i => i.level === 'err').length, 0), [list, docs, rooms]);
+  const copy = async () => { try { await navigator.clipboard.writeText(text); } catch { /* */ } setCopied(true); setTimeout(() => setCopied(false), 1400); };
+  const fname = fmt === 'project' ? 'forge_project.json' : (scope === 'one' && room ? room.key : 'rooms') + (fmt === 'ts' ? '.interior.ts' : '.json');
+  return (
+    <Modal title="Экспорт помещений" onClose={onClose} wide>
+      <div className="flex flex-wrap items-center gap-2 mb-2 text-xs">
+        <div className="flex gap-1">
+          <button className={'btn ' + (fmt === 'ts' ? 'on' : '')} onClick={() => setFmt('ts')}>TypeScript (RoomDef + register…)</button>
+          <button className={'btn ' + (fmt === 'json' ? 'on' : '')} onClick={() => setFmt('json')}>JSON помещений</button>
+          <button className={'btn ' + (fmt === 'project' ? 'on' : '')} onClick={() => setFmt('project')}>Проект целиком (JSON)</button>
+        </div>
+        {fmt !== 'project' && (
+          <div className="flex gap-1">
+            <button className={'btn ' + (scope === 'one' ? 'on' : '')} disabled={!room} onClick={() => setScope('one')}>Это помещение</button>
+            <button className={'btn ' + (scope === 'all' ? 'on' : '')} onClick={() => setScope('all')}>Все ({rooms.length})</button>
+          </div>
+        )}
+        <div className="flex-1" />
+        <button className="btn" onClick={() => download(fname, text, fmt === 'ts' ? 'text/plain' : 'application/json')}>⬇ Скачать</button>
+        <button className="btn primary" onClick={copy}>{copied ? '✓ Скопировано' : 'Копировать'}</button>
+      </div>
+      <div className={'mb-2 text-xs rounded-lg border px-3 py-2 ' + (errs ? 'border-red-500/50 bg-red-950/30 text-red-300' : 'border-emerald-500/40 bg-emerald-950/20 text-emerald-300')}>
+        {errs ? `✕ В экспортируемых помещениях есть ошибки: ${errs}. Откройте вкладку «Проверка».` : `✓ Ошибок нет (${list.length} ${list.length === 1 ? 'помещение' : 'помещений'}).`}
+      </div>
+      <textarea readOnly value={text} spellCheck={false} className="w-full h-[48vh] bg-[#050a14] border border-slate-800 rounded-lg p-3 font-mono text-[11px] leading-relaxed text-slate-300 outline-none resize-none" />
+      <p className="text-[11px] text-slate-500 mt-2 leading-snug">Формат <code>RoomDef</code> совпадает с <code>src/game/interior.ts</code>: <code>rows</code> (легенда # . W C D T E L), <code>floor</code>, <code>objs</code>, <code>spawn</code>, <code>hatch</code>. Корабль регистрируется как <code>registerShipInterior(&quot;класс:уровень:тип&quot;)</code>, станция — <code>registerStationInterior(&quot;вид&quot;)</code>.</p>
+    </Modal>
+  );
+}
+.echo
+=== C:\Users\DSIML\Desktop\redd\src\editor\components\ShipArt.tsx ===
 import { EmblemSlot, Engine, Kind, MC, Mount, ShipDoc, ST_COL } from '../types';
 import { docExt, mountIndex } from '../lib/ship';
 import { mountFrac, mountMode, MountMode } from '../lib/classes';
@@ -2000,8 +2994,195 @@ export function ShipThumb({ doc, size = 56 }: { doc: ShipDoc; size?: number }) {
     </svg>
   );
 }
-..
-=== C:\Users\DSIML\Desktop\redd\src\data\gameRaw.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\redd\src\editor\components\WalkTest.tsx ===
+import { useEffect, useRef, useState } from 'react';
+import type { ShipDoc } from '../types';
+import { OBJ_BY_KIND, RoomDoc, THEMES, T_DOOR, T_FLOOR, T_LOCK, T_PLAQUE, T_WIN, T_CRATE, boundDoc, numberObjs, roomMove, tileSolid } from '../lib/room';
+import { TS, benchSprite, cargoSprite, crateTex, ceilTex, doorObjSprite, doorTex, floorTex, plantSprite, plaqueTex, seatSprite, terminalSprite, wallTex, windowTex, humanSprite } from '../game/textures';
+import { shipKey } from '../lib/ship';
+
+// Тестовая ходьба: рейкастер как в игре (текстурированные стены, пол/потолок, автодвери, окна в космос, спрайты объектов).
+const RW = 480;
+const STAR_N = 720;
+const STARS = (() => { const a = new Float32Array(STAR_N).fill(-1), b = new Float32Array(STAR_N); let s = 12345; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; for (let i = 0; i < STAR_N; i++) { if (r() < 0.22) { a[i] = r(); b[i] = r(); } } return { y: a, c: b }; })();
+
+function spriteOf(k: string, accent: string): HTMLCanvasElement {
+  switch (k) {
+    case 'helm': case 'gun': case 'pass': return seatSprite(k, accent);
+    case 'trade': case 'quest': case 'serv': return terminalSprite(k);
+    case 'hatch': case 'hangar': case 'shipdoor': return doorObjSprite(k);
+    case 'cargo': return cargoSprite();
+    case 'bench': return benchSprite();
+    default: return plantSprite();
+  }
+}
+
+export default function WalkTest({ room, docs, onClose }: { room: RoomDoc; docs: ShipDoc[]; onClose: () => void }) {
+  const cvs = useRef<HTMLCanvasElement>(null);
+  const closeRef = useRef(onClose); closeRef.current = onClose;
+  const [msg, setMsg] = useState('');
+  const [prompt, setPrompt] = useState('');
+  const [locked, setLocked] = useState(false);
+  const [showMap, setShowMap] = useState(true);
+  const mapRef = useRef(true); mapRef.current = showMap;
+  const promptRef = useRef('');
+
+  useEffect(() => {
+    const cv = cvs.current!; const ctx = cv.getContext('2d')!;
+    const th = THEMES[room.theme] ?? THEMES.station; const bd = boundDoc(room, docs);
+    const emblemKey = room.emblem || bd?.emblemRef || (docs.find(d => d.obj === 'emblem') ? shipKey(docs.find(d => d.obj === 'emblem')!) : '');
+    const objs = numberObjs(room.objs);
+    // лучшее начальное направление — туда, где дальше всего до стены
+    let a0 = 0, best = -1;
+    for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; let d = 0; while (d < 20 && !tileSolid(room, room.spawn[0] + Math.cos(a) * d, room.spawn[1] + Math.sin(a) * d)) d += 0.1; if (d > best) { best = d; a0 = a; } }
+    const S = { x: room.spawn[0], y: room.spawn[1], a: a0, keys: new Set<string>(), doors: new Map<number, number>(), bob: 0, moving: 0, mx: 0 };
+    const buf = document.createElement('canvas'), fb = document.createElement('canvas');
+    let RH = 270, fimg: ImageData | null = null, f32: Uint32Array | null = null, bx: CanvasRenderingContext2D, fx: CanvasRenderingContext2D;
+    let W = 0, H = 0;
+    const wt = wallTex(room.theme, th.wall, th.accent), win = windowTex(th.wall, th.accent), dr = doorTex(th.wall, th.accent, false), ldr = doorTex(th.wall, th.accent, true), crt = crateTex(), plq = plaqueTex(emblemKey, th.wall);
+    const floors = [0, 1, 2].map(k => floorTex(room.theme, th.wall, k)), ceil = ceilTex(room.theme, th.wall, th.accent);
+    const sprites = objs.map(o => ({ o, s: spriteOf(o.k, th.accent) }));
+    const npc = humanSprite('#4a7fb0', 'player', 0);
+    void npc;
+    const resize = () => {
+      const r = cv.getBoundingClientRect(); const dpr = Math.min(2, window.devicePixelRatio || 1); W = cv.width = Math.floor(r.width * dpr); H = cv.height = Math.floor(r.height * dpr);
+      RH = Math.max(180, Math.min(440, Math.round((RW * H) / Math.max(1, W)))); buf.width = fb.width = RW; buf.height = fb.height = RH;
+      bx = buf.getContext('2d')!; fx = fb.getContext('2d')!; bx.imageSmoothingEnabled = false; fimg = fx.createImageData(RW, RH); f32 = new Uint32Array(fimg.data.buffer);
+    };
+    resize(); const ro = new ResizeObserver(resize); ro.observe(cv);
+    const zbuf = new Float32Array(RW);
+    const fov = 1.15, pl = Math.tan(fov / 2), ppr = RW / 2 / pl;
+    let last = performance.now(), raf = 0, toast = 0;
+
+    const kd = (e: KeyboardEvent) => {
+      e.stopPropagation();
+      if (e.code === 'Escape') { if (document.pointerLockElement) { document.exitPointerLock(); return; } closeRef.current(); return; }
+      S.keys.add(e.code); if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+      if (e.code === 'KeyE') interact();
+      if (e.code === 'KeyM') setShowMap(m => !m);
+      if (e.code === 'KeyR') { S.x = room.spawn[0]; S.y = room.spawn[1]; S.a = a0; setMsg('Возврат в точку появления'); toast = 2; }
+    };
+    const ku = (e: KeyboardEvent) => { e.stopPropagation(); S.keys.delete(e.code); };
+    const mm = (e: MouseEvent) => { if (document.pointerLockElement === cv) S.a += e.movementX * 0.0028; };
+    const plc = () => setLocked(document.pointerLockElement === cv);
+    const click = () => { if (!document.pointerLockElement) cv.requestPointerLock?.(); };
+    window.addEventListener('keydown', kd, true); window.addEventListener('keyup', ku, true); document.addEventListener('mousemove', mm); document.addEventListener('pointerlockchange', plc); cv.addEventListener('click', click);
+
+    const near = () => { let b: (typeof objs)[number] | null = null, bd2 = 1.7; for (const o of objs) { const d = Math.hypot(o.x - S.x, o.y - S.y); if (d < bd2) { bd2 = d; b = o; } } return b; };
+    const interact = () => {
+      const o = near(); if (!o) { setMsg('Рядом нет объектов'); toast = 2; return; }
+      const t: Record<string, string> = { helm: 'Пилотское кресло — здесь игрок садится за штурвал', gun: `Орудийное кресло №${o.i} — управление турелями`, pass: `Пассажирское место №${o.i}`, cargo: 'Грузовой отсек — открыть трюм', hatch: 'Люк — выход из корабля', hangar: 'Выход в ангар', shipdoor: 'Шлюз — переход на борт корабля', trade: 'Терминал торговли', quest: 'Терминал заданий', serv: 'Терминал сервиса (ремонт, верфь)', bench: 'Скамья — отдых', plant: 'Растение' };
+      setMsg(t[o.k] ?? OBJ_BY_KIND[o.k].name); toast = 3.5;
+    };
+
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame); const dt = Math.min(0.06, (now - last) / 1000); last = now;
+      // управление
+      const k = S.keys; const run = k.has('ShiftLeft') || k.has('ShiftRight') ? 1.8 : 1; const sp = 2.6 * run * dt;
+      if (k.has('ArrowLeft')) S.a -= 2.2 * dt; if (k.has('ArrowRight')) S.a += 2.2 * dt;
+      let fwd = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0), str = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
+      if (fwd && str) { fwd *= 0.7071; str *= 0.7071; }
+      const dxm = (Math.cos(S.a) * fwd - Math.sin(S.a) * str) * sp, dym = (Math.sin(S.a) * fwd + Math.cos(S.a) * str) * sp;
+      const px0 = S.x, py0 = S.y; if (dxm || dym) [S.x, S.y] = roomMove(room, S.x, S.y, dxm, dym);
+      const moved = Math.hypot(S.x - px0, S.y - py0) / Math.max(dt, 1e-3); S.moving += (Math.min(1, moved / 3) - S.moving) * Math.min(1, dt * 8); S.bob += moved * dt * 3.2;
+      // двери
+      for (let i = 0; i < room.tiles.length; i++) if (room.tiles[i] === T_DOOR) { const x = i % room.w, y = (i / room.w) | 0; const o = S.doors.get(i) ?? 0; const tg = Math.hypot(x + 0.5 - S.x, y + 0.5 - S.y) < 1.7 ? 1 : 0; S.doors.set(i, Math.max(0, Math.min(1, o + Math.sign(tg - o) * dt * 3))); }
+      // подсказка
+      const nb = near(); const pr = nb ? `[E] ${OBJ_BY_KIND[nb.k].name}` : ''; if (pr !== promptRef.current) { promptRef.current = pr; setPrompt(pr); }
+      if (toast > 0) { toast -= dt; if (toast <= 0) setMsg(''); }
+
+      // ---- рендер
+      const half = RH / 2 + Math.sin(S.bob) * 1.6 * S.moving; const dirX = Math.cos(S.a), dirY = Math.sin(S.a), plx = -dirY * pl, ply = dirX * pl;
+      const f = f32!;
+      // пол и потолок
+      for (let y = 0; y < RH; y++) {
+        const isFloor = y > half; const p = isFloor ? y - half : half - y; if (p < 0.5) { for (let x = 0; x < RW; x++) f[y * RW + x] = 0xff000000; continue; }
+        const rd = 0.5 * ppr / p; const sh = Math.max(0.12, Math.min(1, 1.15 - rd / 11));
+        let fx0 = S.x + rd * (dirX - plx), fy0 = S.y + rd * (dirY - ply); const sx = rd * 2 * plx / RW, sy = rd * 2 * ply / RW;
+        for (let x = 0; x < RW; x++, fx0 += sx, fy0 += sy) {
+          const cx = Math.floor(fx0), cy = Math.floor(fy0); let c = 0xff0a0c10;
+          if (cx >= 0 && cy >= 0 && cx < room.w && cy < room.h) {
+            const ti = cy * room.w + cx, tv = room.tiles[ti];
+            if (tv === T_FLOOR || tv === T_DOOR || tv === T_LOCK) {
+              const tx = ((fx0 - cx) * TS) | 0, ty = ((fy0 - cy) * TS) | 0; const tex = isFloor ? floors[room.floor[ti] | 0] ?? floors[0] : ceil; const t = tex[ty * TS + tx];
+              c = 0xff000000 | ((((t >> 16) & 255) * sh) << 16) | ((((t >> 8) & 255) * sh) << 8) | ((t & 255) * sh);
+            }
+          }
+          f[y * RW + x] = c;
+        }
+      }
+      fx.putImageData(fimg!, 0, 0); bx.drawImage(fb, 0, 0);
+      // стены
+      const mw = room.w, mh = room.h;
+      for (let x = 0; x < RW; x++) {
+        const camX = 2 * x / RW - 1, rdx = dirX + plx * camX, rdy = dirY + ply * camX;
+        let mx = Math.floor(S.x), my = Math.floor(S.y); const ddx = Math.abs(1 / (rdx || 1e-9)), ddy = Math.abs(1 / (rdy || 1e-9));
+        const stx = rdx < 0 ? -1 : 1, sty = rdy < 0 ? -1 : 1; let sdx = (rdx < 0 ? S.x - mx : mx + 1 - S.x) * ddx, sdy = (rdy < 0 ? S.y - my : my + 1 - S.y) * ddy;
+        let side = 0, hit = -1, perp = 0, wx = 0;
+        for (let n = 0; n < 96; n++) {
+          if (sdx < sdy) { sdx += ddx; mx += stx; side = 0; } else { sdy += ddy; my += sty; side = 1; }
+          if (mx < 0 || my < 0 || mx >= mw || my >= mh) { hit = 1; perp = side === 0 ? sdx - ddx : sdy - ddy; wx = 0.5; break; }
+          const ti = my * mw + mx, v = room.tiles[ti]; if (v === T_FLOOR) continue;
+          perp = side === 0 ? sdx - ddx : sdy - ddy; wx = side === 0 ? S.y + perp * rdy : S.x + perp * rdx; wx -= Math.floor(wx);
+          if (v === T_DOOR) { const o = S.doors.get(ti) ?? 0; if (Math.abs(wx - 0.5) * 2 < o) continue; }
+          hit = v; break;
+        }
+        perp = Math.max(0.05, perp); zbuf[x] = perp; if (hit < 0) continue;
+        let tx = Math.floor(wx * TS); if ((side === 0 && rdx > 0) || (side === 1 && rdy < 0)) tx = TS - 1 - tx; tx = Math.max(0, Math.min(TS - 1, tx));
+        const lh = ppr / perp, y0 = half - lh / 2;
+        if (hit === T_WIN) {
+          bx.fillStyle = '#02040a'; bx.fillRect(x, y0, 1, lh);
+          const az = Math.floor((((Math.atan2(rdy, rdx) / (Math.PI * 2)) % 1) + 1) % 1 * STAR_N); const sy = STARS.y[az]; if (sy >= 0) { bx.fillStyle = STARS.c[az] > 0.7 ? '#ffe9c0' : '#cfe0ff'; bx.fillRect(x, y0 + lh * (0.17 + sy * 0.66), 1, 1); }
+        }
+        const tex = hit === T_WIN ? win : hit === T_DOOR ? dr : hit === T_LOCK ? ldr : hit === T_CRATE ? crt : hit === T_PLAQUE ? plq : wt;
+        bx.drawImage(tex, tx, 0, 1, TS, x, y0, 1, lh);
+        const dark = Math.min(0.88, perp / 12 + (side ? 0.16 : 0)); if (dark > 0.02) { bx.fillStyle = `rgba(0,0,0,${dark.toFixed(2)})`; bx.fillRect(x, y0, 1, lh); }
+      }
+      // спрайты
+      const inv = 1 / (plx * dirY - dirX * ply);
+      const list = sprites.map(s => ({ ...s, d: (s.o.x - S.x) ** 2 + (s.o.y - S.y) ** 2 })).sort((a, b) => b.d - a.d);
+      for (const { o, s } of list) {
+        const dx = o.x - S.x, dy = o.y - S.y; const tx = inv * (dirY * dx - dirX * dy), ty = inv * (-ply * dx + plx * dy); if (ty < 0.15) continue;
+        const sxc = (RW / 2) * (1 + tx / ty); const hh = (s.height / 36) * ppr / ty, ww = (s.width / 36) * ppr / ty; const bottom = half + 0.5 * ppr / ty;
+        const x0 = Math.floor(sxc - ww / 2), x1 = Math.ceil(sxc + ww / 2);
+        for (let x = Math.max(0, x0); x < Math.min(RW, x1); x++) { if (ty > zbuf[x]) continue; const u = Math.floor(((x - (sxc - ww / 2)) / ww) * s.width); bx.drawImage(s, Math.max(0, Math.min(s.width - 1, u)), 0, 1, s.height, x, bottom - hh, 1, hh); }
+      }
+      // вывод
+      ctx.imageSmoothingEnabled = false; ctx.drawImage(buf, 0, 0, W, H);
+      // миникарта
+      if (mapRef.current) {
+        const cs = Math.max(3, Math.min(10, Math.floor(Math.min(W * 0.22, H * 0.3) / Math.max(room.w, room.h)))); const ox = W - room.w * cs - 12, oy = 60;
+        ctx.globalAlpha = 0.82; ctx.fillStyle = '#000'; ctx.fillRect(ox - 4, oy - 4, room.w * cs + 8, room.h * cs + 8);
+        for (let y = 0; y < room.h; y++) for (let x = 0; x < room.w; x++) { const v = room.tiles[y * room.w + x]; ctx.fillStyle = v === T_FLOOR ? '#2b2f38' : v === T_DOOR ? '#3ddc6b' : v === T_WIN ? '#4aa3ff' : v === T_LOCK ? '#ff5a4a' : '#8a8f9a'; ctx.fillRect(ox + x * cs, oy + y * cs, cs - (cs > 4 ? 1 : 0), cs - (cs > 4 ? 1 : 0)); }
+        for (const o of objs) { ctx.fillStyle = OBJ_BY_KIND[o.k].color; ctx.fillRect(ox + o.x * cs - 1.5, oy + o.y * cs - 1.5, 3, 3); }
+        ctx.globalAlpha = 1; const px = ox + S.x * cs, py = oy + S.y * cs; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px, py, Math.max(2, cs * 0.35), 0, 6.3); ctx.fill();
+        ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + dirX * cs * 1.8, py + dirY * cs * 1.8); ctx.stroke();
+      }
+      // прицел
+      ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(W / 2 - 1, H / 2 - 5, 2, 10); ctx.fillRect(W / 2 - 5, H / 2 - 1, 10, 2);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', kd, true); window.removeEventListener('keyup', ku, true); document.removeEventListener('mousemove', mm); document.removeEventListener('pointerlockchange', plc); cv.removeEventListener('click', click); if (document.pointerLockElement === cv) document.exitPointerLock(); };
+  }, [room, docs]);
+
+  return (
+    <div className="fixed inset-0 z-[60] bg-black">
+      <canvas ref={cvs} className="w-full h-full block" style={{ imageRendering: 'pixelated' }} />
+      <div className="absolute top-3 left-3 px-3 py-2 rounded-lg bg-black/65 border border-slate-700 text-xs text-slate-300 leading-relaxed pointer-events-none">
+        <div className="text-sm text-white font-semibold">🚶 Тест ходьбы · {room.name}</div>
+        <div><b>WASD</b> — ходьба · <b>мышь</b> (клик по экрану) / <b>←→</b> — поворот · <b>Shift</b> — бег</div>
+        <div><b>E</b> — действие · <b>M</b> — карта · <b>R</b> — в точку появления · <b>Esc</b> — выход</div>
+        {!locked && <div className="text-amber-300 mt-1">Кликните по экрану, чтобы управлять мышью</div>}
+      </div>
+      <button className="absolute top-3 right-3 btn !px-3 !py-1.5" onClick={onClose}>✕ Выйти</button>
+      {prompt && <div className="absolute bottom-24 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-lg bg-black/70 border border-amber-400/50 text-amber-200 text-sm pointer-events-none">{prompt}</div>}
+      {msg && <div className="absolute bottom-10 left-1/2 -translate-x-1/2 px-4 py-2 rounded-lg bg-sky-950/90 border border-sky-500/50 text-sky-100 text-sm pointer-events-none">{msg}</div>}
+    </div>
+  );
+}
+.echo
+=== C:\Users\DSIML\Desktop\redd\src\editor\data\gameRaw.ts ===
 // Исходные чертежи шахтёров из игры (src/game/ships.ts → RAW). Координаты: x — вправо, y — вперёд.
 // Формат точки модуля: [x, y, направление°, полуугол°]
 type P = [number, number]; type M = [number, number, number, number];
@@ -2024,8 +3205,287 @@ export const GAME_RAW: Record<string, RawShip> = {
   worker4: R([[[-32, -12], [32, -12], [46, -46], [-46, -46]]], [[[-46, 20], [-30, 20], [-30, -28], [-46, -28]], [[-14, 46], [14, 46], [14, -32], [-14, -32]], [[30, 24], [46, 24], [46, -26], [30, -26]]], [[[-45, 23], [-31, 23], [-31, 18], [-45, 18]], [[-12, 49], [12, 49], [12, 43], [-12, 43]], [[31, 27], [45, 27], [45, 22], [31, 22]]], [[-38, -2, 0, 180], [38, -2, 0, 180]], [[0, 6, 0, 180]]),
   worker5: R([[[-48, 42], [48, 42], [54, -50], [-54, -50]]], [[[-14, 48], [-44, 42], [-52, -32], [-14, -20]], [[14, 48], [44, 42], [52, -32], [14, -20]], [[-12, -14], [12, -14], [10, -48], [-10, -48]]], [[[-9, -16], [9, -16], [9, -22], [-9, -22]], [[-4, 50], [4, 50], [4, 46], [-4, 46]]], [[0, 40, 0, 50], [-30, 6, 0, 180]], [[30, 6, 0, 180]]),
 };
-..
-=== C:\Users\DSIML\Desktop\redd\src\lib\classes.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\redd\src\editor\game\emblemBridge.ts ===
+// Мост между эмблемами редактора (полигоны в квадрате 100×100, у каждого свой цвет) и текстурами игры.
+import type { ShipDoc } from '../types';
+
+export const EMBLEMS: Record<string, ShipDoc> = {};
+const ver = new Map<string, string>();
+
+/** Регистрирует эмблемы проекта для текстур табличек (по ключу эмблемы) */
+export function setEmblemDocs(docs: ShipDoc[], keyOf: (d: ShipDoc) => string) {
+  for (const k of Object.keys(EMBLEMS)) delete EMBLEMS[k];
+  ver.clear();
+  for (const d of docs) {
+    if (d.obj !== 'emblem') continue;
+    const k = keyOf(d); EMBLEMS[k] = d;
+    ver.set(k, d.shapes.map(s => (s.color || '') + s.pts.map(p => p[0] + ',' + p[1]).join(';')).join('|'));
+  }
+}
+export const emblemVersion = (id: string) => ver.get(id) ?? '';
+
+/** Рисует эмблему-документ в квадрат px×px (y вверх) */
+export function drawEmblemDoc(ctx: CanvasRenderingContext2D, d: ShipDoc, cx: number, cy: number, size: number) {
+  const k = size / 100;
+  for (const s of d.shapes) {
+    if (s.pts.length < 3) continue;
+    ctx.beginPath();
+    s.pts.forEach((p, i) => { const x = cx + p[0] * k, y = cy - p[1] * k; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+    ctx.closePath(); ctx.fillStyle = s.color || '#fff'; ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = Math.max(0.5, size / 120); ctx.lineJoin = 'round'; ctx.stroke();
+  }
+}
+
+export function emblemBitmap(id: string, px = 64): HTMLCanvasElement | null {
+  const d = EMBLEMS[id]; if (!d || typeof document === 'undefined') return null;
+  const c = document.createElement('canvas'); c.width = c.height = px;
+  drawEmblemDoc(c.getContext('2d')!, d, px / 2, px / 2, px * 0.94);
+  return c;
+}
+.echo
+=== C:\Users\DSIML\Desktop\redd\src\editor\game\roomArt.ts ===
+// Отрисовка помещения в 2D (вид сверху) текстурами игры: стены, окна, двери, пол, спрайты объектов.
+import { TS, wallTex, windowTex, doorTex, crateTex, plaqueTex, floorTex, ceilTex, terminalSprite, seatSprite, doorObjSprite, cargoSprite, benchSprite, plantSprite } from './textures';
+import { RoomDoc, RObjKind, THEMES, T_FLOOR, T_WALL, T_WIN, T_CRATE, T_DOOR, T_TECH, T_PLAQUE, T_LOCK, OBJ_BY_KIND, TILE_BY_CODE } from '../lib/room';
+
+type Cv = HTMLCanvasElement;
+const u32cache = new Map<string, Cv>();
+function fromU32(key: string, u: Uint32Array): Cv {
+  let c = u32cache.get(key); if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = TS;
+  c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(u.buffer.slice(0) as ArrayBuffer), TS, TS), 0, 0);
+  u32cache.set(key, c); return c;
+}
+export const themeOf = (name: string) => THEMES[name] ?? THEMES.station;
+export const floorCanvas = (theme: string, kind: number) => fromU32('f' + theme + kind, floorTex(theme, themeOf(theme).wall, kind));
+export const ceilCanvas = (theme: string) => fromU32('c' + theme, ceilTex(theme, themeOf(theme).wall, themeOf(theme).accent));
+
+export function tileCanvas(code: number, theme: string, emblemKey: string): Cv | null {
+  const th = themeOf(theme);
+  switch (code) {
+    case T_WALL: case T_TECH: return wallTex(theme, th.wall, th.accent);
+    case T_WIN: return windowTex(th.wall, th.accent);
+    case T_DOOR: return doorTex(th.wall, th.accent, false);
+    case T_LOCK: return doorTex(th.wall, th.accent, true);
+    case T_CRATE: return crateTex();
+    case T_PLAQUE: return plaqueTex(emblemKey, th.wall);
+    default: return null;
+  }
+}
+
+export function objSprite(k: RObjKind, theme: string): Cv {
+  const ac = themeOf(theme).accent;
+  switch (k) {
+    case 'helm': case 'gun': case 'pass': return seatSprite(k, ac);
+    case 'trade': case 'quest': case 'serv': return terminalSprite(k);
+    case 'hatch': case 'hangar': case 'shipdoor': return doorObjSprite(k);
+    case 'cargo': return cargoSprite();
+    case 'bench': return benchSprite();
+    default: return plantSprite();
+  }
+}
+
+export interface DrawOpts { cell: number; ox: number; oy: number; w: number; h: number; mode: 'tex' | 'plan'; emblemKey: string; grid?: boolean; objs?: boolean; selId?: string | null; markers?: boolean }
+
+/** Рисует помещение: (ox, oy) — экранные координаты левого верхнего угла, cell — px на плитку; w/h — размер области вывода (отсечение) */
+export function drawRoom(ctx: CanvasRenderingContext2D, r: RoomDoc, o: DrawOpts) {
+  const { cell, ox, oy } = o; const th = themeOf(r.theme);
+  ctx.imageSmoothingEnabled = false;
+  const x0 = Math.max(0, Math.floor(-ox / cell)), y0 = Math.max(0, Math.floor(-oy / cell)), x1 = Math.min(r.w, Math.ceil((o.w - ox) / cell)), y1 = Math.min(r.h, Math.ceil((o.h - oy) / cell));
+  // фон-космос под окнами
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = y * r.w + x, code = r.tiles[i], px = Math.round(ox + x * cell), py = Math.round(oy + y * cell), s = Math.ceil(cell) + (cell % 1 ? 1 : 0);
+    if (o.mode === 'plan') {
+      ctx.fillStyle = code === T_FLOOR ? ['#2b2a28', '#3a2a3c', '#4a4020'][r.floor[i]] ?? '#2b2a28' : TILE_BY_CODE[code]?.color ?? '#555';
+      ctx.fillRect(px, py, s, s);
+      if (code !== T_FLOOR && cell >= 14) { ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.font = `bold ${Math.floor(cell * 0.5)}px ui-monospace,monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(TILE_BY_CODE[code]?.ch ?? '?', px + cell / 2, py + cell / 2); }
+      continue;
+    }
+    if (code === T_FLOOR || code === T_DOOR || code === T_LOCK) ctx.drawImage(floorCanvas(r.theme, r.floor[i] | 0), px, py, s, s);
+    else if (code === T_WIN) { ctx.fillStyle = '#04060e'; ctx.fillRect(px, py, s, s); }
+    const t = tileCanvas(code, r.theme, o.emblemKey);
+    if (t) ctx.drawImage(t, px, py, s, s);
+    if (code === T_TECH) { ctx.fillStyle = th.accent; ctx.globalAlpha = 0.35; ctx.fillRect(px + s * 0.1, py + s * 0.1, s * 0.8, Math.max(1, s * 0.06)); ctx.globalAlpha = 1; }
+  }
+  if (o.grid && cell >= 10) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1; ctx.beginPath();
+    for (let x = x0; x <= x1; x++) { const px = Math.round(ox + x * cell) + 0.5; ctx.moveTo(px, oy + y0 * cell); ctx.lineTo(px, oy + y1 * cell); }
+    for (let y = y0; y <= y1; y++) { const py = Math.round(oy + y * cell) + 0.5; ctx.moveTo(ox + x0 * cell, py); ctx.lineTo(ox + x1 * cell, py); }
+    ctx.stroke();
+  }
+  if (o.objs !== false) {
+    for (const ob of r.objs) {
+      const sp = objSprite(ob.k, r.theme); const k = (cell / 36) * 0.95; const w = sp.width * k, h = sp.height * k;
+      const cx = ox + ob.x * cell, cy = oy + ob.y * cell;
+      if (cx < -cell || cy < -cell || cx > o.w + cell || cy > o.h + cell) continue;
+      ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(cx, cy + h * 0.32, w * 0.45, Math.max(2, h * 0.1), 0, 0, 6.3); ctx.fill();
+      ctx.drawImage(sp, cx - w / 2, cy - h * 0.62, w, h);
+      if (o.selId === ob.id) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.strokeRect(cx - cell * 0.42, cy - cell * 0.42, cell * 0.84, cell * 0.84); ctx.setLineDash([]); }
+      if ((ob.k === 'gun' || ob.k === 'pass') && cell >= 18) { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.font = `bold ${Math.floor(cell * 0.32)}px ui-monospace,monospace`; ctx.textAlign = 'center'; const tx = String(ob.i || ''); if (tx) { ctx.strokeText(tx, cx, cy - cell * 0.38); ctx.fillText(tx, cx, cy - cell * 0.38); } }
+      void OBJ_BY_KIND;
+    }
+  }
+  if (o.markers !== false) {
+    const mark = (p: [number, number], col: string, label: string, id: string) => {
+      const cx = ox + p[0] * cell, cy = oy + p[1] * cell; const rr = Math.max(5, cell * 0.28);
+      ctx.fillStyle = col + '55'; ctx.strokeStyle = col; ctx.lineWidth = o.selId === id ? 3 : 2; ctx.beginPath(); ctx.arc(cx, cy, rr, 0, 6.3); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx - rr * 0.5, cy); ctx.lineTo(cx + rr * 0.5, cy); ctx.moveTo(cx, cy - rr * 0.5); ctx.lineTo(cx, cy + rr * 0.5); ctx.stroke();
+      ctx.fillStyle = col; ctx.font = `bold ${Math.max(9, Math.floor(cell * 0.28))}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText(label, cx, cy - rr - 3);
+    };
+    mark(r.spawn, '#3ddc6b', 'SPAWN', 'spawn'); mark(r.hatch, '#ffd24a', 'HATCH', 'hatch');
+  }
+  // рамка комнаты
+  ctx.strokeStyle = 'rgba(76,201,255,0.55)'; ctx.lineWidth = 1.5; ctx.strokeRect(ox + 0.5, oy + 0.5, r.w * cell, r.h * cell);
+}
+
+/** Миниатюра помещения (для списка) */
+export function roomThumb(r: RoomDoc, size: number, emblemKey: string): string {
+  const cell = Math.max(1, Math.floor(size / Math.max(r.w, r.h))); const c = document.createElement('canvas'); c.width = r.w * cell; c.height = r.h * cell;
+  const ctx = c.getContext('2d')!; drawRoom(ctx, r, { cell, ox: 0, oy: 0, w: c.width, h: c.height, mode: cell < 5 ? 'plan' : 'tex', emblemKey, objs: cell >= 5, markers: false });
+  return c.toDataURL();
+}
+.echo
+=== C:\Users\DSIML\Desktop\redd\src\editor\game\textures.ts ===
+// Процедурные текстуры и спрайты для рейкастера интерьеров (пиксель-арт 64×64, всё рисуется кодом, без внешних картинок).
+// Набор готов к замене из редактора: registerTexture('wall:miner', canvas) подменяет любую текстуру.
+import { EMBLEMS, emblemBitmap, emblemVersion } from './emblemBridge';
+export const TS = 64;
+type Cv = HTMLCanvasElement;
+const mk = (w = TS, h = TS): [Cv, CanvasRenderingContext2D] => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d')!; x.imageSmoothingEnabled = false; return [c, x]; };
+const rng = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+const rgb = (c: [number, number, number], k = 1) => `rgb(${Math.min(255, c[0] * k) | 0},${Math.min(255, c[1] * k) | 0},${Math.min(255, c[2] * k) | 0})`;
+const override = new Map<string, Cv>();
+export function registerTexture(key: string, c: Cv) { override.set(key, c); cache.delete(key); fcache.delete(key); }
+const cache = new Map<string, Cv>();
+function memo(key: string, f: () => Cv): Cv { const o = override.get(key); if (o) return o; let c = cache.get(key); if (!c) { c = f(); cache.set(key, c); } return c; }
+function noise(x: CanvasRenderingContext2D, seed: number, amt: number, w = TS, h = TS) { const r = rng(seed); for (let i = 0; i < w * h * 0.25; i++) { const v = r(); x.fillStyle = v < 0.5 ? `rgba(0,0,0,${amt * v})` : `rgba(255,255,255,${amt * (v - 0.5) * 0.6})`; x.fillRect((r() * w) | 0, (r() * h) | 0, 1, 1); } }
+function rivets(x: CanvasRenderingContext2D, px: number, py: number, w: number, h: number) { for (const [a, b] of [[px + 2, py + 2], [px + w - 3, py + 2], [px + 2, py + h - 3], [px + w - 3, py + h - 3]]) { x.fillStyle = 'rgba(0,0,0,0.55)'; x.fillRect(a, b + 1, 2, 1); x.fillStyle = 'rgba(255,255,255,0.45)'; x.fillRect(a, b, 2, 1); } }
+// ---- стены: панели с заклёпками, вентиляция, разметка внизу
+export function wallTex(theme: string, col: [number, number, number], accent: string): Cv {
+  return memo('wall:' + theme, () => {
+    const [c, x] = mk(); x.fillStyle = rgb(col, 0.9); x.fillRect(0, 0, TS, TS);
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { const px = i * 32, py = j * 32; x.fillStyle = rgb(col, 0.78 + ((i + j) % 2) * 0.1); x.fillRect(px + 1, py + 1, 30, 30); x.fillStyle = 'rgba(255,255,255,0.12)'; x.fillRect(px + 1, py + 1, 30, 1); x.fillRect(px + 1, py + 1, 1, 30); x.fillStyle = 'rgba(0,0,0,0.35)'; x.fillRect(px + 1, py + 30, 30, 1); x.fillRect(px + 30, py + 1, 1, 30); rivets(x, px + 1, py + 1, 30, 30); }
+    x.fillStyle = 'rgba(0,0,0,0.5)'; x.fillRect(0, 0, TS, 1); x.fillRect(0, 31, TS, 1); x.fillRect(31, 0, 1, TS);
+    // вентрешётка
+    x.fillStyle = '#0c0f13'; x.fillRect(38, 8, 20, 12); for (let k = 0; k < 5; k++) { x.fillStyle = rgb(col, 0.5); x.fillRect(39, 9 + k * 2 + 1, 18, 1); }
+    // кабель-канал + индикатор
+    x.fillStyle = 'rgba(0,0,0,0.4)'; x.fillRect(6, 40, 22, 4); x.fillStyle = accent; x.fillRect(8, 42, 3, 1); x.fillStyle = 'rgba(255,255,255,0.3)'; x.fillRect(8, 42, 1, 1);
+    // полоса безопасности
+    for (let i = 0; i < TS; i += 8) { x.fillStyle = (i / 8) % 2 ? '#d8b020' : '#1a1a1a'; x.beginPath(); x.moveTo(i, 62); x.lineTo(i + 8, 62); x.lineTo(i + 6, 58); x.lineTo(i - 2, 58); x.fill(); }
+    noise(x, theme.length * 77, 0.25); return c;
+  });
+}
+export function windowTex(col: [number, number, number], accent: string): Cv { // стекло прозрачное (стекло показывает небо), рама — нет
+  return memo('win:' + col.join(), () => {
+    const [c, x] = mk(); const fy = 9, gy = 55; x.fillStyle = rgb(col, 0.85); x.fillRect(0, 0, TS, fy); x.fillRect(0, gy, TS, TS - gy);
+    x.fillStyle = 'rgba(255,255,255,0.18)'; x.fillRect(0, 0, TS, 1); x.fillStyle = 'rgba(0,0,0,0.45)'; x.fillRect(0, fy - 1, TS, 1); x.fillRect(0, gy, TS, 1);
+    x.fillStyle = rgb(col, 0.7); x.fillRect(0, fy, 3, gy - fy); x.fillRect(TS - 3, fy, 3, gy - fy); x.fillRect(30, fy, 4, gy - fy); x.fillStyle = 'rgba(255,255,255,0.15)'; x.fillRect(30, fy, 1, gy - fy);
+    x.fillStyle = accent; x.fillRect(4, 3, 6, 2); rivets(x, 0, 0, TS, 9); for (let k = 0; k < 9; k++) { x.fillStyle = 'rgba(255,255,255,0.04)'; x.fillRect(6 + k * 6, fy, 2, gy - fy); }
+    noise(x, 99, 0.2, TS, fy); return c;
+  });
+}
+export function doorTex(col: [number, number, number], accent: string, locked = false): Cv {
+  return memo('door:' + (locked ? 'L' : 'O') + col.join(), () => {
+    const [c, x] = mk(); x.fillStyle = '#2a2f38'; x.fillRect(0, 0, TS, TS); x.fillStyle = '#3d4552'; x.fillRect(3, 2, TS - 6, TS - 2);
+    x.fillStyle = 'rgba(255,255,255,0.15)'; x.fillRect(3, 2, TS - 6, 1); x.fillStyle = 'rgba(0,0,0,0.45)'; x.fillRect(3, TS - 1, TS - 6, 1); x.fillRect(TS / 2 - 1, 2, 2, TS - 2);
+    for (let i = 0; i < 6; i++) { x.fillStyle = i % 2 ? '#d8b020' : '#16181c'; x.fillRect(5 + i * 4, 6, 4, 6); x.fillRect(35 + i * 4, 6, 4, 6); }
+    x.fillStyle = '#20252d'; x.fillRect(8, 20, 20, 22); x.fillRect(36, 20, 20, 22); x.fillStyle = 'rgba(255,255,255,0.08)'; x.fillRect(9, 21, 18, 1); x.fillRect(37, 21, 18, 1);
+    x.fillStyle = locked ? '#ff3a2a' : accent; x.fillRect(28, 26, 8, 3); x.fillStyle = locked ? '#601410' : 'rgba(0,0,0,0.5)'; x.fillRect(29, 27, 6, 1);
+    x.fillStyle = locked ? '#ff6a5a' : '#8cffb0'; x.fillRect(30, 30, 4, 2); rivets(x, 3, 2, TS - 6, TS - 2); noise(x, 5, 0.2); return c;
+  });
+}
+export function crateTex(): Cv { return memo('crate', () => { const [c, x] = mk(); x.fillStyle = '#6a4a2a'; x.fillRect(0, 0, TS, TS); const r = rng(11); for (let i = 0; i < 8; i++) { x.fillStyle = `rgba(0,0,0,${0.15 + r() * 0.15})`; x.fillRect(0, i * 8 + 7, TS, 1); } x.fillStyle = '#4a3018'; x.fillRect(0, 0, TS, 5); x.fillRect(0, TS - 5, TS, 5); x.fillRect(0, 0, 5, TS); x.fillRect(TS - 5, 0, 5, TS); x.strokeStyle = '#3a2410'; x.lineWidth = 3; x.beginPath(); x.moveTo(5, 5); x.lineTo(TS - 5, TS - 5); x.moveTo(TS - 5, 5); x.lineTo(5, TS - 5); x.stroke(); x.fillStyle = '#ffd24a'; x.fillRect(20, 26, 24, 12); x.fillStyle = '#000'; x.fillRect(23, 30, 18, 1); x.fillRect(23, 33, 12, 1); noise(x, 3, 0.35); return c; }); }
+/** Табличка-эмблема на стене: металлическая плита + эмблема фракции/компании */
+export function plaqueTex(emblem: string, col: [number, number, number]): Cv {
+  return memo('plaque:' + emblem + ':' + emblemVersion(emblem) + col.join(), () => {
+    const [c, x] = mk(); x.fillStyle = rgb(col, 0.8); x.fillRect(0, 0, TS, TS); x.fillStyle = 'rgba(0,0,0,0.4)'; x.fillRect(10, 8, 44, 48); x.fillStyle = '#0d1118'; x.fillRect(12, 10, 40, 44);
+    x.fillStyle = 'rgba(255,255,255,0.1)'; x.fillRect(12, 10, 40, 1); rivets(x, 8, 6, 48, 52);
+    const b = EMBLEMS[emblem] ? emblemBitmap(emblem, 64) : null; if (b) { x.imageSmoothingEnabled = true; x.drawImage(b, 14, 12, 36, 36); x.imageSmoothingEnabled = false; } else { x.fillStyle = '#334'; x.fillRect(22, 20, 20, 20); }
+    x.fillStyle = 'rgba(255,255,255,0.65)'; x.fillRect(18, 50, 28, 1); noise(x, 8, 0.15); return c;
+  });
+}
+// ---- пол и потолок: Uint32 для быстрого floor-casting
+const fcache = new Map<string, Uint32Array>();
+function toU32(c: Cv): Uint32Array { const d = c.getContext('2d')!.getImageData(0, 0, TS, TS); return new Uint32Array(d.data.buffer.slice(0)); }
+export function floorTex(theme: string, col: [number, number, number], kind: number): Uint32Array {
+  const key = 'floor:' + theme + ':' + kind; const ov = override.get(key); if (ov) return toU32(ov); let t = fcache.get(key); if (t) return t;
+  const [c, x] = mk(); const r = rng(kind * 31 + theme.length);
+  if (kind === 1) { // ковёр / жилая палуба: ромбы
+    x.fillStyle = '#3a2a3c'; x.fillRect(0, 0, TS, TS); for (let i = -1; i < 5; i++) for (let j = -1; j < 5; j++) { x.fillStyle = (i + j) % 2 ? '#4b3550' : '#2b1e2e'; x.beginPath(); x.moveTo(i * 16 + 8, j * 16); x.lineTo(i * 16 + 16, j * 16 + 8); x.lineTo(i * 16 + 8, j * 16 + 16); x.lineTo(i * 16, j * 16 + 8); x.fill(); } x.fillStyle = '#c9a24a'; x.fillRect(0, 0, TS, 1); x.fillRect(0, 0, 1, TS); noise(x, 4, 0.3);
+  } else if (kind === 2) { // шлюзовая палуба: опасная разметка
+    x.fillStyle = '#2c3038'; x.fillRect(0, 0, TS, TS); for (let i = -TS; i < TS * 2; i += 16) { x.strokeStyle = '#c9a020'; x.lineWidth = 5; x.beginPath(); x.moveTo(i, 0); x.lineTo(i + TS, TS); x.stroke(); } x.fillStyle = '#2c3038'; x.fillRect(5, 5, TS - 10, TS - 10); x.strokeStyle = 'rgba(0,0,0,0.5)'; x.strokeRect(5.5, 5.5, TS - 11, TS - 11); for (let i = 0; i < 5; i++) { x.fillStyle = 'rgba(255,255,255,0.06)'; x.fillRect(8, 9 + i * 10, TS - 16, 2); } noise(x, 6, 0.35);
+  } else { // палуба: рифлёные плиты
+    x.fillStyle = rgb(col, 0.28); x.fillRect(0, 0, TS, TS); for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { x.fillStyle = rgb(col, 0.3 + ((i + j) % 2) * 0.05); x.fillRect(i * 32 + 1, j * 32 + 1, 30, 30); for (let k = 0; k < 7; k++) { x.fillStyle = 'rgba(0,0,0,0.28)'; x.fillRect(i * 32 + 3, j * 32 + 4 + k * 4, 26, 1); x.fillStyle = 'rgba(255,255,255,0.07)'; x.fillRect(i * 32 + 3, j * 32 + 5 + k * 4, 26, 1); } rivets(x, i * 32 + 1, j * 32 + 1, 30, 30); } x.fillStyle = 'rgba(0,0,0,0.6)'; x.fillRect(0, 0, TS, 1); x.fillRect(0, 0, 1, TS); x.fillRect(0, 31, TS, 1); x.fillRect(31, 0, 1, TS);
+    for (let i = 0; i < 40; i++) { x.fillStyle = `rgba(0,0,0,${r() * 0.25})`; x.fillRect((r() * TS) | 0, (r() * TS) | 0, 2, 1); } noise(x, 7, 0.3);
+  }
+  t = toU32(c); fcache.set(key, t); return t;
+}
+export function ceilTex(theme: string, col: [number, number, number], accent: string): Uint32Array {
+  const key = 'ceil:' + theme; const ov = override.get(key); if (ov) return toU32(ov); let t = fcache.get(key); if (t) return t;
+  const [c, x] = mk(); x.fillStyle = rgb(col, 0.2); x.fillRect(0, 0, TS, TS); x.fillStyle = rgb(col, 0.26); x.fillRect(2, 2, TS - 4, TS - 4); x.fillStyle = 'rgba(0,0,0,0.5)'; x.fillRect(0, 0, TS, 1); x.fillRect(0, 0, 1, TS);
+  x.fillStyle = '#fffbe8'; x.fillRect(18, 26, 28, 12); x.fillStyle = 'rgba(255,255,255,0.9)'; x.fillRect(20, 28, 24, 8); x.fillStyle = accent; x.fillRect(18, 24, 28, 1); x.fillRect(18, 38, 28, 1);
+  for (let i = 0; i < 4; i++) { x.fillStyle = 'rgba(0,0,0,0.3)'; x.fillRect(6, 6 + i * 3, 8, 1); } noise(x, 12, 0.3); t = toU32(c); fcache.set(key, t); return t;
+}
+// ---- спрайты (пиксель-арт на маленьком холсте)
+const spr = new Map<string, Cv>();
+function sprite(key: string, w: number, h: number, draw: (x: CanvasRenderingContext2D) => void): Cv { let c = spr.get(key); if (!c) { const [cv, x] = mk(w, h); draw(x); c = cv; spr.set(key, c); } return c; }
+const R = (x: CanvasRenderingContext2D, c: string, a: number, b: number, w: number, h: number) => { x.fillStyle = c; x.fillRect(a, b, w, h); };
+const shade = (hex: string, k: number) => { const n = parseInt(hex.slice(1), 16); const f = (v: number) => Math.max(0, Math.min(255, Math.round(v * k))); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
+/** Человек: скафандр, шлем с визором, ремень, оружие. 16×32 пикселей. */
+export function humanSprite(col: string, kind: 'player' | 'crew', phase = 0): Cv {
+  const key = `human:${col}:${kind}:${phase}`; return sprite(key, 16, 32, x => {
+    const suit = kind === 'crew' ? '#8a2a2a' : col, dark = shade(suit.startsWith('#') ? suit : '#808080', 0.6), skin = '#e8c9a0';
+    const legA = phase ? 1 : 0; // шаг
+    R(x, '#14161a', 4 + legA, 25, 3, 6); R(x, '#14161a', 9 - legA, 25, 3, 6); R(x, dark, 4 + legA, 17, 3, 9); R(x, dark, 9 - legA, 17, 3, 9);
+    R(x, suit, 3, 8, 10, 11); R(x, shade(suit.startsWith('#') ? suit : '#808080', 1.25), 4, 9, 8, 2); R(x, '#222', 3, 16, 10, 2); R(x, '#d8b020', 7, 16, 2, 2);
+    R(x, dark, 1, 9, 2, 9); R(x, dark, 13, 9, 2, 9); R(x, skin, 1, 18, 2, 2); R(x, skin, 13, 18, 2, 2);
+    R(x, '#5a5f6a', 12, 15, 4, 3); R(x, '#222', 14, 14, 2, 2);
+    R(x, '#cfd6e0', 4, 1, 8, 8); R(x, '#aab3c0', 4, 7, 8, 2); R(x, kind === 'crew' ? '#ff5050' : '#2a6a8a', 5, 3, 6, 4); R(x, 'rgba(255,255,255,0.7)', 6, 3, 2, 1);
+    R(x, 'rgba(0,0,0,0.25)', 11, 1, 1, 8);
+  });
+}
+export const crewTint = '#8a2a2a';
+export function terminalSprite(kind: 'trade' | 'quest' | 'serv'): Cv {
+  return sprite('term:' + kind, 20, 28, x => {
+    const c = kind === 'trade' ? '#ffd24a' : kind === 'quest' ? '#5dff8a' : '#6ad0ff';
+    R(x, '#171b22', 1, 24, 18, 4); R(x, '#262c38', 3, 6, 14, 19); R(x, '#323a49', 3, 6, 14, 2); R(x, '#0a0d12', 4, 8, 12, 10); R(x, c, 5, 9, 10, 8); R(x, 'rgba(0,0,0,0.25)', 5, 11, 10, 1); R(x, 'rgba(0,0,0,0.25)', 5, 14, 10, 1);
+    x.fillStyle = '#000'; if (kind === 'trade') { R(x, '#000', 9, 10, 2, 6); R(x, '#000', 7, 11, 6, 1); R(x, '#000', 7, 14, 6, 1); } else if (kind === 'quest') { R(x, '#000', 9, 10, 2, 4); R(x, '#000', 9, 15, 2, 1); } else { R(x, '#000', 9, 10, 2, 6); R(x, '#000', 7, 12, 6, 2); }
+    for (let i = 0; i < 4; i++) R(x, i % 2 ? c : '#445', 5 + i * 3, 20, 2, 2); R(x, c, 8, 3, 4, 2); R(x, 'rgba(255,255,255,0.2)', 3, 6, 1, 19);
+  });
+}
+export function seatSprite(kind: 'helm' | 'gun' | 'pass', accent: string): Cv {
+  return sprite('seat:' + kind + accent, 24, 28, x => {
+    if (kind === 'helm') { R(x, '#171a20', 2, 22, 20, 6); R(x, '#2a303c', 5, 12, 14, 12); R(x, '#394152', 6, 4, 12, 10); R(x, accent, 8, 7, 8, 2); R(x, '#0a0c10', 1, 14, 5, 9); R(x, '#0a0c10', 18, 14, 5, 9); R(x, accent, 3, 15, 1, 1); R(x, '#8cffb0', 20, 16, 1, 1); R(x, '#12151a', 7, 18, 10, 3); }
+    else if (kind === 'gun') { R(x, '#171a20', 4, 23, 16, 5); R(x, '#262a32', 7, 15, 10, 9); R(x, '#1a1c20', 10, 5, 4, 12); R(x, '#ff6a6a', 10, 2, 4, 3); R(x, '#3a3f4a', 4, 12, 16, 3); R(x, '#12151a', 8, 18, 8, 2); }
+    else { R(x, '#171a20', 3, 23, 18, 5); R(x, '#2c3340', 5, 16, 14, 8); R(x, '#394152', 6, 6, 12, 11); R(x, '#4b556b', 6, 6, 12, 2); R(x, '#12151a', 4, 14, 2, 8); R(x, '#12151a', 18, 14, 2, 8); }
+  });
+}
+export function doorObjSprite(kind: 'hatch' | 'hangar' | 'shipdoor'): Cv {
+  return sprite('hatchobj:' + kind, 24, 36, x => {
+    const c = kind === 'hatch' ? '#ffd24a' : '#5dff8a'; R(x, '#10161a', 1, 0, 22, 36); R(x, '#1c2a22', 3, 2, 18, 34); R(x, '#243d30', 5, 4, 14, 32); R(x, '#16241c', 11, 4, 2, 32);
+    for (let i = 0; i < 5; i++) { R(x, i % 2 ? '#d8b020' : '#111', 5 + i * 3, 4, 3, 3); } R(x, c, 9, 14, 6, 2); R(x, c, 9, 18, 6, 1); R(x, '#000', 10, 16, 4, 1); R(x, 'rgba(255,255,255,0.15)', 5, 4, 1, 32);
+    if (kind === 'shipdoor') { R(x, '#0a0d12', 7, 22, 10, 8); R(x, '#8cffb0', 8, 23, 8, 6); R(x, '#000', 11, 24, 2, 4); R(x, '#000', 9, 26, 6, 1); }
+  });
+}
+export function cargoSprite(): Cv { return sprite('cargo', 24, 24, x => { R(x, '#4a3018', 1, 8, 22, 16); R(x, '#6a4a2a', 2, 9, 20, 14); R(x, '#8a6a3a', 3, 3, 18, 8); R(x, '#4a3018', 3, 3, 18, 1); R(x, '#ffd24a', 2, 15, 20, 2); R(x, '#000', 9, 12, 6, 1); R(x, 'rgba(0,0,0,0.3)', 2, 21, 20, 2); }); }
+export function benchSprite(): Cv { return sprite('bench', 28, 14, x => { R(x, '#1a1e26', 1, 12, 26, 2); R(x, '#3a2a3c', 2, 5, 24, 7); R(x, '#4b3550', 2, 5, 24, 2); R(x, '#2b1e2e', 2, 0, 24, 5); R(x, '#c9a24a', 2, 11, 24, 1); }); }
+export function plantSprite(): Cv { return sprite('plant', 18, 30, x => { R(x, '#3a2a1c', 5, 22, 8, 8); R(x, '#5a4630', 5, 22, 8, 2); x.fillStyle = '#2f8f3a'; for (let i = 0; i < 7; i++) { const a = -0.9 + i * 0.3; x.beginPath(); x.moveTo(9, 22); x.lineTo(9 + Math.sin(a) * 9, 22 - 14 - Math.cos(a) * 3); x.lineTo(9 + Math.sin(a) * 9 + 2, 22 - 13 - Math.cos(a) * 3); x.fill(); } R(x, '#4fe063', 8, 6, 2, 3); }); }
+/** Оружие от первого лица: плазменный пистолет 64×40 (+ вспышка отдельно) */
+export function weaponSprite(accent: string): Cv {
+  return sprite('wpn:' + accent, 72, 56, x => {
+    R(x, '#0b0d11', 30, 22, 36, 4); // тень ствола
+    R(x, '#20242c', 14, 28, 28, 28); R(x, '#323844', 16, 30, 24, 24); R(x, '#444c5c', 16, 30, 24, 3); R(x, '#12151a', 20, 36, 4, 14); R(x, '#12151a', 28, 36, 4, 14); // рукоять
+    R(x, '#242932', 10, 14, 52, 16); R(x, '#3a4150', 10, 14, 52, 4); R(x, '#4f586b', 12, 15, 46, 1); R(x, '#181b21', 10, 26, 52, 4); // кожух
+    R(x, '#1a1d24', 56, 10, 14, 20); R(x, '#2e3440', 58, 11, 10, 3); R(x, '#0b0d11', 66, 15, 4, 8); R(x, accent, 67, 17, 2, 4); // ствол/дуло
+    for (let i = 0; i < 5; i++) { R(x, accent, 22 + i * 6, 19, 3, 6); R(x, 'rgba(255,255,255,0.5)', 22 + i * 6, 19, 3, 1); } // катушка
+    R(x, '#0b0d11', 20, 17, 30, 1); R(x, '#d8b020', 46, 27, 6, 2); R(x, '#8cffb0', 14, 17, 3, 2); R(x, '#1a1d24', 38, 22, 6, 12); // индикаторы
+    R(x, 'rgba(255,220,180,0.9)', 8, 38, 12, 18); R(x, '#d9a77a', 7, 36, 14, 14); R(x, '#a97d58', 7, 48, 14, 8); R(x, '#8a5f3e', 9, 44, 10, 1); // рука
+  });
+}
+export function flashSprite(): Cv { return sprite('flash', 24, 24, x => { const g = x.createRadialGradient(12, 12, 1, 12, 12, 12); g.addColorStop(0, 'rgba(255,255,230,1)'); g.addColorStop(0.35, 'rgba(255,220,120,0.9)'); g.addColorStop(1, 'rgba(255,120,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 24, 24); x.fillStyle = '#fff'; x.fillRect(11, 2, 2, 20); x.fillRect(2, 11, 20, 2); }); }
+.echo
+=== C:\Users\DSIML\Desktop\redd\src\editor\lib\classes.ts ===
 import { ClassDef, ShipDoc } from '../types';
 
 export const BUILTIN_CLASSES: ClassDef[] = [
@@ -2056,8 +3516,8 @@ export function mountFrac(m: { big: boolean; fl?: boolean }, mode: MountMode) {
   if (mode === 'flag') return m.fl ? 0.1 : m.big ? 0.06 : 0.035;
   return m.fl || m.big ? 0.15 : 0.085;
 }
-..
-=== C:\Users\DSIML\Desktop\redd\src\lib\edit.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\redd\src\editor\lib\edit.ts ===
 import { Engine, Mount, Pt, Shape } from '../types';
 import { applySymShape, mountPartner, shapePartner } from './geom';
 
@@ -2140,8 +3600,8 @@ export function removeVertex(shapes: Shape[], id: string, i: number, pr: Partner
   if (s.pts.length - rm.size < 3) return shapes;
   return shapes.map(x => (x.id === id ? { ...x, pts: x.pts.filter((_, k) => !rm.has(k)) } : x));
 }
-..
-=== C:\Users\DSIML\Desktop\redd\src\lib\exporter.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\redd\src\editor\lib\exporter.ts ===
 import { ShipDoc, StatKey, TYPE_RU, ST_RU, Kind } from '../types';
 import { docExt, extOf, finalStats, shipKey, STAT_ORDER } from './ship';
 import { r2 } from './geom';
@@ -2381,8 +3841,8 @@ if (raw) {
   // турели (raw.small / raw.big) и сверхоружие (raw.special) — позиции в том же масштабе k
 }
 // ─── src/server/stations.ts → turretTick(): точки выстрела — raw.small/raw.big вместо окружности st.r*0.7`;
-..
-=== C:\Users\DSIML\Desktop\redd\src\lib\geom.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\redd\src\editor\lib\geom.ts ===
 import { Pt, Shape, Mount, Engine } from '../types';
 
 export const uid = () => Math.random().toString(36).slice(2, 9);
@@ -2528,8 +3988,395 @@ export function fitTemplate(tpl: Pt[], x0: number, y0: number, x1: number, y1: n
 
 export const snapV = (v: number, g: number) => (g > 0 ? Math.round(v / g) * g : v);
 export const r2 = (v: number, d = 2) => { const k = Math.pow(10, d); const r = Math.round(v * k) / k; return Object.is(r, -0) ? 0 : r; };
-..
-=== C:\Users\DSIML\Desktop\redd\src\lib\ship.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\redd\src\editor\lib\importAny.ts ===
+// Универсальный разбор файла при импорте: корабли / станции / эмблемы (parseImport) и помещения (parseRooms).
+import type { ShipDoc } from '../types';
+import { parseImport, shipKey } from './ship';
+import { RoomDoc, parseRooms } from './room';
+
+export interface Parsed { ships: ShipDoc[]; rooms: RoomDoc[]; notes: string[]; error?: string }
+
+const looksRoom = (j: any): boolean => !!j && typeof j === 'object' && (Array.isArray(j.rows) || j.format === 'forge-room/1' || (Array.isArray(j.tiles) && typeof j.w === 'number') || (j.source && Array.isArray(j.source.rows)));
+
+export function parseAny(text: string): Parsed {
+  const out: Parsed = { ships: [], rooms: [], notes: [] }; const t = text.trim();
+  if (!t) return { ...out, error: 'Пустой файл' };
+  try {
+    if (t.startsWith('{') || t.startsWith('[')) {
+      const j = JSON.parse(t);
+      const items: any[] = Array.isArray(j) ? j : j.format === 'forge-project/1' || Array.isArray(j.rooms) || Array.isArray(j.ships) ? [] : [j];
+      if (!Array.isArray(j) && (j.format === 'forge-project/1' || Array.isArray(j.rooms) || Array.isArray(j.ships))) {
+        if (Array.isArray(j.ships) && j.ships.length) { const r = parseImport(JSON.stringify(j.ships)); out.ships.push(...r.ships); }
+        if (Array.isArray(j.rooms) && j.rooms.length) out.rooms.push(...parseRooms(JSON.stringify(j.rooms)));
+      } else {
+        const roomItems = items.filter(looksRoom), docItems = items.filter(x => !looksRoom(x));
+        if (roomItems.length) out.rooms.push(...parseRooms(JSON.stringify(roomItems)));
+        if (docItems.length) out.ships.push(...parseImport(JSON.stringify(Array.isArray(j) ? docItems : docItems[0])).ships);
+      }
+    } else {
+      if (/\brows\s*:/.test(t)) out.rooms.push(...parseRooms(t));
+      if (/\bR\(\s*\[/.test(t) || /\bconst\s+RAW\b/.test(t)) { try { out.ships.push(...parseImport(t).ships); } catch (e: any) { if (!out.rooms.length) throw e; } }
+      else if (!out.rooms.length) out.ships.push(...parseImport(t).ships);
+    }
+  } catch (e: any) { out.error = String(e?.message || e); }
+  if (!out.error && !out.ships.length && !out.rooms.length) out.error = 'Не найдено ни кораблей, ни станций, ни эмблем, ни помещений';
+  if (out.ships.length) out.notes.push(`объектов: ${out.ships.length}`);
+  if (out.rooms.length) out.notes.push(`помещений: ${out.rooms.length}`);
+  return out;
+}
+
+/** Склейка результатов: при одинаковых (вид, ключ) побеждает более поздний файл */
+export function mergeParsed(list: Parsed[]): { ships: ShipDoc[]; rooms: RoomDoc[]; dup: number } {
+  const ships = new Map<string, ShipDoc>(), rooms = new Map<string, RoomDoc>(); let dup = 0;
+  for (const p of list) {
+    for (const d of p.ships) { const k = d.obj + ':' + shipKey(d); if (ships.has(k)) dup++; ships.set(k, d); }
+    for (const r of p.rooms) { if (rooms.has(r.key)) dup++; rooms.set(r.key, r); }
+  }
+  return { ships: [...ships.values()], rooms: [...rooms.values()], dup };
+}
+.echo
+=== C:\Users\DSIML\Desktop\redd\src\editor\lib\room.ts ===
+// Помещения: модель данных, плитки и объекты игры, импорт/экспорт RoomDef, автогенерация по кораблю, проверка, коллизии.
+import type { ShipDoc } from '../types';
+import { uid } from './geom';
+import { finalStats, shipKey } from './ship';
+
+/* ---------- плитки (коды совпадают с src/game/interior.ts) ---------- */
+export const T_FLOOR = 0, T_WALL = 1, T_WIN = 2, T_CRATE = 4, T_DOOR = 5, T_TECH = 6, T_PLAQUE = 7, T_LOCK = 8;
+
+export interface TileDef { code: number; ch: string; name: string; hint: string; color: string; solid: boolean }
+export const TILES: TileDef[] = [
+  { code: T_FLOOR, ch: '.', name: 'Пол', hint: 'Проходимая плитка. Вид палубы — слоем «Пол».', color: '#2a2620', solid: false },
+  { code: T_WALL, ch: '#', name: 'Стена', hint: 'Панели, вентрешётка, разметка.', color: '#96784a', solid: true },
+  { code: T_WIN, ch: 'W', name: 'Окно', hint: 'Стекло с видом на космос.', color: '#4aa3ff', solid: true },
+  { code: T_DOOR, ch: 'D', name: 'Автодверь', hint: 'Открывается при приближении.', color: '#8cffb0', solid: false },
+  { code: T_LOCK, ch: 'L', name: 'Запертая дверь', hint: 'Красный индикатор, не проходима.', color: '#ff5a4a', solid: true },
+  { code: T_CRATE, ch: 'C', name: 'Ящики', hint: 'Груз, непроходим.', color: '#8a6a3a', solid: true },
+  { code: T_TECH, ch: 'T', name: 'Техстена', hint: 'Технический отсек / терминал в стене.', color: '#6fd0ff', solid: true },
+  { code: T_PLAQUE, ch: 'E', name: 'Табличка с эмблемой', hint: 'Плита с эмблемой помещения.', color: '#ffd24a', solid: true },
+];
+export const TILE_BY_CODE: Record<number, TileDef> = Object.fromEntries(TILES.map(t => [t.code, t]));
+export const CH_TO_CODE: Record<string, number> = { '#': T_WALL, '.': T_FLOOR, ',': T_FLOOR, W: T_WIN, C: T_CRATE, D: T_DOOR, T: T_TECH, E: T_PLAQUE, L: T_LOCK, ' ': T_WALL };
+const CODE_TO_CH: Record<number, string> = { [T_FLOOR]: '.', [T_WALL]: '#', [T_WIN]: 'W', [T_CRATE]: 'C', [T_DOOR]: 'D', [T_TECH]: 'T', [T_PLAQUE]: 'E', [T_LOCK]: 'L' };
+
+export const FLOORS = [
+  { id: 0, name: 'Палуба', color: '#3a3630' },
+  { id: 1, name: 'Ковёр (жилая)', color: '#4b3550' },
+  { id: 2, name: 'Шлюз (разметка)', color: '#c9a020' },
+];
+
+export type RObjKind = 'helm' | 'gun' | 'pass' | 'cargo' | 'hatch' | 'trade' | 'quest' | 'serv' | 'hangar' | 'shipdoor' | 'bench' | 'plant';
+export interface RObj { id: string; k: RObjKind; x: number; y: number; i: number }
+export interface ObjDef { k: RObjKind; name: string; icon: string; color: string; hint: string; group: 'ship' | 'station' | 'deco' }
+export const OBJ_DEFS: ObjDef[] = [
+  { k: 'helm', name: 'Пилотское кресло', icon: '🎮', color: '#6fd0ff', hint: 'Штурвал — одно на корабль.', group: 'ship' },
+  { k: 'gun', name: 'Орудийное кресло', icon: '🔫', color: '#ff6a6a', hint: 'Кресло стрелка (по числу модулей корабля).', group: 'ship' },
+  { k: 'pass', name: 'Пассажирское место', icon: '💺', color: '#9fb4d8', hint: 'Место пассажира / члена экипажа.', group: 'ship' },
+  { k: 'cargo', name: 'Грузовой контейнер', icon: '📦', color: '#c9a24a', hint: 'Доступ к грузовому отсеку.', group: 'ship' },
+  { k: 'hatch', name: 'Люк выхода', icon: '🚪', color: '#ffd24a', hint: 'Выход из корабля.', group: 'ship' },
+  { k: 'trade', name: 'Терминал торговли', icon: '💰', color: '#ffd24a', hint: 'Станция: рынок.', group: 'station' },
+  { k: 'quest', name: 'Терминал заданий', icon: '❗', color: '#5dff8a', hint: 'Станция: контракты.', group: 'station' },
+  { k: 'serv', name: 'Терминал сервиса', icon: '🔧', color: '#6ad0ff', hint: 'Станция: верфь и ремонт.', group: 'station' },
+  { k: 'hangar', name: 'Выход в ангар', icon: '🛸', color: '#5dff8a', hint: 'Холл: переход к кораблю.', group: 'station' },
+  { k: 'shipdoor', name: 'Шлюз к кораблю', icon: '🚀', color: '#5dff8a', hint: 'Станция: дверь на борт корабля.', group: 'station' },
+  { k: 'bench', name: 'Скамья', icon: '🛋', color: '#b47ac9', hint: 'Декор.', group: 'deco' },
+  { k: 'plant', name: 'Растение', icon: '🌿', color: '#4fe063', hint: 'Декор.', group: 'deco' },
+];
+export const OBJ_BY_KIND = Object.fromEntries(OBJ_DEFS.map(o => [o.k, o])) as Record<RObjKind, ObjDef>;
+
+export const THEMES: Record<string, { name: string; wall: [number, number, number]; floor: string; ceil: string; accent: string }> = {
+  miner: { name: 'Шахтёрский', wall: [150, 120, 70], floor: '#2a2620', ceil: '#1a1814', accent: '#ffb347' },
+  cargo: { name: 'Грузовой', wall: [90, 110, 130], floor: '#22282e', ceil: '#14181c', accent: '#6fd0ff' },
+  military: { name: 'Военный', wall: [90, 95, 90], floor: '#1c201c', ceil: '#101410', accent: '#ff5a4a' },
+  scout: { name: 'Разведчик', wall: [130, 150, 170], floor: '#262c34', ceil: '#161a20', accent: '#9bffb0' },
+  hall: { name: 'Холл / флагман', wall: [110, 100, 140], floor: '#2a2535', ceil: '#17131f', accent: '#ffd24a' },
+  station: { name: 'Станция', wall: [96, 108, 128], floor: '#202632', ceil: '#12161e', accent: '#6fd0ff' },
+};
+
+/* ---------- документ ---------- */
+export interface RoomBind { obj: 'ship' | 'station'; docId: string }
+export interface RoomDoc {
+  id: string; key: string; name: string; desc: string; theme: string;
+  w: number; h: number; tiles: number[]; floor: number[]; objs: RObj[];
+  spawn: [number, number]; hatch: [number, number];
+  /** ключ эмблемы (документ эмблемы редактора) для табличек; пусто — эмблема владельца */
+  emblem: string;
+  bind: RoomBind | null;
+}
+
+export const KEY_OK = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+export const cloneRoom = (r: RoomDoc): RoomDoc => JSON.parse(JSON.stringify(r));
+
+export function uniqueRoomKey(base: string, taken: string[]) {
+  let k = base, n = 2; while (taken.includes(k)) k = base + n++; return k;
+}
+
+/** Пустая комната с рамкой из стен */
+export function newRoom(w = 12, h = 8, theme = 'station', taken: string[] = []): RoomDoc {
+  const tiles = new Array(w * h).fill(T_FLOOR);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (x === 0 || y === 0 || x === w - 1 || y === h - 1) tiles[y * w + x] = T_WALL;
+  return {
+    id: uid(), key: uniqueRoomKey('room_new', taken), name: 'Новое помещение', desc: '', theme, w, h, tiles, floor: new Array(w * h).fill(0), objs: [],
+    spawn: [Math.floor(w / 2) + 0.5, Math.floor(h / 2) + 0.5], hatch: [Math.floor(w / 2) + 0.5, Math.floor(h / 2) + 0.5], emblem: '', bind: null,
+  };
+}
+
+/** Изменение размера сетки; ox/oy — сдвиг существующего содержимого (для расширения влево/вверх) */
+export function resizeRoom(r: RoomDoc, nw: number, nh: number, ox = 0, oy = 0): RoomDoc {
+  nw = Math.max(3, Math.min(96, nw)); nh = Math.max(3, Math.min(96, nh));
+  const tiles = new Array(nw * nh).fill(T_WALL), floor = new Array(nw * nh).fill(0);
+  for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) { const X = x + ox, Y = y + oy; if (X >= 0 && Y >= 0 && X < nw && Y < nh) { tiles[Y * nw + X] = r.tiles[y * r.w + x]; floor[Y * nw + X] = r.floor[y * r.w + x]; } }
+  const mv = (p: [number, number]): [number, number] => [Math.max(0.5, Math.min(nw - 0.5, p[0] + ox)), Math.max(0.5, Math.min(nh - 0.5, p[1] + oy))];
+  return { ...r, w: nw, h: nh, tiles, floor, objs: r.objs.map(o => ({ ...o, x: o.x + ox, y: o.y + oy })).filter(o => o.x >= 0 && o.y >= 0 && o.x < nw && o.y < nh), spawn: mv(r.spawn), hatch: mv(r.hatch) };
+}
+
+/* ---------- привязка ---------- */
+/** Ключ реестра игры: корабль → «класс:уровень:тип» (registerShipInterior), станция → вид (registerStationInterior) */
+export function gameKey(r: RoomDoc, docs: ShipDoc[]): string {
+  const d = r.bind ? docs.find(s => s.id === r.bind!.docId) : undefined;
+  if (!d) return r.bind?.obj === 'station' ? '*' : '';
+  return d.obj === 'station' ? (d.skind ?? 'trade') : `${d.klass}:${d.tier}:${d.cls}`;
+}
+export const boundDoc = (r: RoomDoc, docs: ShipDoc[]) => (r.bind ? docs.find(s => s.id === r.bind!.docId) : undefined);
+export const roomsOf = (rooms: RoomDoc[], docId: string) => rooms.filter(r => r.bind?.docId === docId);
+export const themeOfDoc = (d: ShipDoc) => (d.obj === 'station' ? 'station' : d.klass === 'flagship' ? 'hall' : d.klass === 'miner' ? 'miner' : 'cargo');
+
+/* ---------- RoomDef (формат игры) ---------- */
+export interface RoomDefJson {
+  id: string; name?: string; theme: string; rows: string[]; floor?: string[]; legend?: Record<string, number>;
+  objs: { k: RObjKind; x: number; y: number; i: number }[]; spawn: [number, number]; hatch?: [number, number]; emblem?: string;
+}
+
+/** Нумерация кресел: орудийные 1…N, пассажирские — следом (как в игре) */
+export function numberObjs(objs: RObj[]): RObj[] {
+  let g = 0; const gn = objs.filter(o => o.k === 'gun').length; let p = 0;
+  return objs.map(o => (o.k === 'gun' ? { ...o, i: ++g } : o.k === 'pass' ? { ...o, i: gn + 1 + p++ } : { ...o, i: 0 }));
+}
+
+export function toRoomDef(r: RoomDoc): RoomDefJson {
+  const rows: string[] = [], floor: string[] = [];
+  for (let y = 0; y < r.h; y++) {
+    let a = '', f = '';
+    for (let x = 0; x < r.w; x++) { a += CODE_TO_CH[r.tiles[y * r.w + x]] ?? '#'; f += String(Math.max(0, Math.min(9, r.floor[y * r.w + x] | 0))); }
+    rows.push(a); floor.push(f);
+  }
+  const r1 = (v: number) => Math.round(v * 100) / 100;
+  return {
+    id: r.key, name: r.name, theme: r.theme, rows, floor,
+    objs: numberObjs(r.objs).map(o => ({ k: o.k, x: r1(o.x), y: r1(o.y), i: o.i })),
+    spawn: [r1(r.spawn[0]), r1(r.spawn[1])], hatch: [r1(r.hatch[0]), r1(r.hatch[1])], emblem: r.emblem || '',
+  };
+}
+
+export function fromRoomDef(d: any, key?: string): RoomDoc {
+  const rows: string[] = d.rows ?? []; const h = rows.length, w = Math.max(3, ...rows.map(s => s.length));
+  const lg: Record<string, number> = { ...CH_TO_CODE, ...(d.legend || {}) };
+  const tiles = new Array(w * h).fill(T_WALL), floor = new Array(w * h).fill(0);
+  rows.forEach((row, y) => { for (let x = 0; x < w; x++) tiles[y * w + x] = lg[row[x] ?? '#'] ?? T_WALL; });
+  (d.floor || []).forEach((row: string, y: number) => { for (let x = 0; x < w; x++) { const c = row[x]; if (c >= '0' && c <= '9' && y < h) floor[y * w + x] = +c; } });
+  const spawn: [number, number] = Array.isArray(d.spawn) ? [+d.spawn[0], +d.spawn[1]] : [1.5, 1.5];
+  return {
+    id: uid(), key: KEY_OK.test(key ?? d.id ?? '') ? (key ?? d.id) : 'room_' + uid().slice(0, 4), name: d.name || d.id || 'Помещение', desc: d.desc || '', theme: THEMES[d.theme] ? d.theme : 'station',
+    w, h, tiles, floor, objs: (d.objs || []).map((o: any) => ({ id: uid(), k: o.k, x: +o.x, y: +o.y, i: o.i | 0 })), spawn,
+    hatch: Array.isArray(d.hatch) ? [+d.hatch[0], +d.hatch[1]] : spawn, emblem: d.emblem || '', bind: null,
+  };
+}
+
+export function exportRoomTs(rooms: RoomDoc[], docs: ShipDoc[]): string {
+  const out: string[] = ['// Интерьеры из редактора. Вставить в src/game/interior.ts (после реестров) или импортировать отдельным файлом.', "import { registerShipInterior, registerStationInterior, RoomDef } from './interior';", ''];
+  for (const r of rooms) {
+    const def = toRoomDef(r), gk = gameKey(r, docs), bd = boundDoc(r, docs);
+    const name = 'ROOM_' + r.key.toUpperCase();
+    const lines = [
+      `export const ${name}: RoomDef = {`, `  id: ${JSON.stringify(def.id)}, name: ${JSON.stringify(def.name)}, theme: ${JSON.stringify(def.theme)}, emblem: ${JSON.stringify(def.emblem)},`,
+      '  rows: [', ...def.rows.map(s => `    ${JSON.stringify(s)},`), '  ],', '  floor: [', ...def.floor!.map(s => `    ${JSON.stringify(s)},`), '  ],',
+      '  objs: [', ...def.objs.map(o => `    { k: '${o.k}', x: ${o.x}, y: ${o.y}, i: ${o.i} },`), '  ],',
+      `  spawn: [${def.spawn.join(', ')}], hatch: [${def.hatch!.join(', ')}],`, '};',
+    ];
+    out.push(`// ${r.name}${bd ? ` — привязка: ${bd.obj === 'ship' ? 'корабль' : 'станция'} ${shipKey(bd)} (${bd.name})` : ' — без привязки'}`, ...lines);
+    if (bd?.obj === 'ship') out.push(`registerShipInterior(${JSON.stringify(gk)}, ${name});`);
+    else if (bd?.obj === 'station' || r.bind?.obj === 'station') out.push(`registerStationInterior(${JSON.stringify(gk || '*')}, ${name});`);
+    else out.push(`// registerShipInterior('тип:уровень:класс', ${name});  // привязка не задана`);
+    out.push('');
+  }
+  return out.join('\n');
+}
+
+type Imported = RoomDoc & { _reg?: { obj: 'ship' | 'station'; key: string } };
+
+/** Универсальный разбор помещений из текста: JSON редактора / RoomDef / TS-код с `: RoomDef = {…}` */
+export function parseRooms(text: string): RoomDoc[] {
+  const t = text.trim(); if (!t) return [];
+  const out: Imported[] = [];
+  const fromJ = (j: any) => {
+    if (!j || typeof j !== 'object') return;
+    if (Array.isArray(j)) { j.forEach(fromJ); return; }
+    if (j.format === 'forge-room/1' && j.room) { const r = cloneRoom(j.room as RoomDoc); r.id = uid(); out.push(r); return; }
+    if (Array.isArray(j.rooms)) { j.rooms.forEach((r: any) => (Array.isArray(r.tiles) ? out.push({ ...cloneRoom(r as RoomDoc), id: uid() }) : fromJ(r))); return; }
+    if (Array.isArray(j.rows)) { out.push(fromRoomDef(j)); return; }
+    if (j.source && Array.isArray(j.source.rows)) out.push(fromRoomDef(j.source));
+    else if (Array.isArray(j.tiles) && typeof j.w === 'number') out.push({ ...cloneRoom(j as RoomDoc), id: uid() });
+  };
+  if (t.startsWith('{') || t.startsWith('[')) { fromJ(JSON.parse(t)); return out; }
+  const re = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::\s*RoomDef)?\s*=\s*\{/g; let m: RegExpExecArray | null;
+  while ((m = re.exec(t))) {
+    const start = m.index + m[0].length - 1; let depth = 0, i = start, q = '';
+    for (; i < t.length; i++) { const c = t[i]; if (q) { if (c === '\\') i++; else if (c === q) q = ''; } else if (c === '"' || c === "'" || c === '`') q = c; else if (c === '{') depth++; else if (c === '}' && --depth === 0) break; }
+    const body = t.slice(start, i + 1);
+    if (!/\brows\s*:/.test(body)) continue;
+    try {
+      // eslint-disable-next-line no-new-func
+      const d = new Function('T_WALL', 'T_FLOOR', 'T_WIN', 'T_CRATE', 'T_DOOR', 'T_TECH', 'T_PLAQUE', 'T_LOCK', `return (${body})`)(T_WALL, T_FLOOR, T_WIN, T_CRATE, T_DOOR, T_TECH, T_PLAQUE, T_LOCK);
+      if (d && Array.isArray(d.rows)) {
+        const r: Imported = fromRoomDef(d); const nm = m[1].replace(/^ROOM_/, '').toLowerCase(); if (!d.id && KEY_OK.test(nm)) r.key = nm;
+        const reg = new RegExp(`register(Ship|Station)Interior\\(\\s*['"\`]([^'"\`]+)['"\`]\\s*,\\s*${m[1]}\\s*\\)`).exec(t);
+        if (reg) r._reg = { obj: reg[1] === 'Ship' ? 'ship' : 'station', key: reg[2] };
+        out.push(r);
+      }
+    } catch { /* пропускаем непонятный блок */ }
+    re.lastIndex = i;
+  }
+  return out;
+}
+
+/** Привязывает импортированные помещения к документам по ключу реестра игры (класс:уровень:тип / вид станции) */
+export function bindImported(rooms: RoomDoc[], docs: ShipDoc[]): RoomDoc[] {
+  return rooms.map(r0 => {
+    const r = r0 as Imported; const reg = r._reg; delete r._reg;
+    if (!reg || r.bind) return r;
+    if (reg.obj === 'ship') { const [k, t, c] = reg.key.split(':'); const d = docs.find(s => s.obj === 'ship' && s.klass === k && String(s.tier) === t && s.cls === c); if (d) return { ...r, bind: { obj: 'ship', docId: d.id } }; }
+    else { const d = docs.find(s => s.obj === 'station' && s.skind === reg.key); if (d) return { ...r, bind: { obj: 'station', docId: d.id } }; }
+    return r;
+  });
+}
+
+/* ---------- автогенерация по кораблю (алгоритм shipRoom игры) ---------- */
+export function genShipRoom(ship: ShipDoc, taken: string[] = []): RoomDoc {
+  const { final } = finalStats(ship);
+  const tier = Math.max(1, ship.tier), L = 8 + tier * 2, W = 5 + tier, mid = Math.floor(W / 2);
+  const r = newRoom(L, W, themeOfDoc(ship), taken);
+  r.key = uniqueRoomKey(shipKey(ship) + '_int', taken); r.name = `Интерьер: ${ship.name}`; r.bind = { obj: 'ship', docId: ship.id };
+  for (let y = 0; y < W; y++) for (let x = 0; x < L; x++) {
+    let v = T_FLOOR;
+    if (x === 0 || y === 0 || x === L - 1 || y === W - 1) {
+      v = T_WALL;
+      if (x === L - 1 && y > 0 && y < W - 1) v = T_WIN;
+      else if ((y === 0 || y === W - 1) && x > 1 && x < L - 1 && x % 2 === 0) v = T_WIN;
+    }
+    r.tiles[y * L + x] = v;
+  }
+  const objs: RObj[] = [];
+  const add = (k: RObjKind, x: number, y: number) => objs.push({ id: uid(), k, x, y, i: 0 });
+  add('helm', L - 2.5, mid + 0.5); add('hatch', 1.5, mid + 0.5); add('cargo', 2.5, 1.5);
+  const gs = Math.max(0, Math.round(final.gunSeats)), ps = Math.max(0, Math.round(final.pass));
+  for (let j = 1; j <= gs; j++) { const top = j % 2 === 1, k = Math.floor((j - 1) / 2); add('gun', 3.5 + k * 3, top ? 1.5 : W - 1.5); }
+  for (let p = 0; p < ps; p++) add('pass', 5.5 + Math.floor(p / 2) * 2, mid + 0.5 + (p % 2 ? 1.2 : -1.2));
+  r.objs = numberObjs(objs); r.spawn = [2.5, mid + 0.5]; r.hatch = [1.5, mid + 0.5];
+  return r;
+}
+
+/* ---------- встроенные шаблоны ---------- */
+const TEST_ROWS = [
+  '###E######WWWEWWWW#######E##', '#......##..........##......#', '#.CC...##..........##......#', '#......T#..........#T......#', '#......##..........##..CC..#', '#......##..........##..CC..#',
+  '#.......D..........D.......#', '#......##..........##......#', '#......##..........##..,,..#', '#.CC...T#..........#T..,,..#', '#......##..........##......#', '#......##..........##......#', '###E######WWWEWWWW###WWWW###',
+];
+export function testStationRoom(taken: string[] = []): RoomDoc {
+  const floor = TEST_ROWS.map(() => Array.from({ length: 28 }, (_, x) => (x <= 7 ? '2' : x >= 20 ? '1' : '0')).join(''));
+  const o = (k: RObjKind, x: number, y: number) => ({ k, x, y, i: 0 });
+  const r = fromRoomDef({
+    id: 'station_test', name: 'Тестовый отсек станции', theme: 'station', rows: TEST_ROWS, floor,
+    objs: [o('shipdoor', 1.5, 6.5), o('trade', 10.5, 1.6), o('quest', 13.5, 1.6), o('serv', 16.5, 1.6), o('plant', 9.4, 10.6), o('plant', 18.4, 10.6), o('bench', 13.5, 10.6), o('bench', 23.5, 1.6), o('plant', 24.4, 6.5)],
+    spawn: [3.5, 6.5], hatch: [1.5, 6.5],
+  });
+  r.key = uniqueRoomKey('station_test', taken); r.desc = 'Шлюз → дверь → зал с терминалами → дверь → смотровая.';
+  return r;
+}
+
+export function blankFromTemplate(id: string, taken: string[] = []): RoomDoc {
+  if (id === 'station') return testStationRoom(taken);
+  if (id === 'corridor') {
+    const r = newRoom(20, 5, 'station', taken); r.name = 'Коридор';
+    for (let x = 1; x < 19; x++) { r.tiles[x] = x % 3 === 1 ? T_WIN : T_WALL; r.tiles[4 * 20 + x] = x % 4 === 2 ? T_TECH : T_WALL; }
+    r.tiles[2 * 20 + 6] = T_DOOR; r.tiles[2 * 20 + 13] = T_DOOR; r.spawn = [2.5, 2.5]; r.hatch = [1.5, 2.5];
+    for (let y = 1; y < 4; y++) for (let x = 1; x < 6; x++) r.floor[y * 20 + x] = 2;
+    return r;
+  }
+  if (id === 'hall') {
+    const r = newRoom(17, 11, 'hall', taken); r.name = 'Холл';
+    for (let x = 1; x < 16; x++) if (x % 2) r.tiles[x] = T_WIN;
+    for (let x = 5; x < 12; x++) if (x !== 8) r.tiles[5 * 17 + x] = T_CRATE;
+    const o = (k: RObjKind, x: number, y: number): RObj => ({ id: uid(), k, x, y, i: 0 });
+    r.objs = [o('trade', 3.5, 1.5), o('quest', 8.5, 1.5), o('serv', 13.5, 1.5), o('hangar', 8.5, 9.5)]; r.spawn = [8.5, 8.5]; r.hatch = [8.5, 9.5];
+    return r;
+  }
+  return newRoom(12, 8, 'station', taken);
+}
+
+/* ---------- проходимость / коллизии (как roomSolid/roomMove игры) ---------- */
+export const tileSolid = (r: Pick<RoomDoc, 'w' | 'h' | 'tiles'>, x: number, y: number) => {
+  const ix = Math.floor(x), iy = Math.floor(y); if (ix < 0 || iy < 0 || ix >= r.w || iy >= r.h) return true;
+  const v = r.tiles[iy * r.w + ix]; return v !== T_FLOOR && v !== T_DOOR;
+};
+export function roomMove(r: Pick<RoomDoc, 'w' | 'h' | 'tiles'>, x: number, y: number, dx: number, dy: number): [number, number] {
+  const q = 0.28; const hit = (px: number, py: number) => tileSolid(r, px - q, py - q) || tileSolid(r, px + q, py - q) || tileSolid(r, px - q, py + q) || tileSolid(r, px + q, py + q);
+  if (!hit(x + dx, y)) x += dx; if (!hit(x, y + dy)) y += dy; return [x, y];
+}
+
+/* ---------- проверка ---------- */
+export interface RoomIssue { level: 'err' | 'warn' | 'info'; text: string; at?: [number, number] }
+export function validateRoom(r: RoomDoc, docs: ShipDoc[], keys: string[] = []): RoomIssue[] {
+  const out: RoomIssue[] = []; const e = (text: string, at?: [number, number]) => out.push({ level: 'err', text, at }), w = (text: string, at?: [number, number]) => out.push({ level: 'warn', text, at });
+  if (!KEY_OK.test(r.key)) e('Ключ помещения: только латиница, цифры, _ и $ (не с цифры).');
+  if (keys.filter(k => k === r.key).length > 1) e(`Ключ «${r.key}» повторяется — у помещений он должен быть уникальным.`);
+  const pass = (x: number, y: number) => !tileSolid(r, x, y);
+  if (!pass(r.spawn[0], r.spawn[1])) e('Точка появления (spawn) стоит в стене.', r.spawn);
+  if (!pass(r.hatch[0], r.hatch[1])) w('Точка возврата (hatch) стоит в стене.', r.hatch);
+  const seen = new Uint8Array(r.w * r.h); const sx = Math.floor(r.spawn[0]), sy = Math.floor(r.spawn[1]);
+  if (pass(r.spawn[0], r.spawn[1])) {
+    const st = [sy * r.w + sx]; seen[st[0]] = 1;
+    while (st.length) { const c = st.pop()!, cx = c % r.w, cy = (c / r.w) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= r.w || ny >= r.h) continue; const k = ny * r.w + nx; if (!seen[k] && pass(nx + 0.5, ny + 0.5)) { seen[k] = 1; st.push(k); } } }
+    for (const o of r.objs) {
+      const near = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const nx = Math.floor(o.x) + dx, ny = Math.floor(o.y) + dy; return nx >= 0 && ny >= 0 && nx < r.w && ny < r.h && seen[ny * r.w + nx]; });
+      if (!near) w(`Объект «${OBJ_BY_KIND[o.k].name}» недостижим от точки появления.`, [o.x, o.y]);
+    }
+  }
+  let leak = 0; for (let x = 0; x < r.w; x++) for (let y = 0; y < r.h; y++) if ((x === 0 || y === 0 || x === r.w - 1 || y === r.h - 1) && !TILE_BY_CODE[r.tiles[y * r.w + x]]?.solid) leak++;
+  if (leak) w(`Проходимых плиток на краю карты: ${leak} — помещение «не герметично» (игрок упрётся в границу).`);
+  for (const o of r.objs) { if (o.x < 0 || o.y < 0 || o.x > r.w || o.y > r.h) e('Объект за границами помещения.', [o.x, o.y]); else if (tileSolid(r, o.x, o.y) && !['hatch', 'shipdoor', 'hangar'].includes(o.k)) w(`«${OBJ_BY_KIND[o.k].name}» стоит в непроходимой плитке.`, [o.x, o.y]); }
+  const cnt = (k: RObjKind) => r.objs.filter(o => o.k === k).length;
+  const bd = boundDoc(r, docs);
+  if (!r.bind) w('Помещение не привязано к кораблю или станции — в игре оно не будет использоваться.');
+  else if (!bd) e('Привязанный корабль/станция не найден в библиотеке.');
+  if (bd?.obj === 'ship') {
+    if (cnt('helm') !== 1) e(`На корабле нужно ровно одно пилотское кресло (сейчас ${cnt('helm')}).`);
+    if (!cnt('hatch')) w('Нет люка выхода (hatch).');
+    const { final } = finalStats(bd);
+    if (cnt('gun') !== Math.round(final.gunSeats)) w(`Орудийных кресел ${cnt('gun')}, у корабля ${Math.round(final.gunSeats)} (по числу модулей − 1).`);
+    if (cnt('pass') !== Math.round(final.pass)) w(`Пассажирских мест ${cnt('pass')}, у корабля ${Math.round(final.pass)}.`);
+    if (!r.tiles.includes(T_WIN)) out.push({ level: 'info', text: 'Нет окон — вид на космос не будет виден.' });
+  } else if (bd?.obj === 'station') {
+    if (!cnt('shipdoor') && !cnt('hangar')) w('Нет шлюза к кораблю (shipdoor) или выхода в ангар.');
+    if (!cnt('trade') && !cnt('quest') && !cnt('serv')) out.push({ level: 'info', text: 'Нет терминалов торговли/заданий/сервиса.' });
+  }
+  if (r.tiles.includes(T_PLAQUE) && !r.emblem) out.push({ level: 'info', text: 'Таблички без заданной эмблемы покажут эмблему владельца (в редакторе — тестовую).' });
+  if (r.w * r.h > 4000) w('Очень большое помещение — рейкастер игры может тормозить.');
+  return out;
+}
+
+/** Предустановленный набор помещений для нового проекта */
+export function presetRooms(docs: ShipDoc[]): RoomDoc[] {
+  const out: RoomDoc[] = [];
+  const st = testStationRoom([]); const sd = docs.find(d => d.obj === 'station' && d.skind === 'trade' && d.tier === 1) ?? docs.find(d => d.obj === 'station');
+  if (sd) st.bind = { obj: 'station', docId: sd.id }; out.push(st);
+  for (const [cls, tier] of [['mixed', 2], ['worker', 1], ['cargo', 3]] as const) {
+    const d = docs.find(s => s.obj === 'ship' && s.klass === 'miner' && s.cls === cls && s.tier === tier);
+    if (d) out.push(genShipRoom(d, out.map(r => r.key)));
+  }
+  return out;
+}
+.echo
+=== C:\Users\DSIML\Desktop\redd\src\editor\lib\ship.ts ===
 import { ClassDef, Cls, Engine, EmblemSlot, Kind, Mount, Pt, Shape, ShipDoc, StatKey, TYPE_HULL0, TYPE_LIST, TYPE_RU } from '../types';
 import { GAME_RAW, RawShip } from '../data/gameRaw';
 import { uid } from './geom';
@@ -2805,8 +4652,8 @@ function jsonToDoc(j: any): ShipDoc {
   if (KEY_RE.test(key)) { if (key !== autoKey(d)) d.key = key; else delete d.key; }
   return d;
 }
-..
-=== C:\Users\DSIML\Desktop\redd\src\lib\station.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\redd\src\editor\lib\station.ts ===
 import { Mount, Pt, Shape, ShipDoc, StKind, ST_KINDS, ST_RU } from '../types';
 import { uid } from './geom';
 
@@ -2893,8 +4740,8 @@ export function newStationDoc(k: StKind, l: number): ShipDoc {
   };
 }
 export const presetStations = (): ShipDoc[] => ST_KINDS.flatMap(k => [1, 2, 3].map(l => newStationDoc(k, l)));
-..
-=== C:\Users\DSIML\Desktop\redd\src\lib\validate.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\redd\src\editor\lib\validate.ts ===
 import { EMB_MAX_POLYS, EMB_MAX_VERTS, ShipDoc, ST_RU } from '../types';
 import { docExt, extOf, mountRank, shipKey } from './ship';
 import { bbox, dist, distToSeg, mountPartner, pointInPoly, polyArea, selfIntersects, shapePartner } from './geom';
@@ -3038,12 +4885,4 @@ export function validateAll(docs: ShipDoc[]): LibRow[] {
     return { doc, issues, errs: issues.filter(i => i.level === 'err').length, warns: issues.filter(i => i.level === 'warn').length };
   });
 }
-..
-=== C:\Users\DSIML\Desktop\redd\src\utils\cn.ts ===
-import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
-..
+.echo

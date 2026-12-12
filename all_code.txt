@@ -641,7 +641,7 @@ function drawMini(gc: GameClient, ctx: CanvasRenderingContext2D, W: number, now:
   ctx.fillStyle = '#9fc8ff'; ctx.font = '12px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.fillText(gc.galaxy.systems[gc.sysId]?.name || '', cx, cy + R + 16);
 }
 export { orgColor, ORG };
-.
+..
 === C:\Users\DSIML\Desktop\ships3\src\client\shipart.ts ===
 // Отрисовка корпусов кораблей: шахтёры (по чертежам с модулями и углами обзора) и обычные силуэты. Используется в бою и в предпросмотре.
 import { minerLayout, flagshipLayout, ShipCls, arcFull, MountDef } from '@/game/ships';
@@ -701,7 +701,7 @@ export function drawPreview(ctx: CanvasRenderingContext2D, W: number, H: number,
   if (o.labels !== false) { ctx.font = 'bold 11px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; mts.forEach((m, i) => { const k = kk; const sx = W / 2 + m.y * R * k, sy = H / 2 + 6 - m.x * R * k; ctx.fillStyle = '#04120a'; ctx.fillText(String(i + 1), sx, sy + 0.5); }); }
   ctx.fillStyle = 'rgba(160,200,240,0.6)'; ctx.font = '10px ui-monospace,monospace'; ctx.textAlign = 'left'; ctx.fillText('▲ нос', 6, 12);
 }
-.
+..
 === C:\Users\DSIML\Desktop\ships3\src\client\territory.ts ===
 // Политическая карта: территории как цветные зоны с границами.
 // Каждая система, которой владеет фракция (есть станция), излучает влияние. Клетки карты достаются ближайшему (с учётом силы) источнику.
@@ -761,7 +761,7 @@ export function territoryFill(t: Territory, color: (id: string) => string, alpha
 export function borderPaths(t: Territory): Map<string, Path2D> {
   const m = new Map<string, Path2D>(); for (const [id, segs] of t.borders) { const p = new Path2D(); for (const s of segs) { p.moveTo(s[0], s[1]); p.lineTo(s[2], s[3]); } m.set(id, p); } return m;
 }
-.
+..
 === C:\Users\DSIML\Desktop\ships3\src\client\textures.ts ===
 // Процедурные текстуры и спрайты для рейкастера интерьеров (пиксель-арт 64×64, всё рисуется кодом, без внешних картинок).
 // Набор готов к замене из редактора: registerTexture('wall:miner', canvas) подменяет любую текстуру.
@@ -900,7 +900,7 @@ export function weaponSprite(accent: string): Cv {
   });
 }
 export function flashSprite(): Cv { return sprite('flash', 24, 24, x => { const g = x.createRadialGradient(12, 12, 1, 12, 12, 12); g.addColorStop(0, 'rgba(255,255,230,1)'); g.addColorStop(0.35, 'rgba(255,220,120,0.9)'); g.addColorStop(1, 'rgba(255,120,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 24, 24); x.fillStyle = '#fff'; x.fillRect(11, 2, 2, 20); x.fillRect(2, 11, 20, 2); }); }
-.
+..
 === C:\Users\DSIML\Desktop\ships3\src\components\App.tsx ===
 import { useEffect, useRef, useState } from "react";
 import Game from "@/components/Game";
@@ -1031,7 +1031,7 @@ export default function App() {
     </main>
   );
 }
-.
+..
 === C:\Users\DSIML\Desktop\ships3\src\components\Crew.tsx ===
 // Экипаж: найм, навыки, назначения, сопровождение, торговые пути
 import { useEffect, useRef, useState } from 'react';
