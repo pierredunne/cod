@@ -1,8 +1,7 @@
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\vite-env.d.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (7)\src\vite-env.d.ts ===
 /// <reference types="vite/client" />
 
-
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\App.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (7)\src\App.tsx ===
 import { useEffect, useRef, useState } from 'react';
 import { AudioFx } from './game/audio';
 import { Game, type HudState } from './game/game';
@@ -346,7 +345,7 @@ export default function App() {
 
           {showControls && (
             <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded bg-black/55 px-4 py-1.5 text-center text-[11px] tracking-wider text-zinc-300">
-              WASD — ход · ПРОБЕЛ (держи) — замах, отпусти — удар · тап ПРОБЕЛА + шаг назад — меч на плечо · Q — двуручный · ПКМ — блок · SHIFT — рывок · ЛКМ — арбалет · G — отдых (враги окружают) · ESC — пауза
+              WASD — ход · ПРОБЕЛ (держи) — замах, отпусти — удар · тап ПРОБЕЛА + шаг назад — меч на плечо · Q — двуручный · ПКМ — блок · SHIFT — рывок · ЛКМ — арбалет · G — отдых (враги окружают) · ESC — пауза · бить через спину нельзя
             </div>
           )}
 
@@ -504,7 +503,7 @@ function Slider(props: { label: string; value: number; min: number; max: number;
   );
 }
 
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\main.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (7)\src\main.tsx ===
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
@@ -516,7 +515,7 @@ createRoot(document.getElementById("root")!).render(
   </StrictMode>
 );
 
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\index.css ===
+=== C:\Users\DSIML\Desktop\Новая папка (7)\src\index.css ===
 @import "tailwindcss";
 
 html,
@@ -582,9 +581,7 @@ input[type='range'] {
     0 0 2px #fff;
 }
 
-
-
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\attacks.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (7)\src\game\attacks.ts ===
 // =====================================================================================
 //  ТРАЕКТОРИИ АТАК (метры). План удара = кривая направления клинка d(τ), τ∈[0..1].
 //  Мышцы ведут меч по кривой с ограниченной силой, поэтому реальный меч отстаёт,
@@ -619,21 +616,57 @@ export interface PlanInput {
   fromShoulder: boolean;
   lastSide: number;
   gz0: number;
+  sweepOverride?: number;
 }
 
 const easeOut = (u: number) => 1 - (1 - u) * (1 - u);
 const easeInOut = (u: number) => (u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
 
+// Диапазоны сужены: колющий — только когда клинок почти точно смотрит на цель, удар сверху — только когда клинок
+// почти точно за спиной относительно цели. Всё остальное — боковой рубящий.
+export const THRUST_BETA = 0.38;
+export const OVERHEAD_BETA = 2.78;
+export const SHOULDER_OVERHEAD_REL = 0.42;
+
 export function classify(az0: number, md: number, fromShoulder: boolean, hasMove: boolean, yaw: number): AttackType {
   if (fromShoulder) {
     if (!hasMove) return 'overhead';
     const rel = Math.abs(angleDiff(yaw, md));
-    return rel > 0.9 && rel < 2.3 ? 'slash' : 'overhead';
+    return rel < SHOULDER_OVERHEAD_REL ? 'overhead' : 'slash';
   }
   const beta = Math.abs(angleDiff(az0, md));
-  if (beta < 0.75) return 'thrust';
-  if (beta > 2.3) return 'overhead';
+  if (beta < THRUST_BETA) return 'thrust';
+  if (beta > OVERHEAD_BETA) return 'overhead';
   return 'slash';
+}
+
+// ---- Запрет ударов через спину ----------------------------------------------------------------
+// Азимут клинка относительно корпуса: если траектория уходит глубже в «заспинный» сектор или проходит
+// ровно за спиной — план отклоняется (удар не строится и не наносится).
+export const REAR_LIMIT = 2.3;
+
+export function planThroughBack(plan: AttackPlan, yaw: number): boolean {
+  const N = 28;
+  let prev: number | null = null;
+  for (let i = 0; i <= N; i++) {
+    const d = plan.sample(i / N);
+    const hl = Math.hypot(d.x, d.y);
+    if (hl < 0.4) {
+      prev = null; // клинок почти вертикален (над головой) — азимут не определён, «перескок» через вертикаль не считается обходом спины
+      continue;
+    }
+    const psi = angleDiff(yaw, Math.atan2(d.y, d.x));
+    const a = Math.abs(psi);
+    if (prev !== null) {
+      if (a > REAR_LIMIT && a > Math.abs(prev) + 0.004) return true; // уходит глубже за спину
+      if (prev * psi < 0 && Math.abs(prev) + a > PI) return true; // проходит через точку «ровно за спиной»
+    }
+    prev = psi;
+  }
+  // конец траектории (удар в любом случае направлен вперёд-вбок, не назад)
+  const e = plan.sample(1);
+  if (Math.hypot(e.x, e.y) > 0.4 && Math.abs(angleDiff(yaw, Math.atan2(e.y, e.x))) > REAR_LIMIT) return true;
+  return false;
 }
 
 function finish(
@@ -707,7 +740,9 @@ export function buildPlan(type: AttackType, p: PlanInput): AttackPlan {
       const T = (shoulder ? A.shoulderSlash : A.slash) / sf;
       const delta = angleDiff(p.md, p.az0);
       let sweep: number;
-      if (shoulder) {
+      if (p.sweepOverride !== undefined) {
+        sweep = p.sweepOverride;
+      } else if (shoulder) {
         sweep = angleDiff(p.az0, p.md);
         if (Math.abs(sweep) < 0.35) sweep = 2.0 * p.lastSide;
         sweep += 0.4 * sign(sweep);
@@ -734,7 +769,7 @@ export function buildPlan(type: AttackType, p: PlanInput): AttackPlan {
           return dirAE(az, E);
         },
         (tau) => (shoulder ? lerp(p.gz0, 1.08, tau) : lerp(p.gz0, 1.18, smoothstep(0, 0.4, tau))),
-        { lunge: (40 + 60 * clamp(p.power, 0, 2.5)) * K, yawKick: sign(sweep) * (2.2 + 1.6 * clamp(p.power, 0, 2)), md: p.md, sweep },
+        { lunge: (70 + 110 * clamp(p.power, 0, 2.5)) * K, yawKick: sign(sweep) * (3.6 + 2.6 * clamp(p.power, 0, 2)), md: p.md, sweep },
       );
     }
   }
@@ -763,9 +798,8 @@ export function planEndSpeed(plan: AttackPlan, L: number): number {
   const w = plan.omegaAt(0.97);
   return len3(w) * L * 0.85;
 }
-
 .
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\audio.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (7)\src\game\audio.ts ===
 /** Синтезированные звуки (WebAudio), без внешних файлов */
 export class AudioFx {
   ctx: AudioContext | null = null;
@@ -923,9 +957,8 @@ export class AudioFx {
     }
   }
 }
-
 .
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\cape.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (7)\src\game\cape.ts ===
 // =====================================================================================
 //  ПЛАЩ из кусков (перенесён из прототипа): верхний ряд 1-2-3 у плеч, нижний ряд 4-5-6 и хвост 7.
 //  Каждый кусок — тяжёлая пружина-цепочка: тянется за родителем, лежит сомкнуто при ходьбе
@@ -1064,7 +1097,7 @@ export class Cape {
   }
 }
 ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\config.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (7)\src\game\config.ts ===
 // ===== Мировые константы (1 единица = 1 метр) =====
 export const VIEW_W = 50; 
 export const SWORD_LEN = 2.75; // +10% к 2.5
@@ -1120,8 +1153,8 @@ export const CFG = {
     // Допустимый азимут клинка относительно корпуса (развёрнутый угол, рад; 0 — вперёд, + вправо)
     swordPsiMin: -2.6,
     swordPsiMax: 3.5,
-    swordPsiMin2: -1.85, // двуручный хват: вторая рука не пускает меч далеко
-    swordPsiMax2: 1.85,
+    swordPsiMin2: -2.1, // двуручный хват: вторая рука не пускает меч далеко
+    swordPsiMax2: 2.1,
   },
   move: {
     walk: 6.4,
@@ -1184,14 +1217,17 @@ export const CFG = {
     maxOmega: 28,
     stickSpeed: 27,
     stickMax: 52,
-    reactionGain: 0.9,
+    reactionGain: 1.5, // сила, с которой меч тянет тело
+    swingReaction: 2.4, // дополнительный множитель при ударе/доводке (инерция заносит персонажа)
+    reactionCap: 1.2, // предел добавки скорости за кадр (м/с)
     playerMass: 1.0, // меньше = меч сильнее тащит тело
+    torqueGain: 1.0, // момент от руки на корпус
+    torqueCap: 95,
     bladeHeightSolid: 0.72,
   },
 };
-
 ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\effects.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (7)\src\game\effects.ts ===
 import { BLOOD, BLOOD_BRIGHT, CELL, DEFS, GRID_N, GROUND_PPM, WORLD_R, type EnemyKind } from './config';
 import { TAU, clamp, rnd } from './util';
 
@@ -1863,9 +1899,8 @@ export class Effects {
     }
   }
 }
-
 ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\enemies.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (7)\src\game\enemies.ts ===
 import { DEFS, type EnemyDef, type EnemyKind } from './config';
 import type { Effects } from './effects';
 import { TAU, chance, clamp, rnd, wrapAngle } from './util';
@@ -2389,9 +2424,8 @@ export function alertStrike(list: Enemy[], px: number, py: number, reach: number
     }
   }
 }
-
 ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\furrow.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (7)\src\game\furrow.ts ===
 // =====================================================================================
 //  СЛЕД МЕЧА на земле (из прототипа физики). Рисуется прямо на постоянный слой земли (координаты — метры).
 //  Ширина: ходьба (тонкий) → поворот / боковое скольжение / удар (шире).
@@ -2493,13 +2527,13 @@ export class Furrow {
     }
   }
 }
-
 ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\game.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (7)\src\game\game.ts ===
 import { ARENA_R0, ARENA_R1, ARENA_TIME, DEFS, DMG_K, SPAWN_R, VIEW_W, type EnemyKind, CFG } from './config';
 import { Effects } from './effects';
 import { alertStrike, makeEnemy, resetEnemy, updateEnemy, type Enemy, type EnemyWorld, type Rock } from './enemies';
 import { Hero, type Btn, type HeroInput } from './hero';
+import { REAR_LIMIT } from './attacks';
 import { Cape } from './cape';
 import type { Sword } from './sword';
 import { Furrow } from './furrow';
@@ -2548,6 +2582,8 @@ class Hash {
 
 const OBS_T = [1, 0.75, 0.5];
 const nb = (): Btn => ({ down: false, pressed: false, released: false });
+
+const REAR_HIT = REAR_LIMIT - 0.1; // сектор за спиной, где меч не наносит урон
 
 export class Game {
   fx = new Effects();
@@ -3104,6 +3140,8 @@ export class Game {
         sw.omega = mul3(sw.omega, s);
       }
       if (e.hitCD > 0) continue;
+      // удары через спину запрещены: враги в заспинном секторе клинком не задеваются
+      if (Math.abs(wrapAngle(Math.atan2(e.y - p.y, e.x - p.x) - p.yaw)) > REAR_HIT) continue;
       const v = sw.pointVel(tt, g);
       const rvx = v.x - e.vx; const rvy = v.y - e.vy;
       const rvh = Math.hypot(rvx, rvy);
@@ -3410,9 +3448,8 @@ export class Game {
     return 'goblin';
   }
 }
-
 ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\hero.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (7)\src\game\hero.ts ===
 // =====================================================================================
 //  ГЕРОЙ (метры, секунды; без DOM — можно гонять в node)
 //  Тело + хват + меч + поза для отрисовки. Враги, кровь, звук — в game.ts (через events и onSub).
@@ -3423,7 +3460,7 @@ export class Game {
 
 import { CFG } from './config';
 import { Sword, makeMuscle, type Muscle, type Grip } from './sword';
-import { type AttackPlan, type AttackType, buildPlan, buildShift, classify, planEndSpeed } from './attacks';
+import { type AttackPlan, type AttackType, buildPlan, buildShift, classify, planEndSpeed, planThroughBack } from './attacks';
 import { PI, type V2, angleDiff, clamp, damp, dirAE, lerp, lerpAngle, sat, sign, smoothstep, v3, wrapAngle } from './math';
 
 export interface Btn {
@@ -3505,7 +3542,11 @@ function armAlpha(rho: number, l1: number, l2: number) {
   return Math.acos(clamp(c, -1, 1));
 }
 
-/** Двухзвенная рука с односторонним сгибом локтя (локоть всегда «наружу»), без перескоков. */
+/**
+ * Двухзвенная рука с ОДНОСТОРОННИМ сгибом локтя. Сторона сгиба зафиксирована анатомически
+ * (правая рука: side = +1, левая: side = -1) и никогда не переключается — локоть не может выгнуться
+ * «не в ту сторону», как бы ни была расположена кисть (в том числе поперёк тела налево).
+ */
 function arm2(
   sx: number, sy: number, tx: number, ty: number, l1: number, l2: number,
   outX: number, outY: number, prevSide: number,
@@ -3521,8 +3562,8 @@ function arm2(
   const a = (l1 * l1 - l2 * l2 + dd * dd) / (2 * dd);
   const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
   const dotp = -uy * outX + ux * outY;
-  let side = prevSide;
-  if (dotp * prevSide < -0.14) side = -prevSide; // гистерезис: локоть не мигает с боку на бок
+  void dotp;
+  const side = prevSide;
   return {
     e: { x: sx + ux * a - uy * h * side, y: sy + uy * a + ux * h * side },
     h: { x: sx + ux * dd, y: sy + uy * dd },
@@ -3621,8 +3662,8 @@ export class Hero {
   hvF = 0;
   hvR = 0;
   armK = 0; // жёсткость мышц руки (0 — рука расслаблена и подчиняется только силе меча и суставам)
-  elbowSideR = 1;
-  elbowSideL = 1;
+  elbowSideR = 1; // фиксированная сторона сгиба правого локтя
+  elbowSideL = -1; // фиксированная сторона сгиба левого локтя
   twistV = 0;
   blockFlash = 0;
   blockFlashAng = 0;
@@ -3653,6 +3694,7 @@ export class Hero {
   private fireHeld = false;
   private liftT = 0;
   private lastPlanSweep = 0;
+  rearDeny = 0; // таймер подсказки «нельзя бить через спину»
 
   // след взмаха (полупрозрачный росчерк)
   trAx = new Float32Array(TRAIL_N);
@@ -3778,6 +3820,8 @@ export class Hero {
     this.recoil = Math.max(0, this.recoil - dt * 7);
     this.blockFlash = Math.max(0, this.blockFlash - dt * 4.5);
     this.fireCD -= dt;
+    this.rearDeny = Math.max(0, this.rearDeny - dt);
+    if (this.rearDeny > 0) this.hint = 'НЕЛЬЗЯ БИТЬ ЧЕРЕЗ СПИНУ';
 
     const il = Math.hypot(inp.mx, inp.my);
     this.ix = il > 0.01 ? inp.mx / il : 0;
@@ -3929,7 +3973,7 @@ export class Hero {
     }
   }
 
-  private planAttack(charge: number): { plan: AttackPlan; P: number } {
+  private planAttack(charge: number): { plan: AttackPlan; P: number; ok: boolean } {
     const sw = this.sword;
     const fromShoulder = this.carry === 'shoulder';
     let md = this.hasMove ? this.moveAz : this.hip;
@@ -3938,7 +3982,7 @@ export class Hero {
     const sf = clamp(0.5 + 0.5 * P, 0.62, 1.8) * (this.rageOn ? 1.25 : 1);
     const az0 = sw.azimuth;
     const type = classify(az0, md, fromShoulder, this.hasMove || (this.rageOn && this.assistAz !== null), this.hip);
-    const plan = buildPlan(type, {
+    const input = {
       az0,
       E0: sw.elevation,
       md,
@@ -3948,13 +3992,38 @@ export class Hero {
       fromShoulder,
       lastSide: this.lastSide,
       gz0: this.gzCur,
-    });
-    return { plan, P };
+    };
+    let plan = buildPlan(type, input);
+    let ok = !planThroughBack(plan, this.yaw);
+    if (!ok && type === 'slash') {
+      // Рубящий не должен идти через спину: пробуем замах в обратную сторону — от клинка через бок вперёд, мимо спины.
+      const psi0 = angleDiff(this.yaw, az0);
+      const dir = Math.abs(psi0) < 0.05 ? -this.lastSide : -sign(psi0);
+      const mdRel = angleDiff(this.yaw, md);
+      const endRel = clamp(mdRel + dir * 0.55, -1.9, 1.9);
+      const alt = buildPlan('slash', { ...input, sweepOverride: clamp(endRel - psi0, -3.4, 3.4) });
+      if (!planThroughBack(alt, this.yaw)) {
+        plan = alt;
+        ok = true;
+      }
+    }
+    return { plan, P, ok };
   }
 
   private releaseAttack() {
-    const { plan, P } = this.planAttack(this.charge);
+    const { plan, P, ok } = this.planAttack(this.charge);
     const shoulder = this.carry === 'shoulder';
+    if (!ok) {
+      // удар через спину запрещён: меч остаётся как есть, замах сброшен
+      this.phase = 'idle';
+      this.phaseT = 0;
+      this.charge = 0;
+      this.attack = null;
+      this.queued = false;
+      this.rearDeny = 0.9;
+      this.use(3);
+      return;
+    }
     this.use((10 + 22 * this.charge) / (this.twoHand ? CFG.stamina.twoHandCostDiv : 1));
     this.attack = { plan, tau: 0, id: ++this.swingId, power: P, flat: this.flat, dash: this.dashBonusT > 0, shoulder };
     this.phase = 'swing';
@@ -4106,14 +4175,11 @@ export class Hero {
           // ярость: меч в руках, готов к удару
           this.setMuscle(this.hip + 0.55, 0.5, 12, 22, 80, 1);
           this.gzTarget = 1.15;
-        } else if (this.twoHand) {
-          // обе руки держат меч перед собой: цель — не «дом», а лишь удержание текущего направления в пределах хвата
-          const psi = clamp(wrapAngle(sw.psiU), -0.95, 0.95);
-          this.setMuscle(this.yaw + psi, 0.16, 9, 16, 48, 1);
-          this.gzTarget = 1.12;
         } else {
-          // одной рукой меч просто лежит на земле и тянется за рукой: мышцы не тянут его ни в какую «стойку»
-          mu.brake = 0.12;
+          // и одной, и двумя руками меч не поднимается мышцами: он лежит на земле и всё время волочится за руками
+          // (в двуручном хвате его ведёт жёсткий предел угла хвата, но острие по-прежнему скребёт землю)
+          mu.brake = this.twoHand ? 0.08 : 0.12;
+          this.gzTarget = base;
         }
         break;
       }
@@ -4170,11 +4236,9 @@ export class Hero {
         }
         const rec = sat(this.phaseT / 0.55);
         if (this.rageOn) this.setMuscle(this.hip + 0.55, 0.5, 8, 14, 20 + 60 * rec, 0.6, 1, this.braking ? 1 : 0, this.phaseT < 0.4);
-        else if (this.twoHand) {
-          const psi = clamp(wrapAngle(sw.psiU), -1.2, 1.2);
-          this.setMuscle(this.yaw + psi, 0.1, 5, 9, 10 + 34 * rec, 0.5, 1, this.braking ? 1 : 0, this.phaseT < 0.6);
-        } else {
+        else {
           // меч летит по инерции; рука лишь гасит вращение (вязкость), без возврата в какую-либо позу
+          // (так же и в двуручном хвате — меч оседает на землю и волочится)
           mu.brake = this.braking ? 1 : 0.15 + 0.4 * rec;
           mu.canStick = this.phaseT < 0.6;
         }
@@ -4233,8 +4297,9 @@ export class Hero {
     // анатомический предел азимута клинка относительно корпуса
     const two = this.twoGrip;
     const sh = this.attack?.shoulder === true && ph === 'swing';
-    const tight = two && !sh;
-    mu.limOn = this.carry === 'ground' && !this.isRest && ph !== 'stuck' && ph !== 'lift' && !sw.pinned;
+    const tight = two && !sh && (this.blocking || ph === 'charge' || ph === 'swing'); // жёсткий хват только в блоке/замахе; волочение — свободное
+    const freeDrag = ph === 'idle' && !this.blocking; // волочение (одной и двумя руками): меч свободно ложится за спину с любой стороны
+    mu.limOn = this.carry === 'ground' && !this.isRest && ph !== 'stuck' && ph !== 'lift' && !sw.pinned && !freeDrag;
     mu.limCenter = this.yaw;
     mu.limLo = tight ? CFG.body.swordPsiMin2 : CFG.body.swordPsiMin;
     mu.limHi = tight ? CFG.body.swordPsiMax2 : CFG.body.swordPsiMax;
@@ -4255,7 +4320,7 @@ export class Hero {
     else if (ph === 'stuck') m *= 0.5;
     else if (ph === 'rest' || ph === 'plant') m = 0;
     if (this.carry === 'shoulder') m *= 0.95;
-    else if ((ph === 'idle' || ph === 'charge') && !this.rageOn) m *= 0.95; // волочит меч
+    else if ((ph === 'idle' || ph === 'charge') && !this.rageOn) m *= 0.9; // волочит меч
     if (this.blocking) m *= 0.45;
     if (this.buffT > 0) m *= CFG.move.buffMul;
     const stamF = this.rageOn ? 1 : 0.5 + 0.5 * Math.pow(this.stamina / 100, 0.6);
@@ -4284,8 +4349,8 @@ export class Hero {
       const l = Math.hypot(dx, dy);
       const acc = Math.hypot(tx, ty) > Math.hypot(this.vx, this.vy) ? CFG.move.accel : CFG.move.decel;
       // пока меч раскручен и не заторможен — контроль над телом слабый: инерция меча уносит персонажа
-      const wild = ph === 'swing' || ph === 'follow' ? sat((sw.omegaMag - 2) / 8) : 0;
-      const lim = acc * dt * (1 - 0.8 * wild);
+      const wild = ph === 'swing' || ph === 'follow' ? sat((sw.omegaMag - 1.5) / 6) : 0;
+      const lim = acc * dt * (1 - 0.93 * wild);
       if (l > lim) {
         dx *= lim / l;
         dy *= lim / l;
@@ -4325,12 +4390,12 @@ export class Hero {
     const lx = this.hx - this.x;
     const ly = this.hy - this.y;
     const torque = lx * this.rFy - ly * this.rFx;
-    let tq = clamp(torque * 1.0, -45, 45);
+    let tq = clamp(torque * CFG.sword.torqueGain * (this.live ? 2.4 : 1), -CFG.sword.torqueCap, CFG.sword.torqueCap);
     // торможение меча о предел руки уходит в разворот корпуса (чем быстрее вращался клинок — тем сильнее разворачивает)
     const li = this.sword.limImpulse;
-    if (li !== 0) {
-      this.twistV += clamp(li * 0.28, -2.2, 2.2);
-      this.hipVel = clamp(this.hipVel + clamp(li * 0.1, -0.8, 0.8), -10, 10);
+    if (li !== 0 && (this.live || ph === 'charge')) {
+      this.twistV += clamp(li * 0.45, -3.4, 3.4);
+      this.hipVel = clamp(this.hipVel + clamp(li * 0.18, -1.4, 1.4), -13, 13);
     }
 
     // стрельба: торс довернётся, чтобы арбалетная рука достала цель
@@ -4357,11 +4422,11 @@ export class Hero {
       if (this.twistV < 0) this.twistV *= -0.05;
       if (tq < 0) hipTq = tq;
     }
-    hipTq += tq * 0.12; // небольшая доля всегда уходит в таз
+    hipTq += tq * (this.live ? 0.32 : 0.12); // заметная доля всегда уходит в таз
     if (target === null && (ph === 'idle' || ph === 'follow')) hipTq = Math.sign(hipTq) * Math.max(0, Math.abs(hipTq) - 3); // трение ног о землю
     if (this.isRest || ph === 'stuck') hipTq = 0;
-    acc += clamp(hipTq, -40, 40);
-    this.hipVel = clamp(this.hipVel + acc * dt, -10, 10);
+    acc += clamp(hipTq, -70, 70);
+    this.hipVel = clamp(this.hipVel + acc * dt, -13, 13);
     this.hip += this.hipVel * dt;
 
     // замах: корпус закручивается назад
@@ -4405,7 +4470,7 @@ export class Hero {
     if (ph === 'lift') return this.shoulderSide > 0 ? { f: 0.3, r: 0.46, k: 260 } : { f: 0.26, r: -0.04, k: 260 };
     if (ph === 'plant') return { f: 0.78, r: 0.42, k: 200 };
     if (this.rageOn && ph === 'idle') return { f: 0.72, r: 0.78, k: 150 };
-    if (this.twoGrip && ph !== 'swing' && ph !== 'charge') return { f: 0.62, r: 0.14, k: 230 };
+    if (this.twoGrip && ph !== 'swing' && ph !== 'charge') return { f: 0.46, r: 0.66, k: 210 }; // двуручное волочение: хват сбоку, клинок тянется сзади по земле
     if (ph === 'charge' || ph === 'swing') {
       // Кисть идёт к стороне, куда смотрит клинок, но только в пределах естественных углов плеча:
       // дальше рука не заходит — остальное доворачивает корпус.
@@ -4601,13 +4666,16 @@ export class Hero {
 
     // реакция меча на тело: тянет, утаскивает
     if (!sw.pinned) {
-      const k = CFG.sword.reactionGain / CFG.sword.playerMass;
+      // инерция меча: пока клинок раскручен (удар/доводка), он тащит и заносит тело сильнее
+      const swingK = this.live ? 1 + (CFG.sword.swingReaction - 1) * sat(sw.omegaMag / 6) : 1;
+      const k = (CFG.sword.reactionGain * swingK) / CFG.sword.playerMass;
       let dvx = sw.reactX * k;
       let dvy = sw.reactY * k;
       const l = Math.hypot(dvx, dvy);
-      if (l > 0.46) {
-        dvx *= 0.46 / l;
-        dvy *= 0.46 / l;
+      const cap = CFG.sword.reactionCap * (this.live ? 1 : 0.7);
+      if (l > cap) {
+        dvx *= cap / l;
+        dvy *= cap / l;
       }
       this.vx += dvx;
       this.vy += dvy;
@@ -4861,8 +4929,13 @@ export class Hero {
       const tx = gxw + sw.d.x * L * best;
       const ty = gyw + sw.d.y * L * best;
       const outL = { x: -rx * 0.8 - f * 0.6, y: -ry * 0.8 - s * 0.6 };
-      const lIk = arm2(sL.x, sL.y, tx, ty, armU, armF, outL.x, outL.y, this.elbowSideL);
-      this.elbowSideL = lIk.side;
+      // цель левой кисти ограничена суставами левой руки (зеркально правой), чтобы локоть не выворачивало
+      const tfw = (tx - bx) * f + (ty - by) * s;
+      const trw = (tx - bx) * rx + (ty - by) * ry;
+      const [cf, crm] = this.constrainHand(tfw, -trw, false);
+      const tx2 = bx + f * cf + rx * -crm;
+      const ty2 = by + s * cf + ry * -crm;
+      const lIk = arm2(sL.x, sL.y, tx2, ty2, armU, armF, outL.x, outL.y, -1);
       eL = lIk.e;
       hL = lIk.h;
     } else {
@@ -4887,7 +4960,14 @@ export class Hero {
       this.preview = null;
       return;
     }
-    const { plan, P } = this.planAttack(this.charge);
+    const { plan, P, ok } = this.planAttack(this.charge);
+    if (!ok) {
+      // траектория через спину не строится и не показывается
+      this.preview = null;
+      this.lastPlanSweep = 0;
+      this.hint = 'НЕЛЬЗЯ БИТЬ ЧЕРЕЗ СПИНУ';
+      return;
+    }
     this.lastPlanSweep = plan.sweep;
     const pts: { x: number; y: number; z: number }[] = [];
     const L = this.sword.L;
@@ -4901,9 +4981,8 @@ export class Hero {
     this.preview = { type: plan.type, label: plan.label, pts, power: P, charge: this.charge, risk, dash: this.dashBonusT > 0, twoHand: this.twoHand, flat: this.flat };
   }
 }
-
 ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\hero_render.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (7)\src\game\hero_render.ts ===
 // Отрисовка героя: простая «куколка» из примитивов. Если в src/sprites/ лежат спрайты первой версии
 // (torso.png, head.png, shoulder.png, forearm.png, shouldercrossbow.png, forearmcrossbow.png, swordside/left/right/up.png,
 // bloodysword.png) — используются они: те же имена, те же пивоты, те же слои.
@@ -5293,9 +5372,8 @@ export function drawPreview(c: C, g: Game) {
   c.fillText(tag, e.x, e.y - 0.9);
   c.restore();
 }
-
 ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\math.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (7)\src\game\math.ts ===
 export const PI = Math.PI;
 export const TAU = Math.PI * 2;
 export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
@@ -5347,9 +5425,8 @@ export const dirAE = (az: number, e: number): V3 => ({
 export const rnd = (a = 1, b?: number) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
 export const chance = (p: number) => Math.random() < p;
 export const smooth = (u: number) => u * u * (3 - 2 * u);
-
 ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\render.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (7)\src\game\render.ts ===
 import { DEFS, LIGHT_R, VIEW_W, WORLD_R } from './config';
 import { drawChunk } from './effects';
 import type { Enemy } from './enemies';
@@ -6077,9 +6154,8 @@ function drawRiderLight(
     ctx.restore();
   }
 }
-
 ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\sprites.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (7)\src\game\sprites.ts ===
 export type SpriteStatus = 'file' | 'stub' | 'scaled';
 
 export interface SpriteDef {
@@ -6181,10 +6257,8 @@ export function drawSprite(c: CanvasRenderingContext2D, name: string, x: number,
   c.drawImage(r.src, -w * px, -h * py, w, h);
   c.restore();
 }
-
-
 ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\sword.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (7)\src\game\sword.ts ===
 // =====================================================================================
 //  ФИЗИКА МЕЧА (метры, секунды)
 //  Меч — жёсткий стержень (длина L) на шарнире в руке. Состояние: единичный вектор d (от хвата к острию)
@@ -6594,9 +6668,8 @@ export class Sword {
     this.reactY += fy * h + jty - (q1.y - q0.y);
   }
 }
-
 ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\util.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (7)\src\game\util.ts ===
 export const TAU = Math.PI * 2;
 
 export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
@@ -6616,10 +6689,8 @@ export function wrapAngle(a: number) {
 export function expDecay(rate: number, dt: number) {
   return Math.exp(-rate * dt);
 }
-
-
 ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\utils\cn.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (7)\src\utils\cn.ts ===
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
