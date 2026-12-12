@@ -1,0 +1,3995 @@
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\vite-env.d.ts ===
+/// <reference types="vite/client" />
+
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\App.tsx ===
+import { useEffect, useRef, useState } from 'react';
+import { Game } from './game/game';
+
+interface SpriteInfo {
+  name: string;
+  file: string;
+  status: string;
+  note: string;
+}
+
+const CONTROLS: [string, string][] = [
+  ['WASD', 'ходьба — корпус стремится в сторону ходьбы и выпрямляется'],
+  ['Мышь', 'голова и левая рука с арбалетом целятся в курсор'],
+  ['ЛКМ', 'выстрел болтом (в одноручном хвате)'],
+  ['Пробел — тап', 'лёгкий сдвиг меча на другую сторону. На ходу: тап и шаг назад к мечу → меч на плечо'],
+  ['Пробел — зажать', 'заряд удара (предпросмотр траектории). Чем дольше — тем сильнее и послушнее меч, но дороже'],
+  ['Пробел — отпустить', 'удар. Меч на ходу ПРЯМО НА ТЕБЯ → колющий; меч позади, идёшь вперёд → рассекающий сверху; рывок в бок → боковой рубящий (смена стойки)'],
+  ['Пробел во время удара', 'ТОРМОЗ: удерживай, чтобы замедлить меч (иначе застрянет в земле / утащит тебя)'],
+  ['Пробел на плече', 'тап — сбросить меч; зажать/отпустить — удар вниз или малый взмах вбок'],
+  ['Shift — тап', 'рывок (атака во время рывка ×1.5)'],
+  ['Shift — держать', 'двуручный хват: арбалет отключён, взгляд по ходу/удару, удары: ×1.5 сила, ×1.5 заряд, расход /1.5'],
+  ['Ctrl (или C) в двуручном', 'блок / парирование. Ctrl при замахе — удар ПЛАШМЯ: всех раскидывает, отражает болты'],
+  ['Застрял', 'жми пробел 1–10 раз (чем сильнее был удар — тем больше)'],
+  ['G', 'воткнуть меч и отдыхать: HP, выносливость, ярость; потом второй уровень (+25%)'],
+  ['F3', 'отладочная информация'],
+];
+
+export default function App() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [help, setHelp] = useState(true);
+  const [sprites, setSprites] = useState<SpriteInfo[]>([]);
+
+  useEffect(() => {
+    const canvas = ref.current!;
+    const game = new Game(canvas);
+    let dead = false;
+    game.init().then((rep) => {
+      if (dead) return;
+      setSprites(rep);
+      game.start();
+    });
+    const key = (e: KeyboardEvent) => {
+      if (e.code === 'KeyH') setHelp((v) => !v);
+    };
+    window.addEventListener('keydown', key);
+    return () => {
+      dead = true;
+      game.stop();
+      window.removeEventListener('keydown', key);
+    };
+  }, []);
+
+  const stubs = sprites.filter((s) => s.status !== 'file');
+
+  return (
+    <div className="fixed inset-0 overflow-hidden bg-black select-none">
+      <canvas ref={ref} className="block h-full w-full cursor-crosshair" />
+      {help && (
+        <div className="absolute bottom-10 left-4 max-h-[78vh] w-[min(560px,92vw)] overflow-auto rounded-lg border border-white/10 bg-black/80 p-4 text-[12px] leading-relaxed text-zinc-200 backdrop-blur">
+          <div className="mb-2 flex items-center justify-between">
+            <b className="text-sm tracking-wide text-amber-300">ТЯЖЁЛЫЙ МЕЧ · управление</b>
+            <button className="text-zinc-400 hover:text-white" onClick={() => setHelp(false)}>
+              закрыть (H)
+            </button>
+          </div>
+          <table className="w-full">
+            <tbody>
+              {CONTROLS.map(([k, v]) => (
+                <tr key={k} className="align-top">
+                  <td className="whitespace-nowrap pr-3 pb-1 font-mono text-amber-200">{k}</td>
+                  <td className="pb-1 text-zinc-300">{v}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="mt-3 border-t border-white/10 pt-2">
+            <b className="text-sky-300">Спрайты</b>{' '}
+            <span className="text-zinc-400">
+              — кладите PNG в <code>src/sprites/</code> с этими именами. Сейчас заглушек: {stubs.length} из {sprites.length}
+            </span>
+            <ul className="mt-1 space-y-0.5 font-mono text-[11px]">
+              {sprites.map((s) => (
+                <li key={s.name} className={s.status === 'file' ? 'text-emerald-400' : s.status === 'scaled' ? 'text-orange-300' : 'text-rose-300'}>
+                  {s.file} — {s.status === 'file' ? 'загружен' : s.status === 'scaled' ? 'SCALE-STUB' : 'STUB'}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\main.tsx ===
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import "./index.css";
+import App from "./App";
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>
+);
+
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\index.css ===
+@import "tailwindcss";
+
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\attacks.ts ===
+// =====================================================================================
+//  ТРАЕКТОРИИ АТАК. Чистые функции: план удара = параметрическая кривая направления клинка d(τ), τ∈[0..1].
+//  Мышцы (см. sword.ts) ведут меч по этой кривой с ограниченной силой, поэтому реальный меч отстаёт,
+//  а после τ=1 мышцы отпускают — и дальше всё решает инерция.
+// =====================================================================================
+
+import { CFG } from './config';
+import { V3, angleDiff, clamp, cross3, dirAE, lerp, sat, sign, smoothstep, sub3, mul3, len3, PI } from './math';
+
+export type AttackType = 'thrust' | 'overhead' | 'slash';
+
+export interface AttackPlan {
+  type: AttackType;
+  label: string;
+  T: number; // длительность, с
+  sample(tau: number): V3;
+  omegaAt(tau: number): V3; // желаемая угловая скорость при τ (рад/с, в реальном времени)
+  gz(tau: number): number; // высота руки по ходу удара
+  lunge: number; // импульс шага вперёд (px/s)
+  yawKick: number; // доворот корпуса (рад/с), знак = направление взмаха
+  md: number; // азимут направления удара
+  sweep: number;
+}
+
+export interface PlanInput {
+  az0: number; // азимут меча сейчас
+  E0: number; // возвышение сейчас
+  md: number; // азимут движения
+  yaw: number; // курс бёдер
+  sf: number; // множитель скорости
+  power: number;
+  fromShoulder: boolean;
+  lastSide: number;
+  gz0: number;
+}
+
+const easeOut = (u: number) => 1 - (1 - u) * (1 - u);
+const easeInOut = (u: number) => (u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
+
+/** Колющий/рассекающий/боковой — по углу между мечом и направлением движения. */
+export function classify(az0: number, md: number, fromShoulder: boolean, hasMove: boolean, yaw: number): AttackType {
+  if (fromShoulder) {
+    // с плеча: вперёд/на месте — удар вниз; вбок — взмах по малой дуге
+    if (!hasMove) return 'overhead';
+    const rel = Math.abs(angleDiff(yaw, md));
+    return rel > 0.9 && rel < 2.3 ? 'slash' : 'overhead';
+  }
+  const beta = Math.abs(angleDiff(az0, md));
+  if (beta < 0.75) return 'thrust';
+  if (beta > 2.3) return 'overhead';
+  return 'slash';
+}
+
+function finish(
+  type: AttackType,
+  label: string,
+  T: number,
+  sample: (tau: number) => V3,
+  gz: (tau: number) => number,
+  extra: { lunge: number; yawKick: number; md: number; sweep: number },
+): AttackPlan {
+  const omegaAt = (tau: number) => {
+    const e = 0.012;
+    const t1 = clamp(tau, 0, 1 - e);
+    const a = sample(t1);
+    const b = sample(t1 + e);
+    const dd = mul3(sub3(b, a), 1 / (e * T));
+    const w = cross3(a, dd);
+    return w;
+  };
+  return { type, label, T, sample, omegaAt, gz, ...extra };
+}
+
+export function buildPlan(type: AttackType, p: PlanInput): AttackPlan {
+  const A = CFG.attack.baseT;
+  const sf = p.sf;
+  switch (type) {
+    case 'thrust': {
+      const T = A.thrust / sf;
+      const dA = angleDiff(p.az0, p.md);
+      return finish(
+        'thrust',
+        'КОЛЮЩИЙ',
+        T,
+        (tau) => {
+          const e = easeOut(sat(tau * 1.5));
+          const az = p.az0 + dA * e;
+          const E = lerp(p.E0, 0.05, smoothstep(0, 0.6, tau));
+          return dirAE(az, E);
+        },
+        () => 64,
+        { lunge: 230 + 340 * clamp(p.power, 0, 2.5), yawKick: 0, md: p.md, sweep: dA },
+      );
+    }
+    case 'overhead': {
+      const shoulder = p.fromShoulder;
+      const T = (shoulder ? A.shoulderChop : A.overhead) / sf;
+      const Etop = 1.5;
+      const Eend = -0.68;
+      const up = shoulder ? 0.34 : 0.42;
+      const gzTop = 122;
+      return finish(
+        'overhead',
+        shoulder ? 'УДАР С ПЛЕЧА ВНИЗ' : 'РАССЕКАЮЩИЙ СВЕРХУ',
+        T,
+        (tau) => {
+          if (tau < up) {
+            const u = tau / up;
+            return dirAE(p.az0, lerp(p.E0, Etop, easeOut(u)));
+          }
+          const u = (tau - up) / (1 - up);
+          return dirAE(p.md, lerp(Etop, Eend, u * u));
+        },
+        (tau) => {
+          if (tau < up) return lerp(p.gz0, gzTop, easeOut(tau / up));
+          const u = (tau - up) / (1 - up);
+          return lerp(gzTop, 56, smoothstep(0, 0.9, u));
+        },
+        { lunge: 120 + 170 * clamp(p.power, 0, 2.5), yawKick: 0, md: p.md, sweep: 0 },
+      );
+    }
+    default: {
+      const shoulder = p.fromShoulder;
+      const T = (shoulder ? A.shoulderSlash : A.slash) / sf;
+      const delta = angleDiff(p.md, p.az0); // меч относительно направления движения
+      let sweep: number;
+      if (shoulder) {
+        sweep = angleDiff(p.az0, p.md);
+        if (Math.abs(sweep) < 0.35) sweep = 2.0 * p.lastSide;
+        sweep += 0.4 * sign(sweep);
+        sweep = clamp(sweep, -3.4, 3.4);
+      } else {
+        // зеркальный проход через направление движения => смена стойки
+        sweep = -2 * delta;
+        const sg = Math.abs(delta) < 0.05 ? p.lastSide : sign(-delta);
+        if (Math.abs(sweep) < 1.9) sweep = 1.9 * sg;
+        sweep = clamp(sweep, -4.4, 4.4);
+      }
+      const Emid = -0.1;
+      const Eend = -0.34 - 0.2 * clamp(p.power, 0, 2);
+      return finish(
+        'slash',
+        shoulder ? 'ВЗМАХ С ПЛЕЧА' : 'БОКОВОЙ РУБЯЩИЙ',
+        T,
+        (tau) => {
+          const e = Math.pow(tau, shoulder ? 1.4 : 1.6);
+          const az = p.az0 + sweep * e;
+          let E: number;
+          if (shoulder) E = lerp(p.E0, Eend, Math.pow(tau, 1.1));
+          else if (tau < 0.7) E = lerp(p.E0, Emid, smoothstep(0, 0.4, tau));
+          else E = lerp(Emid, Eend, (tau - 0.7) / 0.3);
+          return dirAE(az, E);
+        },
+        (tau) => (shoulder ? lerp(p.gz0, 66, tau) : lerp(p.gz0, 72, smoothstep(0, 0.4, tau))),
+        { lunge: 40 + 60 * clamp(p.power, 0, 2.5), yawKick: sign(sweep) * (2.2 + 1.6 * clamp(p.power, 0, 2)), md: p.md, sweep },
+      );
+    }
+  }
+}
+
+/** Лёгкий «сдвиг» меча на тап пробела: переносит меч на другую сторону (стойка слева/справа) по земле за спиной. */
+export function buildShift(az0: number, yaw: number, lastSide: number): AttackPlan {
+  const psi0 = angleDiff(yaw, az0);
+  let psi1 = -psi0;
+  if (Math.abs(Math.abs(psi0) - PI) < 0.3 || Math.abs(psi0) < 1.2) psi1 = -lastSide * 2.45;
+  const az1 = yaw + psi1;
+  const sweep = angleDiff(az0, az1);
+  const T = CFG.attack.baseT.shift;
+  const E = -0.45;
+  return finish(
+    'slash',
+    'СДВИГ МЕЧА',
+    T,
+    (tau) => dirAE(az0 + sweep * easeInOut(tau), E),
+    () => 66,
+    { lunge: 0, yawKick: sign(sweep) * 1.3, md: yaw, sweep },
+  );
+}
+
+export function planEndSpeed(plan: AttackPlan, L: number): number {
+  const w = plan.omegaAt(0.97);
+  return len3(w) * L * 0.85;
+}
+.
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\cape.ts ===
+// =====================================================================================
+//  ПЛАЩ из кусков (по референсу: верхний ряд 1-2-3 у плеч + нижний ряд 4-5-6 + хвост 7).
+//  Каждый кусок — тяжёлая пружина-цепочка: тянется за родителем, лежит сомкнуто при ходьбе
+//  и раскрывается веером только на быстрых движениях (рывок, удар). Правь CAPE_LAYOUT.
+// =====================================================================================
+
+import { angleDiff, damp, lerpAngle, smoothstep, TAU } from './math';
+
+export interface CapePieceDef {
+  parent: number; // -1 = крепится к спине торса
+  af: number; // точка крепления: вперёд/назад от центра торса (только parent=-1)
+  ar: number; // вправо/влево
+  len: number;
+  fan: number; // угол веера (рад) при полном раскрытии
+  w: number; // ширина спрайта
+}
+
+// STUB: расположение/кол-во кусков — подгони под свой спрайт (6–8 штук)
+export const CAPE_LAYOUT: CapePieceDef[] = [
+  { parent: -1, af: -9, ar: -17, len: 15, fan: -0.55, w: 20 }, // 1
+  { parent: -1, af: -11, ar: 0, len: 16, fan: 0, w: 24 }, // 2
+  { parent: -1, af: -9, ar: 17, len: 15, fan: 0.55, w: 20 }, // 3
+  { parent: 0, af: 0, ar: 0, len: 15, fan: -0.4, w: 20 }, // 4
+  { parent: 1, af: 0, ar: 0, len: 18, fan: 0.1, w: 24 }, // 5
+  { parent: 2, af: 0, ar: 0, len: 15, fan: 0.4, w: 20 }, // 6
+  { parent: 4, af: 0, ar: 0, len: 16, fan: -0.12, w: 20 }, // 7 хвост
+];
+
+export class Cape {
+  px: number[] = [];
+  py: number[] = [];
+  vx: number[] = [];
+  vy: number[] = [];
+  ppx: number[] = []; // позиция родителя (для рисования)
+  ppy: number[] = [];
+  open = 0;
+  private inited = false;
+  private t = 0;
+  gust = 0;
+
+  update(dt: number, bx: number, by: number, yaw: number, bvx: number, bvy: number, yawVel: number, swing: number) {
+    this.t += dt;
+    const n = CAPE_LAYOUT.length;
+    const speed = Math.hypot(bvx, bvy);
+    const fx = Math.cos(yaw);
+    const fy = Math.sin(yaw);
+    const rx = -fy;
+    const ry = fx;
+
+    // раскрытие: только быстрые движения + замах/удар + быстрый поворот
+    this.gust = Math.max(this.gust - dt * 2.2, swing);
+    const openT = Math.min(1, smoothstep(110, 520, speed) + this.gust * 0.9 + smoothstep(3, 9, Math.abs(yawVel)) * 0.5);
+    this.open += (openT - this.open) * damp(openT > this.open ? 9 : 2.2, dt);
+
+    const back = yaw + Math.PI;
+    const trailAng = speed > 20 ? lerpAngle(back, Math.atan2(-bvy, -bvx), smoothstep(20, 220, speed)) : back;
+
+    if (!this.inited) {
+      for (let i = 0; i < n; i++) {
+        this.px[i] = bx - fx * 12;
+        this.py[i] = by - fy * 12;
+        this.vx[i] = 0;
+        this.vy[i] = 0;
+        this.ppx[i] = bx;
+        this.ppy[i] = by;
+      }
+      this.inited = true;
+    }
+
+    for (let i = 0; i < n; i++) {
+      const def = CAPE_LAYOUT[i];
+      let ax: number;
+      let ay: number;
+      if (def.parent < 0) {
+        ax = bx + fx * def.af + rx * def.ar;
+        ay = by + fy * def.af + ry * def.ar;
+      } else {
+        ax = this.px[def.parent];
+        ay = this.py[def.parent];
+      }
+      this.ppx[i] = ax;
+      this.ppy[i] = ay;
+      const flutter = Math.sin(this.t * 9 + i * 1.9) * 0.16 * this.open;
+      const ang = trailAng + def.fan * (0.22 + 0.95 * this.open) + flutter;
+      const L = def.len * (0.5 + 0.8 * this.open);
+      const tx = ax + Math.cos(ang) * L;
+      const ty = ay + Math.sin(ang) * L;
+      // тяжёлая пружина с демпфированием
+      const K = 90;
+      const C = 11.5;
+      this.vx[i] += ((tx - this.px[i]) * K - this.vx[i] * C) * dt;
+      this.vy[i] += ((ty - this.py[i]) * K - this.vy[i] * C) * dt;
+      this.px[i] += this.vx[i] * dt;
+      this.py[i] += this.vy[i] * dt;
+      // жёсткие ограничения длины звена
+      let dx = this.px[i] - ax;
+      let dy = this.py[i] - ay;
+      let dist = Math.hypot(dx, dy) || 1e-6;
+      const maxd = def.len * 1.3;
+      const mind = def.len * 0.28;
+      if (dist > maxd || dist < mind) {
+        const k = (dist > maxd ? maxd : mind) / dist;
+        this.px[i] = ax + dx * k;
+        this.py[i] = ay + dy * k;
+        dx = this.px[i] - ax;
+        dy = this.py[i] - ay;
+        dist = Math.hypot(dx, dy);
+      }
+      // ограничение угла относительно «спины»
+      const a = Math.atan2(dy, dx);
+      const lim = 1.25 + 0.5 * this.open;
+      const rel = angleDiff(trailAng, a);
+      if (Math.abs(rel) > lim) {
+        const na = trailAng + Math.sign(rel) * lim;
+        this.px[i] = ax + Math.cos(na) * dist;
+        this.py[i] = ay + Math.sin(na) * dist;
+      }
+    }
+  }
+
+  /** порыв (удар/рывок): мягкий толчок всех кусков против направления */
+  kick(dx: number, dy: number, mag: number) {
+    for (let i = 0; i < this.vx.length; i++) {
+      this.vx[i] += dx * mag * (0.6 + 0.1 * i);
+      this.vy[i] += dy * mag * (0.6 + 0.1 * i);
+    }
+    this.gust = Math.min(1, this.gust + mag / 600);
+  }
+}
+
+export const TWO_PI = TAU;
+.
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\config.ts ===
+// ВСЕ настройки персонажа в одном месте. Единицы: пиксели, секунды.
+
+export const CFG = {
+  world: { w: 2600, h: 1900 },
+
+  body: {
+    radius: 15,
+    shoulderW: 21, // половина ширины плеч
+    armU: 20, // плечо
+    armF: 20, // предплечье
+    reach: 37, // максимальный вылет руки от плеча
+  },
+
+  move: {
+    walk: 165,
+    accel: 1500,
+    decel: 1700,
+    dashSpeed: 860,
+    dashTime: 0.22,
+    dashCooldown: 0.55,
+    dashBonusTime: 0.5, // сколько после рывка удар считается «ударом с дэшем»
+    twoHandSlow: 0.85,
+    buffMul: 1.25,
+  },
+
+  /** Тап: короче этого — «короткое нажатие» */
+  tapTime: 0.16,
+  liftWindow: 0.9, // после тапа пробела: можно закинуть меч на плечо
+
+  sword: {
+    length: 168,
+    comFrac: 0.52, // центр масс от хвата, доля длины
+    inertiaFrac: 0.3333, // I = m L^2 * inertiaFrac (стержень вокруг конца)
+    gripHeight: 66, // высота руки над землёй при волочении
+    gravity: 1150,
+    muAxial: 0.3, // трение вдоль клинка
+    muLateral: 0.95, // трение поперёк клинка (кромка вгрызается)
+    slipEps: 30,
+    restitution: 0.04,
+    airDamp: 0.22,
+    maxOmega: 30,
+    stickSpeed: 1700, // вертикальная скорость острия при ударе о землю, выше — застревает
+    stickMax: 3200,
+    /** доля реакции меча, передаваемая телу */
+    reactionGain: 0.9,
+    playerMass: 1.5,
+    bladeHeightSolid: 42, // ниже этой высоты клинок непроходим для тела
+  },
+
+  stamina: {
+    max: 100,
+    regen: 24,
+    regenDelay: 0.7,
+    dash: 16,
+    shot: 5,
+    swingBase: 8,
+    swingCharge: 20,
+    chargeHold: 3,
+    chargeHoldMax: 15, // доп. расход/с при полном заряде
+    shoulderCarry: 3.5,
+    brake: 12,
+    block: 5,
+    blockHit: 11,
+    pullTap: 4,
+    tapShift: 2,
+    twoHandCostDiv: 1.5,
+  },
+
+  charge: {
+    fullTime: 0.95, // секунд до полного заряда
+    twoHandMul: 1.5,
+  },
+
+  attack: {
+    twoHandPower: 1.5,
+    dashPower: 1.5,
+    buffPower: 1.25,
+    tiredPower: 0.55,
+    baseT: { thrust: 0.34, overhead: 0.56, slash: 0.42, shoulderChop: 0.5, shoulderSlash: 0.38, shift: 0.55 },
+  },
+
+  rest: {
+    hpRegen: 7,
+    staminaRegen: 40,
+    stamina2Regen: 14,
+    rageRegen: 3,
+    buffTime: 22,
+    ringRadius: 85,
+    ringDelay: 3,
+  },
+
+  crossbow: {
+    cooldown: 0.42,
+    speed: 1500,
+    damage: 9,
+    spread: 0.015,
+  },
+
+  rageMax: 100,
+  hpMax: 100,
+};
+.
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\enemies.ts ===
+// =====================================================================================
+//  STUB: враги и болты. Это ТОЛЬКО манекены, чтобы проверять удары, кровь, парирование и круг во время отдыха.
+//  Заменить на настоящих врагов.
+// =====================================================================================
+
+import { CFG } from './config';
+import { TAU } from './math';
+
+export interface Bolt {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  owner: 'player' | 'enemy';
+  dmg: number;
+  stuck: number; // >0 — воткнулся, таймер угасания
+}
+
+export class Enemy {
+  x: number;
+  y: number;
+  vx = 0;
+  vy = 0;
+  r = 17;
+  maxHp = 140;
+  hp = 140;
+  stun = 0;
+  flash = 0;
+  hitCd = 0;
+  dead = false;
+  respawn = 0;
+  kind: 'melee' | 'archer';
+  slot = 0; // индекс в кольце
+  inRing = false;
+  lunge = 0;
+  shootCd = 2.5;
+  homeX: number;
+  homeY: number;
+  face = 0;
+
+  constructor(x: number, y: number, kind: 'melee' | 'archer') {
+    this.x = this.homeX = x;
+    this.y = this.homeY = y;
+    this.kind = kind;
+  }
+
+  hit(dmg: number, dx: number, dy: number, knock: number, stun: number) {
+    if (this.dead) return;
+    this.hp -= dmg;
+    this.flash = 0.18;
+    this.hitCd = 0.22;
+    const l = Math.hypot(dx, dy) || 1;
+    this.vx += (dx / l) * knock;
+    this.vy += (dy / l) * knock;
+    this.stun = Math.max(this.stun, stun);
+    if (this.hp <= 0) {
+      this.dead = true;
+      this.respawn = 3.5;
+    }
+  }
+}
+
+export class EnemyField {
+  enemies: Enemy[] = [];
+  bolts: Bolt[] = [];
+  ringTimer = 0;
+  ringFormed = false;
+
+  constructor(cx: number, cy: number) {
+    const spots: [number, number, 'melee' | 'archer'][] = [
+      [cx + 260, cy - 60, 'melee'],
+      [cx + 340, cy + 120, 'melee'],
+      [cx - 280, cy - 140, 'melee'],
+      [cx - 360, cy + 90, 'melee'],
+      [cx, cy - 320, 'melee'],
+      [cx + 60, cy + 330, 'archer'],
+    ];
+    spots.forEach(([x, y, k], i) => {
+      const e = new Enemy(x, y, k);
+      e.slot = i;
+      this.enemies.push(e);
+    });
+  }
+
+  update(
+    dt: number,
+    px: number,
+    py: number,
+    resting: boolean,
+    damagePlayer: (dmg: number, fx: number, fy: number) => 'hit' | 'block' | 'parry',
+  ) {
+    const alive = this.enemies.filter((e) => !e.dead);
+    let allIn = alive.length > 0;
+    alive.forEach((e, idx) => {
+      e.hitCd -= dt;
+      e.flash -= dt;
+      e.stun -= dt;
+      e.face = Math.atan2(py - e.y, px - e.x);
+      const slow = e.stun > 0;
+      if (resting && !slow) {
+        const a = (idx / alive.length) * TAU;
+        const tx = px + Math.cos(a) * CFG.rest.ringRadius;
+        const ty = py + Math.sin(a) * CFG.rest.ringRadius;
+        const dx = tx - e.x;
+        const dy = ty - e.y;
+        const d = Math.hypot(dx, dy);
+        e.inRing = d < 10;
+        if (!e.inRing) {
+          allIn = false;
+          const s = Math.min(150, d * 4);
+          e.vx += (dx / d) * s * dt * 8;
+          e.vy += (dy / d) * s * dt * 8;
+        }
+      } else if (!resting && !slow && e.kind === 'melee') {
+        // возвращаются на место
+        const dx = e.homeX - e.x;
+        const dy = e.homeY - e.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 6) {
+          e.vx += (dx / d) * 300 * dt;
+          e.vy += (dy / d) * 300 * dt;
+        }
+        e.inRing = false;
+      }
+      // выстрелы (чтобы было что парировать)
+      if (e.kind === 'archer' && !slow) {
+        e.shootCd -= dt;
+        const dist = Math.hypot(px - e.x, py - e.y);
+        if (e.shootCd <= 0 && dist < 700 && !resting) {
+          e.shootCd = 3.2;
+          this.bolts.push({
+            x: e.x,
+            y: e.y,
+            vx: Math.cos(e.face) * 520,
+            vy: Math.sin(e.face) * 520,
+            life: 2,
+            owner: 'enemy',
+            dmg: 9,
+            stuck: 0,
+          });
+        }
+      }
+      // трение
+      const f = Math.exp(-5 * dt);
+      e.vx *= f;
+      e.vy *= f;
+      e.x += e.vx * dt;
+      e.y += e.vy * dt;
+      e.x = Math.max(30, Math.min(CFG.world.w - 30, e.x));
+      e.y = Math.max(30, Math.min(CFG.world.h - 30, e.y));
+    });
+    // круг сомкнулся -> через 3 секунды нападают
+    this.ringFormed = resting && allIn;
+    if (this.ringFormed) this.ringTimer += dt;
+    else this.ringTimer = 0;
+    if (this.ringFormed && this.ringTimer > CFG.rest.ringDelay) {
+      for (const e of alive) {
+        e.lunge += dt;
+        if (e.lunge > 0.5) {
+          e.lunge = 0;
+          const dx = px - e.x;
+          const dy = py - e.y;
+          const l = Math.hypot(dx, dy) || 1;
+          e.vx += (dx / l) * 380;
+          e.vy += (dy / l) * 380;
+          if (damagePlayer(12, e.x, e.y) === 'parry') {
+            // парирование: нападавшего отбрасывает и оглушает
+            e.stun = 2;
+            e.vx -= (dx / l) * 700;
+            e.vy -= (dy / l) * 700;
+          }
+        }
+      }
+    }
+    for (const e of this.enemies) {
+      if (e.dead) {
+        e.respawn -= dt;
+        if (e.respawn <= 0) {
+          e.dead = false;
+          e.hp = e.maxHp;
+          e.x = e.homeX;
+          e.y = e.homeY;
+          e.vx = e.vy = 0;
+        }
+      }
+    }
+    // болты
+    for (const b of this.bolts) {
+      if (b.stuck > 0) {
+        b.stuck -= dt;
+        continue;
+      }
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.life -= dt;
+      if (b.life <= 0 || b.x < 0 || b.y < 0 || b.x > CFG.world.w || b.y > CFG.world.h) {
+        b.stuck = b.life <= 0 ? 0.001 : 1.2;
+        b.life = 0;
+        continue;
+      }
+      if (b.owner === 'player') {
+        for (const e of alive) {
+          if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) < e.r + 3) {
+            e.hit(b.dmg, b.vx, b.vy, 70, 0.15);
+            b.stuck = 0.001;
+            b.life = 0;
+            break;
+          }
+        }
+      } else if (Math.hypot(px - b.x, py - b.y) < CFG.body.radius + 3) {
+        const r = damagePlayer(b.dmg, b.x - b.vx, b.y - b.vy);
+        if (r !== 'parry') {
+          b.stuck = 0.001;
+          b.life = 0;
+        }
+      }
+    }
+    this.bolts = this.bolts.filter((b) => b.stuck > 0 || b.life > 0);
+  }
+}
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\game.ts ===
+import { CFG } from './config';
+import { Input } from './input';
+import { Player, PlayerInput, WorldRef, GameEvent } from './player';
+import { EnemyField } from './enemies';
+import { Trail } from './trail';
+import { drawPlayer, drawPreview } from './render';
+import { loadSprites, spriteReport } from './sprites';
+import { clamp, damp, sat } from './math';
+
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  max: number;
+  size: number;
+  kind: 'blood' | 'dust' | 'spark';
+}
+
+const PHASE_RU: Record<string, string> = {
+  idle: 'ВОЛОЧИТ МЕЧ',
+  charge: 'ЗАРЯД УДАРА',
+  swing: 'УДАР',
+  follow: 'ИНЕРЦИЯ МЕЧА',
+  lift: 'МЕЧ НА ПЛЕЧО…',
+  drop: 'СБРОС МЕЧА',
+  stuck: 'МЕЧ ЗАСТРЯЛ',
+  plant: 'ВТЫКАЕТ МЕЧ…',
+  rest: 'ОТДЫХ',
+};
+
+export class Game {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  input = new Input();
+  player = new Player(CFG.world.w / 2, CFG.world.h / 2);
+  field = new EnemyField(CFG.world.w / 2, CFG.world.h / 2);
+  trail = new Trail(CFG.world.w, CFG.world.h);
+  world: WorldRef = { enemies: this.field.enemies, bolts: this.field.bolts, w: CFG.world.w, h: CFG.world.h };
+  particles: Particle[] = [];
+  cam = { x: CFG.world.w / 2, y: CFG.world.h / 2 };
+  zoom = 1.3;
+  shake = 0;
+  hitStop = 0;
+  label = { text: '', t: 0 };
+  debug = false;
+  private groundPat: CanvasPattern | null = null;
+  private raf = 0;
+  private last = 0;
+  private acc = 0;
+  private running = false;
+  private lastTip = { x: 0, y: 0 };
+  private time = 0;
+  private W = 0;
+  private H = 0;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d')!;
+  }
+
+  async init() {
+    await loadSprites();
+    this.makeGround();
+    this.input.attach(this.canvas);
+    window.addEventListener('keydown', this.onKey);
+    return spriteReport();
+  }
+
+  private onKey = (e: KeyboardEvent) => {
+    if (e.code === 'F3') {
+      this.debug = !this.debug;
+      e.preventDefault();
+    }
+  };
+
+  start() {
+    if (this.running) return;
+    this.running = true;
+    this.last = performance.now();
+    const loop = (ts: number) => {
+      if (!this.running) return;
+      this.frame(ts);
+      this.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+
+  stop() {
+    this.running = false;
+    cancelAnimationFrame(this.raf);
+    this.input.detach();
+    window.removeEventListener('keydown', this.onKey);
+  }
+
+  private makeGround() {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#24212a';
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 900; i++) {
+      const v = 28 + Math.random() * 22;
+      g.fillStyle = `rgba(${v + 6},${v + 4},${v + 12},${0.25 + Math.random() * 0.4})`;
+      g.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2.5, 1 + Math.random() * 2.5);
+    }
+    for (let i = 0; i < 40; i++) {
+      g.strokeStyle = 'rgba(10,8,12,0.35)';
+      g.lineWidth = 1;
+      g.beginPath();
+      const x = Math.random() * 256;
+      const y = Math.random() * 256;
+      g.moveTo(x, y);
+      g.lineTo(x + (Math.random() - 0.5) * 30, y + (Math.random() - 0.5) * 30);
+      g.stroke();
+    }
+    this.groundPat = this.ctx.createPattern(c, 'repeat');
+  }
+
+  // ------------------------------------------------------------------ ввод
+  private buildInput(): PlayerInput {
+    const i = this.input;
+    const k = (c: string) => (i.down.has(c) ? 1 : 0);
+    const mx = k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft');
+    const my = k('KeyS') + k('ArrowDown') - k('KeyW') - k('ArrowUp');
+    const wx = this.cam.x + (i.mouseX - this.W / 2) / this.zoom;
+    const wy = this.cam.y + (i.mouseY - this.H / 2) / this.zoom;
+    return {
+      mx,
+      my,
+      aimX: wx,
+      aimY: wy,
+      space: i.btn('Space'),
+      shift: i.btn('ShiftLeft', 'ShiftRight'),
+      ctrl: i.btn('ControlLeft', 'ControlRight', 'KeyC'),
+      fire: { down: i.mouseDown, pressed: i.mousePressed, released: i.mouseReleased },
+      rest: i.btn('KeyG'),
+    };
+  }
+
+  // ------------------------------------------------------------------ кадр
+  private frame(ts: number) {
+    const raw = Math.min(0.05, (ts - this.last) / 1000);
+    this.last = ts;
+    this.time += raw;
+    this.resize();
+    this.hitStop = Math.max(0, this.hitStop - raw);
+    const scale = this.hitStop > 0 ? 0.1 : 1;
+    this.acc += raw * scale;
+    const step = 1 / 120;
+    const inp = this.buildInput();
+    let n = 0;
+    while (this.acc >= step && n < 8) {
+      this.update(step, inp);
+      // одноразовые события (нажатия) — только на первом шаге
+      inp.space = { ...inp.space, pressed: false, released: false };
+      inp.shift = { ...inp.shift, pressed: false, released: false };
+      inp.ctrl = { ...inp.ctrl, pressed: false, released: false };
+      inp.rest = { ...inp.rest, pressed: false, released: false };
+      inp.fire = { ...inp.fire, pressed: false, released: false };
+      this.acc -= step;
+      n++;
+    }
+    if (n === 8) this.acc = 0;
+    this.input.endFrame();
+    this.updateCamera(raw);
+    this.render();
+  }
+
+  private resize() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
+      this.canvas.width = Math.round(w * dpr);
+      this.canvas.height = Math.round(h * dpr);
+    }
+    this.W = w;
+    this.H = h;
+    this.zoom = clamp(Math.min(w / 1000, h / 640), 0.7, 2.2) * 1.55;
+  }
+
+  private update(dt: number, inp: PlayerInput) {
+    const p = this.player;
+    p.update(dt, inp, this.world);
+    this.field.update(dt, p.x, p.y, p.phase === 'rest', (d, fx, fy) => p.takeHit(d, fx, fy));
+    this.world.bolts = this.field.bolts;
+
+    // враги выталкивают игрока (заглушка)
+    for (const e of this.field.enemies) {
+      if (e.dead) continue;
+      const dx = p.x - e.x;
+      const dy = p.y - e.y;
+      const d = Math.hypot(dx, dy);
+      const min = e.r + CFG.body.radius;
+      if (d < min && d > 0.01) {
+        const k = (min - d) / d;
+        p.x += dx * k * 0.35;
+        p.y += dy * k * 0.35;
+        e.x -= dx * k * 0.65;
+        e.y -= dy * k * 0.65;
+      }
+    }
+
+    for (const ev of p.events) this.onEvent(ev);
+    this.updateTrail(dt);
+    this.updateParticles(dt);
+    this.trail.fade(dt);
+    this.shake = Math.max(0, this.shake - dt * 28);
+    this.label.t = Math.max(0, this.label.t - dt);
+  }
+
+  private onEvent(ev: GameEvent) {
+    switch (ev.type) {
+      case 'hit':
+        this.hitStop = Math.max(this.hitStop, 0.035 + Math.min(0.07, ev.power * 0.0016));
+        this.shake = Math.max(this.shake, 4 + Math.min(8, ev.power * 0.12));
+        for (let i = 0; i < 12; i++) this.spawn('blood', ev.x, ev.y, 80 + Math.random() * 280);
+        this.trail.splat(ev.x, ev.y, 5 + Math.random() * 5);
+        break;
+      case 'impact': {
+        const s = sat(ev.power / 2200);
+        this.shake = Math.max(this.shake, 2 + 9 * s);
+        for (let i = 0; i < 6 + 10 * s; i++) this.spawn('dust', ev.x, ev.y, 40 + Math.random() * 140 * (0.4 + s));
+        break;
+      }
+      case 'stuck':
+        this.hitStop = 0.12;
+        this.shake = 14;
+        this.say('МЕЧ ЗАСТРЯЛ В ЗЕМЛЕ');
+        for (let i = 0; i < 18; i++) this.spawn('dust', ev.x, ev.y, 60 + Math.random() * 220);
+        break;
+      case 'free':
+        this.shake = 6;
+        for (let i = 0; i < 10; i++) this.spawn('dust', ev.x, ev.y, 100 + Math.random() * 160);
+        break;
+      case 'pull':
+        this.shake = 3;
+        for (let i = 0; i < 4; i++) this.spawn('dust', ev.x, ev.y, 60 + Math.random() * 90);
+        break;
+      case 'parry':
+        this.hitStop = 0.08;
+        this.shake = 7;
+        this.say('ПАРИРОВАНО');
+        for (let i = 0; i < 14; i++) this.spawn('spark', ev.x, ev.y, 150 + Math.random() * 300);
+        break;
+      case 'block':
+        this.shake = 4;
+        for (let i = 0; i < 6; i++) this.spawn('spark', ev.x, ev.y, 100 + Math.random() * 150);
+        break;
+      case 'swing':
+        if (ev.label) this.say(ev.label);
+        break;
+      case 'lift':
+        this.say('МЕЧ НА ПЛЕЧЕ');
+        break;
+      case 'hurt':
+        this.shake = Math.max(this.shake, 6);
+        break;
+      case 'dash':
+        for (let i = 0; i < 5; i++) this.spawn('dust', ev.x, ev.y, 40 + Math.random() * 80);
+        break;
+      default:
+        break;
+    }
+  }
+
+  private say(t: string) {
+    this.label.text = t;
+    this.label.t = 1.1;
+  }
+
+  private spawn(kind: Particle['kind'], x: number, y: number, speed: number) {
+    const a = Math.random() * Math.PI * 2;
+    this.particles.push({
+      x,
+      y,
+      vx: Math.cos(a) * speed,
+      vy: Math.sin(a) * speed,
+      life: kind === 'dust' ? 0.5 + Math.random() * 0.5 : kind === 'spark' ? 0.2 + Math.random() * 0.25 : 0.25 + Math.random() * 0.35,
+      max: 1,
+      size: kind === 'dust' ? 2 + Math.random() * 3 : kind === 'spark' ? 1.5 : 1.5 + Math.random() * 2,
+      kind,
+    });
+    const q = this.particles[this.particles.length - 1];
+    q.max = q.life;
+  }
+
+  private updateParticles(dt: number) {
+    for (const q of this.particles) {
+      q.life -= dt;
+      q.x += q.vx * dt;
+      q.y += q.vy * dt;
+      const f = Math.exp(-(q.kind === 'spark' ? 3 : 5) * dt);
+      q.vx *= f;
+      q.vy *= f;
+      if (q.life <= 0 && q.kind === 'blood') this.trail.splat(q.x, q.y, q.size * (0.6 + Math.random() * 0.5));
+    }
+    this.particles = this.particles.filter((q) => q.life > 0);
+    if (this.particles.length > 400) this.particles.splice(0, this.particles.length - 400);
+  }
+
+  // ------------------------------------------------------------------ след меча
+  private updateTrail(dt: number) {
+    const p = this.player;
+    const sw = p.sword;
+    if (sw.pinned || !sw.onGround) {
+      this.trail.breakLine();
+      return;
+    }
+    const tip = sw.tip;
+    const moved = Math.hypot(tip.x - this.lastTip.x, tip.y - this.lastTip.y);
+    this.lastTip = { x: tip.x, y: tip.y };
+    const lat = Math.abs(sw.slipLat);
+    const impact = sat(sw.impactSpeed / 1800);
+    const swinging = p.phase === 'swing' || p.phase === 'follow';
+    // ширина: ходьба → тонкий; поворот и боковое скольжение → шире; удар → широкая борозда
+    const width =
+      3.6 +
+      Math.min(lat, 900) * 0.011 +
+      Math.abs(p.hipVel) * 0.6 +
+      (swinging ? 1.6 * sat(sw.omegaMag / 8) : 0) +
+      impact * 8;
+    // глубина (непрозрачность)
+    const alpha = clamp(0.3 + 0.28 * sat(lat / 500) + 0.5 * impact + (swinging ? 0.1 : 0), 0.15, 0.95);
+    if (moved > 0.2 || impact > 0.05) this.trail.segment(tip.x, tip.y, width, alpha, p.dirt, lat > 160);
+    if (sw.impactSpeed > 260) this.trail.crater(tip.x, tip.y, 5 + 12 * impact, p.dirt);
+    // кровь стирается о землю, оставляя красный след
+    if (p.dirt > 0.25 && moved > 0) p.dirt = Math.max(0, p.dirt - moved * 0.00022);
+    void dt;
+  }
+
+  // ------------------------------------------------------------------ камера
+  private updateCamera(dt: number) {
+    const p = this.player;
+    const tx = p.x + (p.pose ? (this.input.mouseX - this.W / 2) / this.zoom * 0.18 : 0);
+    const ty = p.y + (p.pose ? (this.input.mouseY - this.H / 2) / this.zoom * 0.18 : 0);
+    this.cam.x += (tx - this.cam.x) * damp(6, dt);
+    this.cam.y += (ty - this.cam.y) * damp(6, dt);
+    const hw = this.W / 2 / this.zoom;
+    const hh = this.H / 2 / this.zoom;
+    if (hw * 2 < CFG.world.w) this.cam.x = clamp(this.cam.x, hw, CFG.world.w - hw);
+    else this.cam.x = CFG.world.w / 2;
+    if (hh * 2 < CFG.world.h) this.cam.y = clamp(this.cam.y, hh, CFG.world.h - hh);
+    else this.cam.y = CFG.world.h / 2;
+  }
+
+  // ------------------------------------------------------------------ рендер
+  private render() {
+    const c = this.ctx;
+    const dpr = this.canvas.width / Math.max(1, this.W);
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.fillStyle = '#0b0a0d';
+    c.fillRect(0, 0, this.W, this.H);
+
+    c.save();
+    const sx = (Math.random() - 0.5) * this.shake;
+    const sy = (Math.random() - 0.5) * this.shake;
+    c.translate(this.W / 2 + sx, this.H / 2 + sy);
+    c.scale(this.zoom, this.zoom);
+    c.translate(-this.cam.x, -this.cam.y);
+
+    // земля
+    if (this.groundPat) {
+      c.fillStyle = this.groundPat;
+      c.fillRect(0, 0, CFG.world.w, CFG.world.h);
+    }
+    c.strokeStyle = 'rgba(255,255,255,0.025)';
+    c.lineWidth = 1;
+    c.beginPath();
+    for (let x = 0; x <= CFG.world.w; x += 160) {
+      c.moveTo(x, 0);
+      c.lineTo(x, CFG.world.h);
+    }
+    for (let y = 0; y <= CFG.world.h; y += 160) {
+      c.moveTo(0, y);
+      c.lineTo(CFG.world.w, y);
+    }
+    c.stroke();
+    c.strokeStyle = '#3b3340';
+    c.lineWidth = 8;
+    c.strokeRect(0, 0, CFG.world.w, CFG.world.h);
+
+    // следы
+    c.drawImage(this.trail.canvas, 0, 0);
+
+    this.drawEnemies(c);
+    this.drawBolts(c);
+    drawPlayer(c, this.player);
+    drawPreview(c, this.player);
+    this.drawParticles(c);
+    c.restore();
+
+    this.drawHUD(c);
+  }
+
+  private drawEnemies(c: CanvasRenderingContext2D) {
+    // STUB: манекены вместо врагов
+    for (const e of this.field.enemies) {
+      if (e.dead) continue;
+      c.fillStyle = 'rgba(0,0,0,0.3)';
+      c.beginPath();
+      c.ellipse(e.x + 3, e.y + 4, e.r + 3, e.r, 0, 0, Math.PI * 2);
+      c.fill();
+      const flash = e.flash > 0;
+      c.fillStyle = flash ? '#ffffff' : e.kind === 'archer' ? '#5a3a6a' : '#6a3a34';
+      c.strokeStyle = '#1a0f10';
+      c.lineWidth = 2.5;
+      c.beginPath();
+      c.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+      c.fillStyle = '#d8c9a8';
+      c.beginPath();
+      c.arc(e.x + Math.cos(e.face) * 7, e.y + Math.sin(e.face) * 7, 4, 0, Math.PI * 2);
+      c.fill();
+      if (e.stun > 0) {
+        c.strokeStyle = 'rgba(255,230,120,0.9)';
+        c.lineWidth = 2;
+        c.setLineDash([4, 4]);
+        c.beginPath();
+        c.arc(e.x, e.y, e.r + 6, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+      }
+      if (e.hp < e.maxHp) {
+        c.fillStyle = 'rgba(0,0,0,0.6)';
+        c.fillRect(e.x - 18, e.y - e.r - 12, 36, 5);
+        c.fillStyle = '#c33';
+        c.fillRect(e.x - 18, e.y - e.r - 12, 36 * Math.max(0, e.hp / e.maxHp), 5);
+      }
+    }
+  }
+
+  private drawBolts(c: CanvasRenderingContext2D) {
+    for (const b of this.field.bolts) {
+      const a = Math.atan2(b.vy, b.vx);
+      c.save();
+      c.translate(b.x, b.y);
+      c.rotate(a);
+      c.globalAlpha = b.stuck > 0 ? clamp(b.stuck, 0, 1) : 1;
+      c.strokeStyle = b.owner === 'player' ? '#d8c08a' : '#d86a5a';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(-10, 0);
+      c.lineTo(5, 0);
+      c.stroke();
+      c.fillStyle = '#ddd';
+      c.beginPath();
+      c.moveTo(9, 0);
+      c.lineTo(4, -2.5);
+      c.lineTo(4, 2.5);
+      c.fill();
+      c.restore();
+    }
+  }
+
+  private drawParticles(c: CanvasRenderingContext2D) {
+    for (const q of this.particles) {
+      const k = q.life / q.max;
+      if (q.kind === 'blood') c.fillStyle = `rgba(150,10,14,${0.4 + 0.6 * k})`;
+      else if (q.kind === 'spark') c.fillStyle = `rgba(255,${200 + 40 * k},120,${k})`;
+      else c.fillStyle = `rgba(120,110,100,${0.45 * k})`;
+      c.beginPath();
+      c.arc(q.x, q.y, q.size * (q.kind === 'dust' ? 1.5 - 0.5 * k : 1), 0, Math.PI * 2);
+      c.fill();
+    }
+  }
+
+  // ------------------------------------------------------------------ HUD
+  private bar(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, v: number, col: string, bg = 'rgba(0,0,0,0.55)') {
+    c.fillStyle = bg;
+    c.fillRect(x, y, w, h);
+    c.fillStyle = col;
+    c.fillRect(x, y, w * clamp(v, 0, 1), h);
+    c.strokeStyle = 'rgba(255,255,255,0.18)';
+    c.lineWidth = 1;
+    c.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  }
+
+  private drawHUD(c: CanvasRenderingContext2D) {
+    const p = this.player;
+    c.save();
+    c.font = '11px ui-monospace, monospace';
+    c.textAlign = 'left';
+    const x = 18;
+    let y = 18;
+    this.bar(c, x, y, 260, 14, p.hp / CFG.hpMax, '#b8322f');
+    c.fillStyle = '#fff';
+    c.fillText('HP', x + 6, y + 11);
+    y += 20;
+    const low = p.tired;
+    this.bar(c, x, y, 260, 14, p.stamina / CFG.stamina.max, low ? '#c97b2a' : '#7ec850');
+    c.fillStyle = '#10200a';
+    c.fillText('ВЫНОСЛИВОСТЬ', x + 6, y + 11);
+    y += 16;
+    // второй уровень выносливости (только отдых): +25% скорости и силы
+    this.bar(c, x, y, 260, 6, p.stamina2 / 100, p.buffT > 0 ? '#5fe3ff' : '#2a8fb0');
+    if (p.buffT > 0) {
+      c.fillStyle = '#9ff0ff';
+      c.fillText('+25% СКОРОСТЬ И СИЛА', x + 266, y + 7);
+    }
+    y += 14;
+    // STUB: шкала ярости (заполняется от получения/нанесения урона и отдыха, эффекта пока нет)
+    this.bar(c, x, y, 260, 10, p.rage / CFG.rageMax, '#d9791c');
+    c.fillStyle = '#fff';
+    c.fillText('ЯРОСТЬ (заглушка)', x + 6, y + 9);
+
+    // состояние
+    const flags: string[] = [PHASE_RU[p.phase] ?? p.phase];
+    if (p.twoHand) flags.push('2 РУКИ');
+    if (p.carry === 'shoulder') flags.push('НА ПЛЕЧЕ');
+    if (p.blocking) flags.push(p.blockT < 0.28 ? 'БЛОК · ПАРИРОВАНИЕ' : 'БЛОК');
+    if (p.braking) flags.push('ТОРМОЗ');
+    if (p.flat) flags.push('ПЛАШМЯ');
+    if (p.dashBonusT > 0) flags.push('РЫВОК ×1.5');
+    if (p.liftArm > 0 && p.carry === 'ground') flags.push('шаг назад → на плечо');
+    c.textAlign = 'right';
+    c.fillStyle = 'rgba(255,255,255,0.85)';
+    c.font = 'bold 12px ui-monospace, monospace';
+    c.fillText(flags.join('  ·  '), this.W - 18, 28);
+    if (this.field.ringFormed && p.phase === 'rest') {
+      const left = Math.max(0, CFG.rest.ringDelay - this.field.ringTimer);
+      c.fillStyle = '#ff7a6a';
+      c.fillText(`КРУГ СОМКНУЛСЯ — нападение через ${left.toFixed(1)}с (заглушка)`, this.W - 18, 46);
+    }
+
+    // застрял
+    if (p.stuck && p.stuck.kind === 'stuck') {
+      c.textAlign = 'center';
+      c.font = 'bold 16px ui-monospace, monospace';
+      c.fillStyle = '#ffd66b';
+      c.fillText(`ДЁРГАЙ ПРОБЕЛ: ${p.stuck.taps} / ${p.stuck.need}`, this.W / 2, this.H - 90);
+      this.bar(c, this.W / 2 - 100, this.H - 80, 200, 8, p.stuck.taps / p.stuck.need, '#ffd66b');
+    }
+    // всплывающая подпись удара
+    if (this.label.t > 0) {
+      c.textAlign = 'center';
+      c.font = 'bold 20px ui-monospace, monospace';
+      c.fillStyle = `rgba(255,240,210,${Math.min(1, this.label.t * 2)})`;
+      c.fillText(this.label.text, this.W / 2, 64);
+    }
+
+    c.textAlign = 'left';
+    c.font = '11px ui-monospace, monospace';
+    c.fillStyle = 'rgba(255,255,255,0.45)';
+    c.fillText('H — управление · F3 — отладка', 18, this.H - 14);
+
+    if (this.debug) {
+      const sw = p.sword;
+      const lines = [
+        `phase=${p.phase} carry=${p.carry} 2h=${p.twoHand}`,
+        `ω=${sw.omegaMag.toFixed(2)} rad/s  tip z=${sw.tip.z.toFixed(0)}  az=${((sw.azimuth * 180) / Math.PI).toFixed(0)}° el=${((sw.elevation * 180) / Math.PI).toFixed(0)}°`,
+        `v=${Math.hypot(p.vx, p.vy).toFixed(0)}  slipLat=${sw.slipLat.toFixed(0)}  impact=${sw.impactSpeed.toFixed(0)}`,
+        `charge=${p.charge.toFixed(2)}  power=${p.power(p.charge).toFixed(2)}  dirt=${p.dirt.toFixed(2)}  lean=${p.lean.toFixed(2)}`,
+      ];
+      c.fillStyle = 'rgba(0,0,0,0.5)';
+      c.fillRect(14, 120, 520, 16 * lines.length + 10);
+      c.fillStyle = '#9fe';
+      lines.forEach((l, i) => c.fillText(l, 20, 136 + i * 16));
+    }
+    c.restore();
+  }
+}
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\input.ts ===
+import type { Btn } from './player';
+
+export class Input {
+  down = new Set<string>();
+  pressed = new Set<string>();
+  released = new Set<string>();
+  mouseX = 0;
+  mouseY = 0;
+  mouseDown = false;
+  mousePressed = false;
+  mouseReleased = false;
+  private cleanup: (() => void)[] = [];
+
+  attach(el: HTMLElement) {
+    const kd = (e: KeyboardEvent) => {
+      if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'].includes(e.code)) e.preventDefault();
+      if (e.ctrlKey && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) e.preventDefault();
+      if (e.repeat) return;
+      if (!this.down.has(e.code)) this.pressed.add(e.code);
+      this.down.add(e.code);
+    };
+    const ku = (e: KeyboardEvent) => {
+      if (this.down.has(e.code)) this.released.add(e.code);
+      this.down.delete(e.code);
+    };
+    const md = (e: MouseEvent) => {
+      if (e.button === 0) {
+        this.mouseDown = true;
+        this.mousePressed = true;
+      }
+    };
+    const mu = (e: MouseEvent) => {
+      if (e.button === 0) {
+        this.mouseDown = false;
+        this.mouseReleased = true;
+      }
+    };
+    const mm = (e: MouseEvent) => {
+      const r = el.getBoundingClientRect();
+      this.mouseX = e.clientX - r.left;
+      this.mouseY = e.clientY - r.top;
+    };
+    const cm = (e: Event) => e.preventDefault();
+    const blur = () => {
+      for (const k of this.down) this.released.add(k);
+      this.down.clear();
+      this.mouseDown = false;
+    };
+    window.addEventListener('keydown', kd);
+    window.addEventListener('keyup', ku);
+    window.addEventListener('blur', blur);
+    el.addEventListener('mousedown', md);
+    window.addEventListener('mouseup', mu);
+    window.addEventListener('mousemove', mm);
+    el.addEventListener('contextmenu', cm);
+    this.cleanup.push(
+      () => window.removeEventListener('keydown', kd),
+      () => window.removeEventListener('keyup', ku),
+      () => window.removeEventListener('blur', blur),
+      () => el.removeEventListener('mousedown', md),
+      () => window.removeEventListener('mouseup', mu),
+      () => window.removeEventListener('mousemove', mm),
+      () => el.removeEventListener('contextmenu', cm),
+    );
+  }
+
+  detach() {
+    this.cleanup.forEach((f) => f());
+    this.cleanup = [];
+  }
+
+  btn(...codes: string[]): Btn {
+    return {
+      down: codes.some((c) => this.down.has(c)),
+      pressed: codes.some((c) => this.pressed.has(c)),
+      released: codes.some((c) => this.released.has(c)),
+    };
+  }
+
+  endFrame() {
+    this.pressed.clear();
+    this.released.clear();
+    this.mousePressed = false;
+    this.mouseReleased = false;
+  }
+}
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\math.ts ===
+// Математические помощники. Без зависимостей от DOM (чтобы можно было гонять симуляцию в node).
+
+export const PI = Math.PI;
+export const TAU = Math.PI * 2;
+
+export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+export const sat = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+export const wrapAngle = (a: number) => {
+  a = (a + PI) % TAU;
+  if (a < 0) a += TAU;
+  return a - PI;
+};
+export const angleDiff = (from: number, to: number) => wrapAngle(to - from);
+export const lerpAngle = (a: number, b: number, t: number) => a + angleDiff(a, b) * t;
+export const smoothstep = (a: number, b: number, v: number) => {
+  const t = sat((v - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+/** коэффициент экспоненциального сглаживания, не зависящий от fps */
+export const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
+export const approach = (v: number, target: number, maxDelta: number) =>
+  v < target ? Math.min(target, v + maxDelta) : Math.max(target, v - maxDelta);
+export const rand = (a: number, b: number) => a + Math.random() * (b - a);
+export const sign = (v: number) => (v < 0 ? -1 : 1);
+
+export interface V2 {
+  x: number;
+  y: number;
+}
+export interface V3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export const v3 = (x = 0, y = 0, z = 0): V3 => ({ x, y, z });
+export const add3 = (a: V3, b: V3): V3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
+export const sub3 = (a: V3, b: V3): V3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+export const mul3 = (a: V3, k: number): V3 => ({ x: a.x * k, y: a.y * k, z: a.z * k });
+export const dot3 = (a: V3, b: V3) => a.x * b.x + a.y * b.y + a.z * b.z;
+export const cross3 = (a: V3, b: V3): V3 => ({
+  x: a.y * b.z - a.z * b.y,
+  y: a.z * b.x - a.x * b.z,
+  z: a.x * b.y - a.y * b.x,
+});
+export const len3 = (a: V3) => Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+export const norm3 = (a: V3): V3 => {
+  const l = len3(a) || 1;
+  return { x: a.x / l, y: a.y / l, z: a.z / l };
+};
+export const clampLen3 = (a: V3, m: number): V3 => {
+  const l = len3(a);
+  return l > m && l > 1e-9 ? mul3(a, m / l) : a;
+};
+
+/** направление по азимуту и углу возвышения */
+export const dirAE = (az: number, e: number): V3 => ({
+  x: Math.cos(e) * Math.cos(az),
+  y: Math.cos(e) * Math.sin(az),
+  z: Math.sin(e),
+});
+
+/** ближайшая точка отрезка a-b к точке p, параметр t ограничен [t0,t1] */
+export function segClosest(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  t0 = 0,
+  t1 = 1,
+) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const l2 = dx * dx + dy * dy;
+  let t = l2 > 1e-9 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
+  t = clamp(t, t0, t1);
+  const cx = ax + dx * t;
+  const cy = ay + dy * t;
+  return { t, cx, cy, dist: Math.hypot(px - cx, py - cy) };
+}
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\player.ts ===
+// =====================================================================================
+//  ПЕРСОНАЖ  (без DOM — можно гонять в node)
+//
+//  Управление (см. Game/App): WASD ходьба · мышь прицел · ЛКМ арбалет · Пробел меч (тап / зажать / отпустить)
+//  Shift тап = рывок, Shift зажать = двуручный хват · Ctrl (в двуручном) блок · Ctrl при замахе = плашмя
+//  G = воткнуть меч и отдыхать
+//
+//  Всё, что помечено  STUB  — заглушка, которую надо потом заменить/уточнить.
+// =====================================================================================
+
+import { CFG } from './config';
+import { Sword, Muscle, makeMuscle, GripState } from './sword';
+import { Cape } from './cape';
+import { AttackPlan, AttackType, buildPlan, buildShift, classify, planEndSpeed } from './attacks';
+import type { Enemy, Bolt } from './enemies';
+import {
+  PI,
+  V2,
+  angleDiff,
+  clamp,
+  damp,
+  dirAE,
+  lerp,
+  lerpAngle,
+  sat,
+  sign,
+  smoothstep,
+  v3,
+} from './math';
+
+export interface Btn {
+  down: boolean;
+  pressed: boolean;
+  released: boolean;
+}
+export interface PlayerInput {
+  mx: number;
+  my: number;
+  aimX: number;
+  aimY: number;
+  space: Btn;
+  shift: Btn;
+  ctrl: Btn;
+  fire: Btn;
+  rest: Btn;
+}
+export interface WorldRef {
+  enemies: Enemy[];
+  bolts: Bolt[];
+  w: number;
+  h: number;
+}
+
+export type Phase =
+  | 'idle'
+  | 'charge'
+  | 'swing'
+  | 'follow'
+  | 'lift'
+  | 'drop'
+  | 'stuck'
+  | 'plant'
+  | 'rest';
+
+export interface GameEvent {
+  label?: string;
+  type: 'hit' | 'impact' | 'stuck' | 'free' | 'parry' | 'block' | 'shoot' | 'dash' | 'swing' | 'lift' | 'hurt' | 'pull';
+  x: number;
+  y: number;
+  power: number;
+}
+
+export interface Preview {
+  type: AttackType;
+  label: string;
+  pts: { x: number; y: number; z: number }[];
+  power: number;
+  charge: number;
+  risk: boolean;
+  dash: boolean;
+  twoHand: boolean;
+  flat: boolean;
+}
+
+export interface Pose {
+  bx: number;
+  by: number;
+  yaw: number;
+  squash: number;
+  headX: number;
+  headY: number;
+  headYaw: number;
+  sR: V2;
+  eR: V2;
+  hR: V2;
+  sL: V2;
+  eL: V2;
+  hL: V2;
+  xbow: { x: number; y: number; ang: number; show: boolean };
+}
+
+interface ActiveAttack {
+  plan: AttackPlan;
+  tau: number;
+  id: number;
+  power: number;
+  flat: boolean;
+  dash: boolean;
+}
+
+// ---- STUB: таблица положения правой руки по углу меча относительно корпуса (ψ: 0 = вперёд, ±π = назад, + = вправо).
+//      Это три «основных положения» с твоих набросков: меч справа-сзади, строго сзади, слева (рука поперёк тела)
+//      + промежуточные. [ψ, вперёд, вправо] в пикселях от центра торса. Подгони под свои спрайты.
+const HAND_TABLE: [number, number, number][] = [
+  [-PI, -34, 16], // меч строго сзади — рука вытянута назад
+  [-2.45, 2, -4], // слева-сзади (через левое плечо): рука поперёк тела
+  [-PI / 2, 14, -6], // влево
+  [0, 26, 10], // меч впереди
+  [PI / 2, 8, 30], // вправо
+  [2.45, -8, 28], // справа-сзади (через правое плечо)
+  [PI, -34, 16],
+];
+function handHome(psi: number): [number, number] {
+  for (let i = 0; i < HAND_TABLE.length - 1; i++) {
+    const a = HAND_TABLE[i];
+    const b = HAND_TABLE[i + 1];
+    if (psi >= a[0] && psi <= b[0]) {
+      const t = smoothstep(a[0], b[0], psi);
+      return [lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+    }
+  }
+  return [-34, 16];
+}
+
+function ik(sx: number, sy: number, tx: number, ty: number, l1: number, l2: number, px: number, py: number) {
+  let dx = tx - sx;
+  let dy = ty - sy;
+  const d0 = Math.hypot(dx, dy);
+  if (d0 < 1e-6) {
+    dx = 1;
+    dy = 0;
+  }
+  const d = Math.max(d0, 1e-6);
+  const maxd = l1 + l2 - 0.6;
+  const mind = Math.abs(l1 - l2) + 1.5;
+  const dd = clamp(d, mind, maxd);
+  const ux = dx / d;
+  const uy = dy / d;
+  const a = (l1 * l1 - l2 * l2 + dd * dd) / (2 * dd);
+  const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  const e1 = { x: sx + ux * a - uy * h, y: sy + uy * a + ux * h };
+  const e2 = { x: sx + ux * a + uy * h, y: sy + uy * a - ux * h };
+  const s1 = (e1.x - sx) * px + (e1.y - sy) * py;
+  const s2 = (e2.x - sx) * px + (e2.y - sy) * py;
+  return { e: s1 >= s2 ? e1 : e2, h: { x: sx + ux * dd, y: sy + uy * dd } };
+}
+
+const ZERO = v3();
+
+export class Player {
+  // ---- тело
+  x: number;
+  y: number;
+  vx = 0;
+  vy = 0;
+  hip = -PI / 2; // курс «бёдер» — к нему стремится корпус при ходьбе
+  hipVel = 0;
+  twist = 0; // доворот торса к концу меча
+  coil = 0;
+  yaw = -PI / 2; // курс торса (итог)
+  headYaw = -PI / 2;
+  armAim = -PI / 2;
+  stride = 0;
+  strideAmt = 0;
+  sit = 0;
+  recoil = 0;
+  flash = 0;
+
+  // ---- ресурсы
+  hp = CFG.hpMax;
+  stamina = CFG.stamina.max;
+  stamina2 = 0; // второй уровень выносливости (только отдых)
+  buffT = 0;
+  rage = 0; // STUB: шкала ярости (набирается от урона), эффекта пока нет
+  staminaDelay = 0;
+  exhaustT = 0;
+
+  // ---- состояние
+  phase: Phase = 'idle';
+  phaseT = 0;
+  carry: 'ground' | 'shoulder' = 'ground';
+  shoulderSide = 1;
+  lastSide = 1;
+  stanceBack = false;
+  twoHand = false;
+  shiftT = 0;
+  shiftPend = false;
+  ctrlDown = false;
+  blocking = false;
+  blockT = 0;
+  flat = false;
+  charge = 0;
+  chargeT = 0;
+  chargeAz = 0;
+  brakeLatched = false;
+  braking = false;
+  liftArm = 0;
+  dashT = 0;
+  dashCd = 0;
+  dashBonusT = 0;
+  dashDx = 0;
+  dashDy = 0;
+  shootCd = 0;
+  dirt = 0;
+  lean = 0;
+  attack: ActiveAttack | null = null;
+  swingId = 0;
+  stuck: { kind: 'stuck' | 'rest'; need: number; taps: number; level: number } | null = null;
+  tipHist: { x: number; y: number; z: number }[] = [];
+
+  // ---- рука/хват
+  hx: number;
+  hy: number;
+  hvx = 0;
+  hvy = 0;
+  gzCur = CFG.sword.gripHeight;
+  gzTarget = CFG.sword.gripHeight;
+  private pgz = CFG.sword.gripHeight;
+  private pgvz = 0;
+  private phx: number;
+  private phy: number;
+  private gripInit = false;
+  rFx = 0; // реакция меча на руку (сглаженная сила)
+  rFy = 0;
+  aGx = 0;
+  aGy = 0;
+  private vPrevX = 0;
+  private vPrevY = 0;
+
+  sword = new Sword();
+  cape = new Cape();
+  mu: Muscle = makeMuscle();
+  events: GameEvent[] = [];
+  preview: Preview | null = null;
+  pose!: Pose;
+  t = 0;
+
+  // ввод кадра
+  ix = 0;
+  iy = 0;
+  hasInput = false;
+  hasMove = false;
+  aimAz = 0;
+  moveAz = 0;
+
+  constructor(x: number, y: number) {
+    this.x = x;
+    this.y = y;
+    this.hx = x;
+    this.hy = y;
+    this.phx = x;
+    this.phy = y;
+    this.sword.reset(x, y, dirAE(this.hip + 2.45, -0.4));
+    this.sword.gx = x;
+    this.sword.gy = y;
+    this.computePose();
+  }
+
+  // ======================================================================== helpers
+  get tired() {
+    return this.stamina <= 0.5;
+  }
+  get isRest() {
+    return this.phase === 'rest' || this.phase === 'plant';
+  }
+  shoulderPos(side: number): V2 {
+    const f = Math.cos(this.yaw);
+    const s = Math.sin(this.yaw);
+    return {
+      x: this.x - f * 1 + -s * CFG.body.shoulderW * side,
+      y: this.y - s * 1 + f * CFG.body.shoulderW * side,
+    };
+  }
+  use(amount: number) {
+    this.stamina -= amount;
+    this.staminaDelay = CFG.stamina.regenDelay;
+    if (this.stamina <= 0) {
+      this.stamina = 0;
+      this.exhaustT = 1;
+    }
+  }
+  power(charge: number) {
+    let P = 0.25 + 0.75 * charge;
+    if (this.twoHand) P *= CFG.attack.twoHandPower;
+    if (this.dashBonusT > 0) P *= CFG.attack.dashPower;
+    if (this.buffT > 0) P *= CFG.attack.buffPower;
+    if (this.tired) P *= CFG.attack.tiredPower;
+    return P;
+  }
+  private ev(type: GameEvent['type'], x: number, y: number, power = 1) {
+    this.events.push({ type, x, y, power });
+  }
+
+  // ======================================================================== main update
+  update(dt: number, inp: PlayerInput, world: WorldRef) {
+    this.events.length = 0;
+    this.t += dt;
+    this.phaseT += dt;
+    this.vPrevX = this.vx;
+    this.vPrevY = this.vy;
+
+    this.liftArm = Math.max(0, this.liftArm - dt);
+    this.dashCd = Math.max(0, this.dashCd - dt);
+    this.dashBonusT = Math.max(0, this.dashBonusT - dt);
+    this.exhaustT = Math.max(0, this.exhaustT - dt);
+    this.staminaDelay = Math.max(0, this.staminaDelay - dt);
+    this.flash = Math.max(0, this.flash - dt);
+    this.recoil = Math.max(0, this.recoil - dt * 7);
+
+    const il = Math.hypot(inp.mx, inp.my);
+    this.ix = il > 0.01 ? inp.mx / il : 0;
+    this.iy = il > 0.01 ? inp.my / il : 0;
+    this.hasInput = il > 0.1;
+    this.aimAz = Math.atan2(inp.aimY - this.y, inp.aimX - this.x);
+    const spd = Math.hypot(this.vx, this.vy);
+    this.moveAz = this.hasInput ? Math.atan2(this.iy, this.ix) : spd > 45 ? Math.atan2(this.vy, this.vx) : this.hip;
+    this.hasMove = this.hasInput || spd > 45;
+
+    this.handleShift(dt, inp);
+    this.ctrlDown = inp.ctrl.down;
+    this.flat = this.twoHand && this.ctrlDown && (this.phase === 'charge' || this.phase === 'swing' || this.phase === 'follow');
+    this.blocking = this.twoHand && this.ctrlDown && this.phase === 'idle';
+    if (this.blocking) {
+      if (this.blockT === 0) {
+        // быстрый шаг «за лезвие»
+        this.vx -= Math.cos(this.aimAz) * 150;
+        this.vy -= Math.sin(this.aimAz) * 150;
+      }
+      this.blockT += dt;
+    } else this.blockT = 0;
+
+    if (inp.rest.pressed) this.toggleRest();
+    if (this.phase === 'rest' && (this.hasInput || inp.shift.pressed)) this.standUp();
+
+    this.handleSpace(dt, inp);
+    this.stepPhase(dt);
+    this.movement(dt);
+    this.yawUpdate(dt);
+    this.updateAim(dt);
+    this.handUpdate(dt);
+    this.swordStep(dt, world);
+    this.afterSword(dt, world);
+    this.crossbow(dt, inp, world);
+    this.deflectBolts(world);
+    this.resources(dt);
+
+    const swing = this.phase === 'swing' ? 0.9 : this.phase === 'follow' ? clamp(this.sword.omegaMag / 14, 0, 0.7) : 0;
+    this.cape.update(dt, this.x, this.y, this.yaw, this.vx, this.vy, this.hipVel, swing);
+
+    this.tipHist.push(this.sword.tip);
+    if (this.tipHist.length > 9) this.tipHist.shift();
+
+    // спрайт меча: чем сильнее поворот/боковое скольжение/взмах — тем «боковее»
+    const turn = Math.abs(this.hipVel) / 3.5;
+    const lat = Math.abs(this.sword.slipLat) / 500;
+    const azr = Math.abs(this.sword.omega.z) / 6;
+    const leanT = this.flat ? 1 : Math.max(turn, lat, azr);
+    this.lean += (clamp(leanT, 0, 1) - this.lean) * damp(9, dt);
+
+    this.computePose();
+    this.computePreview();
+  }
+
+  // ======================================================================== shift: рывок / двуручный хват
+  private handleShift(dt: number, inp: PlayerInput) {
+    const sh = inp.shift;
+    if (sh.pressed) {
+      this.shiftT = 0;
+      this.shiftPend = true;
+    }
+    if (sh.down) this.shiftT += dt;
+    this.twoHand = sh.down && this.shiftT > CFG.tapTime && this.phase !== 'plant';
+    if (sh.released && this.shiftPend) {
+      this.shiftPend = false;
+      if (this.shiftT <= CFG.tapTime) this.tryDash();
+    }
+    if (!sh.down && !sh.pressed) this.shiftPend = false;
+  }
+
+  private tryDash() {
+    if (this.dashCd > 0 || this.isRest || this.phase === 'stuck' || this.exhaustT > 0) return;
+    let dx = this.ix;
+    let dy = this.iy;
+    if (!this.hasInput) {
+      dx = Math.cos(this.hip);
+      dy = Math.sin(this.hip);
+    }
+    this.dashDx = dx;
+    this.dashDy = dy;
+    this.dashT = CFG.move.dashTime;
+    this.dashCd = CFG.move.dashCooldown;
+    this.dashBonusT = CFG.move.dashBonusTime;
+    this.use(CFG.stamina.dash);
+    this.cape.kick(-dx, -dy, 380);
+    this.ev('dash', this.x, this.y, 1);
+  }
+
+  // ======================================================================== пробел
+  private handleSpace(dt: number, inp: PlayerInput) {
+    const sp = inp.space;
+    if (sp.pressed) this.onSpacePress();
+    if (sp.released) this.onSpaceRelease();
+    this.braking = sp.down && this.brakeLatched && (this.phase === 'swing' || this.phase === 'follow');
+    if (this.braking) this.use(CFG.stamina.brake * dt);
+    if (!sp.down) this.brakeLatched = false;
+  }
+
+  private onSpacePress() {
+    switch (this.phase) {
+      case 'rest':
+        this.standUp();
+        return;
+      case 'stuck':
+        this.pullTap();
+        return;
+      case 'swing':
+        this.brakeLatched = true;
+        return;
+      case 'follow':
+        if (this.sword.omegaMag > 2.5) {
+          this.brakeLatched = true;
+          return;
+        }
+        this.phase = 'idle';
+        this.startCharge();
+        return;
+      case 'idle':
+        if (this.exhaustT > 0 && this.stamina < 5) return;
+        this.startCharge();
+        return;
+      default:
+        return;
+    }
+  }
+
+  private onSpaceRelease() {
+    this.brakeLatched = false;
+    if (this.phase === 'charge') {
+      if (this.chargeT < CFG.tapTime) this.doTap();
+      else this.releaseAttack();
+    }
+  }
+
+  private startCharge() {
+    this.phase = 'charge';
+    this.phaseT = 0;
+    this.chargeT = 0;
+    this.charge = 0;
+    this.chargeAz = this.sword.azimuth;
+  }
+
+  private doTap() {
+    this.phase = 'idle';
+    this.phaseT = 0;
+    if (this.carry === 'shoulder') {
+      // тап на плече — сбросить меч на землю
+      this.carry = 'ground';
+      this.phase = 'drop';
+      return;
+    }
+    this.liftArm = CFG.liftWindow;
+    this.use(CFG.stamina.tapShift);
+    const sw = this.sword;
+    // Если идём на меч (шаг назад) или от него вперёд — тап только «взводит» закидывание на плечо, без взмаха.
+    const rel = this.hasMove ? Math.abs(angleDiff(sw.azimuth, this.moveAz)) : 1.5;
+    const intendLift = this.hasMove && (rel < 1.1 || rel > 2.3);
+    if (!intendLift) {
+      const plan = buildShift(sw.azimuth, this.hip, this.lastSide);
+      this.attack = { plan, tau: 0, id: ++this.swingId, power: 0.25, flat: false, dash: false };
+      this.phase = 'swing';
+      this.phaseT = 0;
+      this.hipVel += plan.yawKick;
+      this.ev('swing', this.x, this.y, 0.2);
+    }
+  }
+
+  private planAttack(charge: number): { plan: AttackPlan; P: number } {
+    const sw = this.sword;
+    const fromShoulder = this.carry === 'shoulder';
+    const md = this.hasMove ? this.moveAz : this.hip;
+    const P = this.power(charge);
+    const sf = clamp(0.5 + 0.5 * P, 0.62, 1.8);
+    const az0 = sw.azimuth;
+    const type = classify(az0, md, fromShoulder, this.hasMove, this.hip);
+    const plan = buildPlan(type, {
+      az0,
+      E0: sw.elevation,
+      md,
+      yaw: this.hip,
+      sf,
+      power: P,
+      fromShoulder,
+      lastSide: this.lastSide,
+      gz0: this.gzCur,
+    });
+    return { plan, P };
+  }
+
+  private releaseAttack() {
+    const { plan, P } = this.planAttack(this.charge);
+    const shoulder = this.carry === 'shoulder';
+    const cost = (CFG.stamina.swingBase + CFG.stamina.swingCharge * this.charge) / (this.twoHand ? CFG.stamina.twoHandCostDiv : 1);
+    this.use(cost);
+    this.attack = {
+      plan,
+      tau: 0,
+      id: ++this.swingId,
+      power: P,
+      flat: this.flat,
+      dash: this.dashBonusT > 0,
+    };
+    this.phase = 'swing';
+    this.phaseT = 0;
+    this.hipVel += plan.yawKick;
+    const dx = Math.cos(plan.md);
+    const dy = Math.sin(plan.md);
+    const lunge = plan.lunge * (plan.type === 'thrust' ? 1 : 0.8);
+    this.vx += dx * lunge;
+    this.vy += dy * lunge;
+    this.cape.kick(-dx, -dy, 300 + 200 * P);
+    if (shoulder) {
+      this.carry = 'ground';
+    }
+    // после удара сторона стойки — по направлению взмаха
+    if (plan.type === 'slash') this.lastSide = sign(-plan.sweep);
+    this.ev('swing', this.x, this.y, P);
+    this.events[this.events.length - 1].label = plan.label + (this.attack.dash ? ' + РЫВОК' : '') + (this.flat ? ' (ПЛАШМЯ)' : '');
+  }
+
+  // ======================================================================== застрял / вытаскивание
+  private enterStuck(vn: number) {
+    const sw = this.sword;
+    const level = sat((vn - CFG.sword.stickSpeed) / (CFG.sword.stickMax - CFG.sword.stickSpeed));
+    const tip = sw.tip;
+    sw.pin(tip.x, tip.y, -(0.75 + 0.45 * level));
+    this.stuck = { kind: 'stuck', need: 1 + Math.round(level * 9), taps: 0, level };
+    this.phase = 'stuck';
+    this.phaseT = 0;
+    this.attack = null;
+    this.vx *= 0.2;
+    this.vy *= 0.2;
+    this.hipVel *= 0.3;
+    this.ev('stuck', tip.x, tip.y, level);
+  }
+
+  private pullTap() {
+    if (!this.stuck) return;
+    this.stuck.taps++;
+    this.sword.wobble = 1;
+    this.use(CFG.stamina.pullTap);
+    const tip = this.sword.tip;
+    this.ev('pull', tip.x, tip.y, 0.3);
+    this.vx -= Math.cos(this.hip) * 30;
+    this.vy -= Math.sin(this.hip) * 30;
+    if (this.stuck.taps >= this.stuck.need) this.freeSword();
+  }
+
+  private freeSword() {
+    const sw = this.sword;
+    sw.unpin();
+    // меч вырывается: небольшой подброс и вращение
+    sw.d = dirAE(sw.azimuth, Math.min(0.5, sw.elevation + 0.7));
+    const k = sign(Math.sin(this.t * 7));
+    sw.omega = { x: 0, y: 0, z: 4.5 * k };
+    this.stuck = null;
+    this.phase = 'follow';
+    this.phaseT = 0;
+    this.ev('free', sw.tip.x, sw.tip.y, 1);
+  }
+
+  // ======================================================================== отдых (G)
+  private toggleRest() {
+    if (this.phase === 'rest') {
+      this.standUp();
+      return;
+    }
+    if (this.phase === 'idle' || this.phase === 'follow') {
+      this.phase = 'plant';
+      this.phaseT = 0;
+      this.carry = 'ground';
+      this.attack = null;
+      this.liftArm = 0;
+    }
+  }
+
+  private standUp() {
+    this.sword.unpin();
+    this.stuck = null;
+    this.phase = 'follow';
+    this.phaseT = 0;
+    this.sword.omega = v3();
+  }
+
+  // ======================================================================== фазы: команды мышцам
+  private setMuscle(
+    az: number,
+    E: number,
+    kv: number,
+    kd: number,
+    maxA: number,
+    gcomp: number,
+    fric = 1,
+    brake = 0,
+    canStick = false,
+  ) {
+    const m = this.mu;
+    m.active = true;
+    m.target = dirAE(az, E);
+    m.targetOmega = ZERO;
+    m.kv = kv;
+    m.kd = kd;
+    m.maxAlpha = maxA;
+    m.gravityComp = gcomp;
+    m.frictionScale = fric;
+    m.brake = brake;
+    m.canStick = canStick;
+  }
+
+  /** ближайшая «основная» стойка на земле: справа-сзади / строго сзади / слева-сзади */
+  private stanceTarget(): number {
+    const psi = angleDiff(this.hip, this.sword.azimuth);
+    const a = Math.abs(psi);
+    if (this.stanceBack) {
+      if (a < 2.7) this.stanceBack = false;
+    } else if (a > 2.95) this.stanceBack = true;
+    if (this.stanceBack) return PI;
+    const sd = a < 0.15 ? this.lastSide : sign(psi);
+    this.lastSide = sd;
+    return sd * 2.45;
+  }
+
+  private stepPhase(dt: number) {
+    const sw = this.sword;
+    const mu = this.mu;
+    mu.active = false;
+    mu.brake = 0;
+    mu.frictionScale = 1;
+    mu.canStick = false;
+    mu.targetOmega = ZERO;
+    const base = CFG.sword.gripHeight;
+    this.gzTarget = base;
+
+    switch (this.phase) {
+      case 'idle': {
+        if (this.blocking) {
+          this.use(CFG.stamina.block * dt);
+          if (this.carry === 'ground') {
+            const side = sign(angleDiff(this.aimAz, sw.azimuth));
+            this.setMuscle(this.aimAz + side * PI / 2, 0.22, 20, 30, 130, 1);
+            this.gzTarget = 62;
+          } else {
+            this.setMuscle(this.aimAz, 1.15, 20, 30, 130, 1);
+            this.gzTarget = 80;
+          }
+        } else if (this.carry === 'shoulder') {
+          this.use(CFG.stamina.shoulderCarry * dt);
+          const sway = Math.sin(this.t * 6.5) * 0.04 * this.strideAmt;
+          // STUB: поза меча на плече (возвышение 0.66 рад, азимут ±146° от корпуса) — подогнать под будущий спрайт
+          this.setMuscle(this.hip + this.shoulderSide * 2.55 + sway, 0.66, 14, 24, 85, 1);
+          this.gzTarget = 62;
+        } else {
+          const psi = this.stanceTarget();
+          this.setMuscle(this.hip + psi, -0.42, 5.5, 9, 15, 0);
+        }
+        break;
+      }
+      case 'charge': {
+        const rate =
+          (1 / CFG.charge.fullTime) * (this.twoHand ? CFG.charge.twoHandMul : 1) * (this.buffT > 0 ? CFG.move.buffMul : 1);
+        this.chargeT += dt;
+        this.charge = this.tired ? this.charge : sat(this.charge + dt * rate * (this.chargeT > 0.06 ? 1 : 0));
+        const cost = (CFG.stamina.chargeHold + CFG.stamina.chargeHoldMax * this.charge) * dt;
+        this.use(cost / (this.twoHand ? CFG.stamina.twoHandCostDiv : 1));
+        if (this.stamina <= 0 && this.chargeT > 0.25) {
+          this.releaseAttack();
+          break;
+        }
+        const c = this.charge;
+        const sh = this.carry === 'shoulder';
+        // «послушный» меч: чем больше заряд, тем жёстче мышцы; азимут фиксируется в мире (можно ходить вокруг меча)
+        const E = sh ? 0.66 + 0.5 * c : -0.42 + 0.62 * c;
+        this.setMuscle(
+          this.chargeAz,
+          E,
+          8 + 8 * c,
+          14 + 14 * c,
+          (30 + 90 * c) * (this.twoHand ? 1.4 : 1),
+          c > 0.1 ? 1 : 0.4,
+          1 - 0.8 * c,
+        );
+        this.gzTarget = (sh ? 62 : base) + (sh ? 10 : 14) * c;
+        break;
+      }
+      case 'swing': {
+        const a = this.attack;
+        if (!a) {
+          this.phase = 'follow';
+          this.phaseT = 0;
+          break;
+        }
+        const br = this.braking ? 0.33 : 1;
+        a.tau += (dt * br) / a.plan.T;
+        const tau = Math.min(a.tau, 1);
+        mu.active = true;
+        mu.target = a.plan.sample(tau);
+        const w = a.plan.omegaAt(tau);
+        mu.targetOmega = { x: w.x * br, y: w.y * br, z: w.z * br };
+        mu.kv = 16;
+        mu.kd = 28;
+        mu.maxAlpha = 95 * (0.7 + 0.3 * clamp(a.power, 0, 2.5)) * (this.tired ? 0.6 : 1);
+        mu.gravityComp = 1;
+        mu.frictionScale = 0.7;
+        mu.canStick = true;
+        this.gzTarget = a.plan.gz(tau);
+        if (a.tau >= 1) {
+          this.phase = 'follow';
+          this.phaseT = 0;
+        }
+        break;
+      }
+      case 'follow': {
+        const rec = sat(this.phaseT / 0.55);
+        const psi = this.stanceTarget();
+        this.setMuscle(this.hip + psi, -0.42, 5, 9, 10 + 34 * rec, 0.35, 1, this.braking ? 1 : 0, this.phaseT < 0.6);
+        if ((sw.omegaMag < 1.4 && this.phaseT > 0.3) || this.phaseT > 2.2) {
+          this.phase = 'idle';
+          this.phaseT = 0;
+          this.attack = null;
+        }
+        break;
+      }
+      case 'lift': {
+        this.setMuscle(this.hip + this.shoulderSide * 2.55, 0.66, 14, 24, 85, 1);
+        this.gzTarget = 62;
+        if (this.phaseT > 0.45) {
+          this.carry = 'shoulder';
+          this.phase = 'idle';
+          this.phaseT = 0;
+        }
+        break;
+      }
+      case 'drop': {
+        this.gzTarget = base;
+        // мышцы отпущены — меч падает под собственным весом
+        if (this.phaseT > 0.6) {
+          this.phase = 'idle';
+          this.phaseT = 0;
+        }
+        break;
+      }
+      case 'plant': {
+        // втыкаем меч перед собой: почти вертикально, остриём вперёд-вниз
+        this.setMuscle(this.yaw, -1.15, 10, 18, 90, 1);
+        this.gzTarget = sw.L * Math.sin(1.15);
+        this.vx *= Math.exp(-8 * dt);
+        this.vy *= Math.exp(-8 * dt);
+        if (this.phaseT > 0.55) {
+          const tip = sw.tip;
+          sw.pin(tip.x, tip.y);
+          this.stuck = { kind: 'rest', need: 0, taps: 0, level: 0 };
+          this.phase = 'rest';
+          this.phaseT = 0;
+        }
+        break;
+      }
+      case 'rest': {
+        this.vx *= Math.exp(-10 * dt);
+        this.vy *= Math.exp(-10 * dt);
+        break;
+      }
+      case 'stuck':
+        break;
+    }
+    this.sit += ((this.isRest ? 1 : 0) - this.sit) * damp(7, dt);
+  }
+
+  // ======================================================================== движение
+  private movement(dt: number) {
+    const sw = this.sword;
+    let m = 1;
+    const ph = this.phase;
+    if (this.twoHand) m *= CFG.move.twoHandSlow;
+    if (ph === 'charge') m *= 1 - 0.4 * this.charge;
+    else if (ph === 'swing') m *= 0.5;
+    else if (ph === 'follow' && sw.omegaMag > 4) m *= 0.8;
+    else if (ph === 'stuck') m *= 0.5;
+    else if (ph === 'rest' || ph === 'plant') m = 0;
+    if (this.carry === 'shoulder') m *= 0.95;
+    else if (ph === 'idle' || ph === 'charge') m *= 0.93; // волочит меч
+    if (this.blocking) m *= 0.45;
+    if (this.tired) m *= 0.75;
+    if (this.buffT > 0) m *= CFG.move.buffMul;
+    const maxSp = CFG.move.walk * m;
+
+    if (this.dashT > 0) {
+      const f = this.dashT / CFG.move.dashTime;
+      const sp = CFG.move.dashSpeed * (0.25 + 0.75 * f * f);
+      const tx = this.dashDx * sp;
+      const ty = this.dashDy * sp;
+      let dx = tx - this.vx;
+      let dy = ty - this.vy;
+      const l = Math.hypot(dx, dy);
+      const lim = 15000 * dt;
+      if (l > lim) {
+        dx *= lim / l;
+        dy *= lim / l;
+      }
+      this.vx += dx;
+      this.vy += dy;
+      this.dashT -= dt;
+      this.hip = lerpAngle(this.hip, Math.atan2(this.dashDy, this.dashDx), damp(12, dt));
+    } else {
+      const tx = this.ix * maxSp;
+      const ty = this.iy * maxSp;
+      let dx = tx - this.vx;
+      let dy = ty - this.vy;
+      const l = Math.hypot(dx, dy);
+      const acc = Math.hypot(tx, ty) > Math.hypot(this.vx, this.vy) ? CFG.move.accel : CFG.move.decel;
+      // пока меч раскручен и не заторможен — контроль над телом слабый: инерция меча уносит персонажа
+      const wild = ph === 'swing' || ph === 'follow' ? sat((sw.omegaMag - 2) / 8) : 0;
+      const lim = acc * dt * (1 - 0.8 * wild);
+      if (l > lim) {
+        dx *= lim / l;
+        dy *= lim / l;
+      }
+      this.vx += dx;
+      this.vy += dy;
+    }
+    // ускорение хвата (без реакции меча) — это и заставляет меч «отставать»
+    this.aGx = clamp((this.vx - this.vPrevX) / dt, -9000, 9000);
+    this.aGy = clamp((this.vy - this.vPrevY) / dt, -9000, 9000);
+
+    const spd = Math.hypot(this.vx, this.vy);
+    this.strideAmt += (clamp(spd / 160, 0, 1.4) - this.strideAmt) * damp(8, dt);
+    this.stride += spd * dt * 0.045;
+  }
+
+  private yawUpdate(dt: number) {
+    const ph = this.phase;
+    let target: number | null = null;
+    let kp = 70;
+    if (ph === 'rest' || ph === 'plant') target = null;
+    else if (this.blocking) {
+      target = this.aimAz;
+      kp = 90;
+    } else if (ph === 'swing') target = null;
+    else if (this.liftArm > 0 && this.carry === 'ground') target = null; // отступаем назад к мечу, не разворачиваясь
+    else if (this.hasMove && this.dashT <= 0) target = this.moveAz;
+
+    let acc = -(target !== null ? 14 : 7) * this.hipVel;
+    if (target !== null) acc += kp * angleDiff(this.hip, target);
+    // момент от силы меча на руке (реакция закручивает корпус)
+    const lx = this.hx - this.x;
+    const ly = this.hy - this.y;
+    const torque = lx * this.rFy - ly * this.rFx;
+    acc += clamp(torque * 0.0006, -40, 40);
+    this.hipVel = clamp(this.hipVel + acc * dt, -11, 11);
+    this.hip += this.hipVel * dt;
+
+    // корпус тяготеет к концу меча (только волочение по земле)
+    let twistT = 0;
+    let coilT = 0;
+    if (this.carry === 'ground' && !this.isRest && this.phase !== 'stuck') {
+      const delta = angleDiff(this.hip + PI, this.sword.azimuth);
+      twistT = clamp(delta * 0.35, -0.6, 0.6);
+    }
+    if (this.phase === 'charge' && this.preview) {
+      coilT = -sign(this.previewSweep()) * 0.5 * this.charge; // замах: корпус скручивается против удара
+    }
+    this.twist += (twistT - this.twist) * damp(9, dt);
+    this.coil += (coilT - this.coil) * damp(this.phase === 'charge' ? 8 : 22, dt);
+    const sway = Math.sin(this.stride) * 0.06 * this.strideAmt;
+    this.yaw = this.hip + this.twist + this.coil + sway;
+  }
+
+  private previewSweep(): number {
+    return this.lastPlanSweep;
+  }
+  private lastPlanSweep = 0;
+
+  private updateAim(dt: number) {
+    const rel = clamp(angleDiff(this.yaw, this.aimAz), -2.0, 2.0);
+    this.armAim = lerpAngle(this.armAim, this.yaw + rel, damp(18, dt));
+    // голова: в одноручном — в курсор; в двуручном — по движению/атаке
+    let ht = this.aimAz;
+    if (this.twoHand || this.isRest) {
+      if (this.phase === 'charge' || this.phase === 'swing') ht = this.attack ? this.attack.plan.md : this.moveAz;
+      else ht = this.hasMove ? this.moveAz : this.hip;
+    }
+    const r = clamp(angleDiff(this.yaw, ht), -1.45, 1.45);
+    this.headYaw = lerpAngle(this.headYaw, this.yaw + r, damp(16, dt));
+  }
+
+  // ======================================================================== рука / хват
+  private handUpdate(dt: number) {
+    const sw = this.sword;
+    const L = sw.L;
+    const f = Math.cos(this.yaw);
+    const s = Math.sin(this.yaw);
+    const rx = -s;
+    const ry = f;
+    const sR = this.shoulderPos(1);
+
+    if (sw.pinned) {
+      // рука на рукояти воткнутого меча
+      // рука плавно следует за рукоятью (меч «вкапывается», рукоять уезжает — без телепортов)
+      this.gzCur = -sw.d.z * L;
+      const k = damp(26, dt);
+      this.hx += (sw.pinned.x - sw.d.x * L - this.hx) * k;
+      this.hy += (sw.pinned.y - sw.d.y * L - this.hy) * k;
+      this.hvx = 0;
+      this.hvy = 0;
+    } else {
+      const rate = this.phase === 'swing' ? 30 : this.phase === 'plant' ? 9 : 13;
+      this.gzCur += (this.gzTarget - this.gzCur) * damp(rate, dt);
+
+      let hf: number;
+      let hr: number;
+      if (this.blocking) {
+        hf = 22;
+        hr = 4;
+      } else if (this.carry === 'shoulder' && this.phase !== 'swing') {
+        hf = 10 + (this.phase === 'charge' ? 4 : 0);
+        hr = this.shoulderSide * 12;
+      } else if (this.phase === 'lift') {
+        hf = 10;
+        hr = this.shoulderSide * 12;
+      } else if (this.phase === 'plant') {
+        hf = 24;
+        hr = 8;
+      } else {
+        const psi = angleDiff(this.yaw, sw.azimuth);
+        [hf, hr] = handHome(psi);
+        if (this.phase === 'charge') {
+          // поджимаем локти
+          hr *= 1 - 0.22 * this.charge;
+          hf *= 1 - 0.12 * this.charge;
+        }
+      }
+      // сила меча растягивает руку (не телепортирует: плавный следящий фильтр ниже)
+      const fm = Math.hypot(this.rFx, this.rFy);
+      const stretch = 20 * Math.tanh(fm / 2500);
+      const sx = fm > 1 ? (this.rFx / fm) * stretch : 0;
+      const sy = fm > 1 ? (this.rFy / fm) * stretch : 0;
+      const tx = this.x + f * hf + rx * hr + sx;
+      const ty = this.y + s * hf + ry * hr + sy;
+      // критически демпфированная пружина — рука никогда не «залипает» и не скачет
+      const w = this.phase === 'swing' ? 30 : 22;
+      this.hvx += ((tx - this.hx) * w * w - 2 * w * this.hvx) * dt;
+      this.hvy += ((ty - this.hy) * w * w - 2 * w * this.hvy) * dt;
+      this.hx += this.hvx * dt;
+      this.hy += this.hvy * dt;
+      // предел вылета руки от плеча
+      let dx = this.hx - sR.x;
+      let dy = this.hy - sR.y;
+      const dist = Math.hypot(dx, dy);
+      const reach = CFG.body.reach;
+      if (dist > reach) {
+        dx /= dist;
+        dy /= dist;
+        this.hx = sR.x + dx * reach;
+        this.hy = sR.y + dy * reach;
+        const vr = this.hvx * dx + this.hvy * dy;
+        if (vr > 0) {
+          this.hvx -= dx * vr;
+          this.hvy -= dy * vr;
+        }
+      }
+    }
+  }
+
+  private makeGrip(dt: number): GripState & { x: number; y: number; z: number } {
+    if (!this.gripInit) {
+      this.phx = this.hx;
+      this.phy = this.hy;
+      this.pgz = this.gzCur;
+      this.gripInit = true;
+    }
+    let vx = (this.hx - this.phx) / dt;
+    let vy = (this.hy - this.phy) / dt;
+    const vl = Math.hypot(vx, vy);
+    if (vl > 2600) {
+      vx *= 2600 / vl;
+      vy *= 2600 / vl;
+    }
+    const vz = clamp((this.gzCur - this.pgz) / dt, -1500, 1500);
+    const az = clamp((vz - this.pgvz) / dt, -6000, 6000);
+    this.phx = this.hx;
+    this.phy = this.hy;
+    this.pgz = this.gzCur;
+    this.pgvz = vz;
+    return { x: this.hx, y: this.hy, z: this.gzCur, vx, vy, vz, ax: this.aGx, ay: this.aGy, az };
+  }
+
+  private grip!: GripState & { x: number; y: number; z: number };
+
+  private swordStep(dt: number, world: WorldRef) {
+    this.grip = this.makeGrip(dt);
+    const live = this.phase === 'swing' || this.phase === 'follow' || this.phase === 'stuck';
+    this.sword.step(dt, this.grip, this.mu, live ? (s) => this.hitTest(s, world) : undefined);
+  }
+
+  // ======================================================================== попадания клинком
+  private hitTest(s: Sword, world: WorldRef) {
+    if (s.pinned) return;
+    const ts = [0.42, 0.58, 0.74, 0.88, 1];
+    const P = this.attack?.power ?? 0.6;
+    const flat = this.attack?.flat ?? false;
+    for (const e of world.enemies) {
+      if (e.dead || e.hitCd > 0) continue;
+      for (const t of ts) {
+        const p = s.point(t);
+        if (p.z > 85 || p.z < -5) continue;
+        if (Math.hypot(e.x - p.x, e.y - p.y) > e.r + 6) continue;
+        const v = s.pointVel(t, this.grip);
+        const speed = Math.hypot(v.x, v.y);
+        if (speed < 330) continue;
+        const dmg = (speed / 65) * (0.55 + 0.45 * P) * (flat ? 0.15 : 1);
+        const knock = (160 + speed * 0.22) * (flat ? 2.4 : 1);
+        e.hit(dmg, v.x, v.y, knock, flat ? 1.8 : 0.35);
+        s.slow(flat ? 0.7 : 0.5); // меч замедляется о врагов
+        this.dirt = Math.min(1, this.dirt + (flat ? 0 : 0.2 + dmg * 0.004));
+        this.rage = Math.min(CFG.rageMax, this.rage + dmg * 0.35);
+        this.ev('hit', p.x, p.y, flat ? 0.5 : dmg);
+        break;
+      }
+    }
+  }
+
+  private deflectBolts(world: WorldRef) {
+    const sw = this.sword;
+    const parryWin = this.blocking && this.blockT < 0.28;
+    const flatSwing = this.flat && (this.phase === 'swing' || (this.phase === 'follow' && sw.omegaMag > 3));
+    if (!parryWin && !flatSwing) return;
+    for (const b of world.bolts) {
+      if (b.owner !== 'enemy' || b.stuck > 0) continue;
+      let hit = false;
+      if (parryWin) {
+        const dx = b.x - this.x;
+        const dy = b.y - this.y;
+        if (Math.hypot(dx, dy) < 70 && Math.abs(angleDiff(this.aimAz, Math.atan2(dy, dx))) < 1.7) hit = true;
+      }
+      if (!hit && flatSwing) {
+        const g = this.grip;
+        const tip = sw.tip;
+        const ax = g.x;
+        const ay = g.y;
+        const bx2 = tip.x;
+        const by2 = tip.y;
+        const dxx = bx2 - ax;
+        const dyy = by2 - ay;
+        const l2 = dxx * dxx + dyy * dyy || 1;
+        const t = clamp(((b.x - ax) * dxx + (b.y - ay) * dyy) / l2, 0.15, 1);
+        if (Math.hypot(b.x - (ax + dxx * t), b.y - (ay + dyy * t)) < 16) hit = true;
+      }
+      if (hit) {
+        b.vx = -b.vx * 1.25 + (Math.random() - 0.5) * 80;
+        b.vy = -b.vy * 1.25 + (Math.random() - 0.5) * 80;
+        b.owner = 'player';
+        b.dmg *= 2;
+        this.ev('parry', b.x, b.y, 1);
+      }
+    }
+  }
+
+  /** Вызывается врагами. Возвращает результат для удара. */
+  takeHit(dmg: number, fx: number, fy: number): 'hit' | 'block' | 'parry' {
+    const dirA = Math.atan2(fy - this.y, fx - this.x);
+    if (this.blocking && Math.abs(angleDiff(this.aimAz, dirA)) < 1.7) {
+      if (this.blockT < 0.28) {
+        this.ev('parry', this.x + Math.cos(dirA) * 20, this.y + Math.sin(dirA) * 20, 1);
+        this.use(5);
+        return 'parry';
+      }
+      this.use(CFG.stamina.blockHit);
+      this.hp -= dmg * 0.12;
+      this.ev('block', this.x + Math.cos(dirA) * 20, this.y + Math.sin(dirA) * 20, dmg);
+      return 'block';
+    }
+    this.hp = Math.max(0, this.hp - dmg);
+    this.rage = Math.min(CFG.rageMax, this.rage + dmg * 0.6);
+    this.flash = 0.25;
+    this.vx -= Math.cos(dirA) * 120;
+    this.vy -= Math.sin(dirA) * 120;
+    this.ev('hurt', this.x, this.y, dmg);
+    return 'hit';
+  }
+
+  // ======================================================================== после шага меча
+  private afterSword(dt: number, world: WorldRef) {
+    const sw = this.sword;
+
+    // реакция меча на тело: тянет, утаскивает
+    if (!sw.pinned) {
+      const k = CFG.sword.reactionGain / CFG.sword.playerMass;
+      let dvx = sw.reactX * k;
+      let dvy = sw.reactY * k;
+      const l = Math.hypot(dvx, dvy);
+      if (l > 28) {
+        dvx *= 28 / l;
+        dvy *= 28 / l;
+      }
+      this.vx += dvx;
+      this.vy += dvy;
+      const fx = sw.reactX / dt;
+      const fy = sw.reactY / dt;
+      this.rFx += (fx - this.rFx) * damp(18, dt);
+      this.rFy += (fy - this.rFy) * damp(18, dt);
+    } else {
+      this.rFx *= Math.exp(-10 * dt);
+      this.rFy *= Math.exp(-10 * dt);
+    }
+
+    // события удара о землю
+    if (sw.impactSpeed > 260) {
+      const tip = sw.tip;
+      this.ev('impact', tip.x, tip.y, sw.impactSpeed);
+    }
+    if (sw.stickVn > 0 && !sw.pinned && (this.phase === 'swing' || this.phase === 'follow')) {
+      this.enterStuck(sw.stickVn);
+    }
+
+    // интегрирование положения
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+
+    // воткнутый меч держит руку: подтягиваем тело к рукояти
+    if (sw.pinned) {
+      const sR = this.shoulderPos(1);
+      const dx = this.hx - sR.x;
+      const dy = this.hy - sR.y;
+      const dist = Math.hypot(dx, dy);
+      const lim = CFG.body.reach - 4;
+      if (dist > lim) {
+        const k = Math.min(1, 12 * dt);
+        this.x += (dx / dist) * (dist - lim) * k;
+        this.y += (dy / dist) * (dist - lim) * k;
+        const vr = (this.vx * dx + this.vy * dy) / dist;
+        if (vr < 0) {
+          this.vx -= (dx / dist) * vr;
+          this.vy -= (dy / dist) * vr;
+        }
+      }
+    } else {
+      this.checkLift(dt);
+      this.bladeCollide();
+    }
+
+    const r = CFG.body.radius;
+    this.x = clamp(this.x, r, world.w - r);
+    this.y = clamp(this.y, r, world.h - r);
+  }
+
+  /**
+   * Закинуть на плечо: короткий тап пробела «взводит» окно, затем нужно отступить назад к мечу
+   * (двигаться вдоль клинка в его сторону, пока меч позади). Меч держится в руке, поэтому
+   * срабатывает по намерению движения, а не по касанию.
+   */
+  private liftT = 0;
+  private checkLift(dt: number) {
+    const sw = this.sword;
+    const ok = this.liftArm > 0 && this.carry === 'ground' && (this.phase === 'idle' || this.phase === 'follow') && !sw.pinned;
+    if (!ok) {
+      this.liftT = Math.max(0, this.liftT - dt * 2);
+      return;
+    }
+    const toward = this.vx * sw.d.x + this.vy * sw.d.y;
+    const behind = Math.abs(angleDiff(this.hip, sw.azimuth)) > 1.6;
+    if (toward > 40 && behind) this.liftT += dt;
+    else this.liftT = Math.max(0, this.liftT - dt);
+    if (this.liftT > 0.12) {
+      const psi = angleDiff(this.yaw, sw.azimuth);
+      this.shoulderSide = Math.abs(psi) > 3.0 ? this.lastSide : sign(psi);
+      this.phase = 'lift';
+      this.phaseT = 0;
+      this.liftArm = 0;
+      this.liftT = 0;
+      this.use(6);
+      this.ev('lift', this.x, this.y, 1);
+    }
+  }
+
+  /** Через меч пройти нельзя: тело выталкивается, меч отодвигается. */
+  private bladeCollide() {
+    const sw = this.sword;
+    if (this.phase === 'lift') return;
+    const L = sw.L;
+    const g = this.grip;
+    const ax = g.x + sw.d.x * L * 0.3;
+    const ay = g.y + sw.d.y * L * 0.3;
+    const bx = g.x + sw.d.x * L;
+    const by = g.y + sw.d.y * L;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const l2 = dx * dx + dy * dy;
+    if (l2 < 4) return;
+    const t = clamp(((this.x - ax) * dx + (this.y - ay) * dy) / l2, 0, 1);
+    const cx = ax + dx * t;
+    const cy = ay + dy * t;
+    const tt = 0.3 + 0.7 * t;
+    const z = g.z + sw.d.z * L * tt;
+    if (z > CFG.sword.bladeHeightSolid) return;
+    let ox = this.x - cx;
+    let oy = this.y - cy;
+    const dist = Math.hypot(ox, oy);
+
+    const need = CFG.body.radius + 6;
+    if (dist >= need) return;
+    if (dist < 1e-3) {
+      ox = -Math.sin(this.yaw);
+      oy = Math.cos(this.yaw);
+    }
+    const dd = Math.max(dist, 1e-3);
+    const nx = ox / dd;
+    const ny = oy / dd;
+    const pen = need - dist;
+    this.x += nx * pen * 0.55;
+    this.y += ny * pen * 0.55;
+    const vn = this.vx * nx + this.vy * ny;
+    if (vn < 0) {
+      this.vx -= nx * vn * 0.9;
+      this.vy -= ny * vn * 0.9;
+    }
+    // меч отодвигается (тяжело: только часть коррекции)
+    const rxp = cx - g.x;
+    const ryp = cy - g.y;
+    const s = Math.sign(ryp * nx - rxp * ny) || 1;
+    const rad = Math.max(30, tt * L);
+    const ang = clamp((pen * 0.45) / rad, 0, 0.12);
+    sw.rotZ(ang * s);
+  }
+
+  // ======================================================================== арбалет
+  private crossbow(dt: number, inp: PlayerInput, world: WorldRef) {
+    this.shootCd = Math.max(0, this.shootCd - dt);
+    const free = !this.twoHand && !this.isRest;
+    if (inp.fire.down && free && this.shootCd <= 0 && this.stamina > 0) {
+      const sL = this.shoulderPos(-1);
+      const dir = this.armAim;
+      const hx = sL.x + Math.cos(dir) * CFG.body.reach * 0.92;
+      const hy = sL.y + Math.sin(dir) * CFG.body.reach * 0.92;
+      const mx = hx + Math.cos(dir) * 24;
+      const my = hy + Math.sin(dir) * 24;
+      const a = dir + (Math.random() - 0.5) * CFG.crossbow.spread * 2;
+      world.bolts.push({
+        x: mx,
+        y: my,
+        vx: Math.cos(a) * CFG.crossbow.speed,
+        vy: Math.sin(a) * CFG.crossbow.speed,
+        life: 1.2,
+        owner: 'player',
+        dmg: CFG.crossbow.damage,
+        stuck: 0,
+      });
+      this.shootCd = CFG.crossbow.cooldown / (this.buffT > 0 ? CFG.move.buffMul : 1);
+      this.recoil = 1;
+      this.use(CFG.stamina.shot);
+      this.ev('shoot', mx, my, 1);
+    }
+  }
+
+  // ======================================================================== ресурсы
+  private resources(dt: number) {
+    if (this.phase === 'rest') {
+      this.hp = Math.min(CFG.hpMax, this.hp + CFG.rest.hpRegen * dt);
+      this.rage = Math.min(CFG.rageMax, this.rage + CFG.rest.rageRegen * dt);
+      if (this.stamina < CFG.stamina.max) this.stamina = Math.min(CFG.stamina.max, this.stamina + CFG.rest.staminaRegen * dt);
+      else if (this.buffT <= 0) {
+        this.stamina2 = Math.min(100, this.stamina2 + CFG.rest.stamina2Regen * dt);
+        if (this.stamina2 >= 100) this.buffT = CFG.rest.buffTime;
+      }
+    } else {
+      const busy = this.phase === 'charge' || this.phase === 'swing' || this.carry === 'shoulder' || this.blocking;
+      if (!busy && this.staminaDelay <= 0 && this.phase !== 'stuck') {
+        this.stamina = Math.min(CFG.stamina.max, this.stamina + CFG.stamina.regen * dt * (this.twoHand ? 0.8 : 1));
+      }
+    }
+    if (this.buffT > 0) {
+      this.buffT -= dt;
+      this.stamina2 = Math.max(0, (this.buffT / CFG.rest.buffTime) * 100);
+      if (this.buffT <= 0) this.stamina2 = 0;
+    }
+  }
+
+  // ======================================================================== поза для отрисовки
+  private computePose() {
+    const f = Math.cos(this.yaw);
+    const s = Math.sin(this.yaw);
+    const rx = -s;
+    const ry = f;
+    const sit = this.sit;
+    const bobL = Math.sin(this.stride) * 1.3 * this.strideAmt;
+    const bobF = Math.cos(this.stride * 2) * 0.8 * this.strideAmt;
+    const lean = this.phase === 'charge' ? this.charge * 2.5 : 0;
+    const bx = this.x + rx * bobL + f * (bobF + lean);
+    const by = this.y + ry * bobL + s * (bobF + lean);
+    const squash = 1 - 0.05 * this.charge - 0.1 * sit;
+    const head = { x: bx + f * (1.5 + sit * 4), y: by + s * (1.5 + sit * 4) };
+
+    const sR = { x: bx - f * 1 + rx * CFG.body.shoulderW, y: by - s * 1 + ry * CFG.body.shoulderW };
+    const sL = { x: bx - f * 1 - rx * CFG.body.shoulderW, y: by - s * 1 - ry * CFG.body.shoulderW };
+    const { armU, armF } = CFG.body;
+
+    // правая рука держит хват меча
+    const rIk = ik(sR.x, sR.y, this.hx + (bx - this.x), this.hy + (by - this.y), armU, armF, rx * 1 - f * 0.3, ry * 1 - s * 0.3);
+
+    // левая рука
+    let lTarget: V2;
+    let xbowShow = false;
+    const sw = this.sword;
+    const leftOnSword = this.twoHand || this.isRest || sw.pinned !== null;
+    if (leftOnSword) {
+      // двуручный хват: левая рука магнитится к клинку
+      const L = sw.L;
+      const cx = bx + f * 18 - rx * 12;
+      const cy = by + s * 18 - ry * 12;
+      const tmin = this.blocking ? 0.2 : 0.13;
+      const tmax = this.blocking ? 0.62 : 0.34;
+      let best = tmin;
+      let bd = 1e9;
+      for (let i = 0; i <= 10; i++) {
+        const t = lerp(tmin, tmax, i / 10);
+        const px = this.hx + sw.d.x * L * t;
+        const py = this.hy + sw.d.y * L * t;
+        const d = Math.hypot(px - cx, py - cy);
+        if (d < bd) {
+          bd = d;
+          best = t;
+        }
+      }
+      lTarget = { x: this.hx + sw.d.x * L * best + (bx - this.x), y: this.hy + sw.d.y * L * best + (by - this.y) };
+    } else {
+      const dir = this.armAim;
+      const rc = CFG.body.reach * 0.92 - this.recoil * 5;
+      lTarget = { x: sL.x + Math.cos(dir) * rc, y: sL.y + Math.sin(dir) * rc };
+      xbowShow = true;
+    }
+    const lIk = ik(sL.x, sL.y, lTarget.x, lTarget.y, armU, armF, -rx * 1 - f * 0.3, -ry * 1 - s * 0.3);
+
+    this.pose = {
+      bx,
+      by,
+      yaw: this.yaw,
+      squash,
+      headX: head.x,
+      headY: head.y,
+      headYaw: this.headYaw,
+      sR,
+      eR: rIk.e,
+      hR: rIk.h,
+      sL,
+      eL: lIk.e,
+      hL: lIk.h,
+      xbow: { x: lIk.h.x, y: lIk.h.y, ang: this.armAim, show: xbowShow },
+    };
+  }
+
+  // ======================================================================== предпросмотр траектории
+  private computePreview() {
+    if (this.phase !== 'charge') {
+      this.preview = null;
+      return;
+    }
+    const { plan, P } = this.planAttack(this.charge);
+    this.lastPlanSweep = plan.sweep;
+    const pts: { x: number; y: number; z: number }[] = [];
+    const L = this.sword.L;
+    const g = this.grip;
+    const N = 18;
+    for (let i = 0; i <= N; i++) {
+      const d = plan.sample(i / N);
+      pts.push({ x: g.x + d.x * L, y: g.y + d.y * L, z: g.z + d.z * L });
+    }
+    const risk = plan.type !== 'slash' ? planEndSpeed(plan, L) > CFG.sword.stickSpeed * 0.85 : false;
+    this.preview = {
+      type: plan.type,
+      label: plan.label,
+      pts,
+      power: P,
+      charge: this.charge,
+      risk,
+      dash: this.dashBonusT > 0,
+      twoHand: this.twoHand,
+      flat: this.flat,
+    };
+  }
+}
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\render.ts ===
+// Отрисовка персонажа: плащ, меч (проекция 3D → экран), торс, руки, голова, предпросмотр удара.
+import type { Player } from './player';
+import { CAPE_LAYOUT } from './cape';
+import { drawSprite, drawSwordSprite, sprites } from './sprites';
+import { clamp } from './math';
+
+function limb(c: CanvasRenderingContext2D, up: string, fo: string, hand: string, s: { x: number; y: number }, e: { x: number; y: number }, h: { x: number; y: number }) {
+  const a1 = Math.atan2(e.y - s.y, e.x - s.x);
+  const l1 = Math.hypot(e.x - s.x, e.y - s.y);
+  drawSprite(c, up, (s.x + e.x) / 2, (s.y + e.y) / 2, a1, { h: l1 * 1.3 + 3 });
+  const a2 = Math.atan2(h.y - e.y, h.x - e.x);
+  const l2 = Math.hypot(h.x - e.x, h.y - e.y);
+  drawSprite(c, fo, (e.x + h.x) / 2, (e.y + h.y) / 2, a2, { h: l2 * 1.3 + 3 });
+  drawSprite(c, hand, h.x, h.y, a2);
+}
+
+function drawCape(c: CanvasRenderingContext2D, p: Player) {
+  const cp = p.cape;
+  for (let i = CAPE_LAYOUT.length - 1; i >= 0; i--) {
+    const d = CAPE_LAYOUT[i];
+    const ax = cp.ppx[i];
+    const ay = cp.ppy[i];
+    const bx = cp.px[i];
+    const by = cp.py[i];
+    if (ax === undefined) continue;
+    const dist = Math.hypot(bx - ax, by - ay);
+    const ang = Math.atan2(by - ay, bx - ax);
+    const len = Math.max(dist * 1.5, d.len * 1.1);
+    const w = d.w * (1 + 0.35 * cp.open);
+    drawSprite(c, 'cloak', (ax + bx) / 2, (ay + by) / 2, ang, { w, h: len });
+  }
+}
+
+function drawSword(c: CanvasRenderingContext2D, p: Player) {
+  const sw = p.sword;
+  const L = sw.L;
+  const gx = sw.gx;
+  const gy = sw.gy;
+  const dxy = Math.hypot(sw.d.x, sw.d.y);
+  const az = sw.azimuth;
+  const midZ = sw.gz + sw.d.z * L * 0.5;
+  const persp = 1 + clamp(midZ / 280, 0, 0.65);
+  // STUB: когда клинок почти вертикален, сверху виден «огрызок» — минимальная видимая длина 0.24L.
+  // Нужен отдельный спрайт «меч сверху вертикально».
+  const proj = Math.max(dxy, 0.24);
+  const lenPx = L * proj * persp;
+
+  // след взмаха (скорость видна)
+  if (sw.omegaMag > 5 && p.tipHist.length > 2) {
+    c.save();
+    c.lineCap = 'round';
+    for (let i = 1; i < p.tipHist.length; i++) {
+      const a = p.tipHist[i - 1];
+      const b = p.tipHist[i];
+      const k = i / p.tipHist.length;
+      c.strokeStyle = `rgba(${p.dirt > 0.3 ? '230,120,110' : '215,225,245'},${0.28 * k * clamp(sw.omegaMag / 12, 0, 1)})`;
+      c.lineWidth = 2 + 9 * k;
+      c.beginPath();
+      c.moveTo(a.x, a.y);
+      c.lineTo(b.x, b.y);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  // тень на земле (смещается по высоте)
+  const tip = sw.tip;
+  c.save();
+  c.strokeStyle = 'rgba(0,0,0,0.28)';
+  c.lineCap = 'round';
+  c.lineWidth = 8;
+  c.beginPath();
+  c.moveTo(gx + sw.gz * 0.18, gy + sw.gz * 0.18);
+  c.lineTo(tip.x + Math.max(0, tip.z) * 0.18, tip.y + Math.max(0, tip.z) * 0.18);
+  c.stroke();
+  c.restore();
+
+  // выбор спрайта: идём прямо → узкий, поворот/боковой взмах → широкий, между — «полубоковой»
+  let name = p.lean < 0.33 ? 'sword_thin' : p.lean < 0.66 ? 'sword_half' : 'sword_wide';
+  if (p.carry === 'shoulder' && p.phase !== 'swing') name = 'sword_shoulder';
+  if (p.flat) name = 'sword_wide';
+  const rec = sprites[name];
+  if (!rec) return;
+  const py = rec.def.py ?? 0.5;
+  const h = lenPx / py;
+  const w = rec.def.w * persp;
+  const wob = sw.pinned ? Math.sin(p.t * 55) * sw.wobble * 0.08 : 0;
+  drawSwordSprite(c, name, gx, gy, az + wob, w, h, p.dirt);
+}
+
+export function drawPlayer(c: CanvasRenderingContext2D, p: Player) {
+  const pose = p.pose;
+  const sw = p.sword;
+  c.imageSmoothingEnabled = false;
+
+  // тень персонажа
+  c.fillStyle = 'rgba(0,0,0,0.3)';
+  c.beginPath();
+  c.ellipse(p.x + 3, p.y + 4, 21, 15, 0, 0, Math.PI * 2);
+  c.fill();
+
+  drawCape(c, p);
+
+  const tip = sw.tip;
+  const high = p.carry === 'shoulder' || p.phase === 'lift' || sw.pinned !== null || tip.z > 48 || p.blocking;
+  const leftOnSword = p.twoHand || p.isRest || sw.pinned !== null;
+
+  const body = () =>
+    drawSprite(c, 'body', pose.bx, pose.by, pose.yaw, { sx: 1 + (1 - pose.squash) * 0.5, sy: pose.squash });
+  const armL = () => {
+    limb(c, 'arm_l_upper', 'arm_l_fore', 'hand_l', pose.sL, pose.eL, pose.hL);
+    if (pose.xbow.show) {
+      // арбалет поверх предплечья, кисть поверх арбалета
+      drawSprite(c, 'crossbow', pose.xbow.x, pose.xbow.y, pose.xbow.ang);
+      drawSprite(c, 'hand_l', pose.hL.x, pose.hL.y, pose.xbow.ang);
+    }
+  };
+  const armR = () => limb(c, 'arm_r_upper', 'arm_r_fore', 'hand_r', pose.sR, pose.eR, pose.hR);
+  const head = () => drawSprite(c, 'head', pose.headX, pose.headY, pose.headYaw);
+
+  if (!high) {
+    drawSword(c, p);
+    body();
+    armL();
+    armR();
+    head();
+  } else {
+    body();
+    if (!leftOnSword) armL();
+    head();
+    drawSword(c, p);
+    armR();
+    if (leftOnSword) armL();
+  }
+
+  // заряд: кольцо вокруг персонажа
+  if (p.phase === 'charge' && p.charge > 0.02) {
+    c.save();
+    c.lineWidth = 3;
+    c.strokeStyle = p.charge >= 0.98 ? 'rgba(255,230,120,0.95)' : 'rgba(255,170,80,0.7)';
+    c.beginPath();
+    c.arc(p.x, p.y, 28, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p.charge);
+    c.stroke();
+    c.restore();
+  }
+  // вспышка получения урона
+  if (p.flash > 0) {
+    c.save();
+    c.globalAlpha = p.flash * 2;
+    c.fillStyle = '#ff3030';
+    c.beginPath();
+    c.arc(p.x, p.y, 22, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+  }
+}
+
+export function drawPreview(c: CanvasRenderingContext2D, p: Player) {
+  const pv = p.preview;
+  if (!pv) return;
+  const col = pv.risk ? '255,70,60' : pv.type === 'overhead' ? '120,220,255' : pv.type === 'thrust' ? '255,235,110' : '255,165,70';
+  const a = 0.25 + 0.6 * pv.charge;
+  c.save();
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  c.setLineDash([10, 7]);
+  c.lineDashOffset = -p.t * 30;
+  c.strokeStyle = `rgba(${col},${a})`;
+  c.lineWidth = 2 + 4 * pv.charge;
+  c.beginPath();
+  pv.pts.forEach((q, i) => (i === 0 ? c.moveTo(q.x, q.y) : c.lineTo(q.x, q.y)));
+  c.stroke();
+  c.setLineDash([]);
+  // наконечник
+  const n = pv.pts.length;
+  const e = pv.pts[n - 1];
+  const b = pv.pts[n - 3];
+  const ang = Math.atan2(e.y - b.y, e.x - b.x);
+  c.fillStyle = `rgba(${col},${Math.min(1, a + 0.2)})`;
+  c.beginPath();
+  c.moveTo(e.x + Math.cos(ang) * 12, e.y + Math.sin(ang) * 12);
+  c.lineTo(e.x + Math.cos(ang + 2.5) * 11, e.y + Math.sin(ang + 2.5) * 11);
+  c.lineTo(e.x + Math.cos(ang - 2.5) * 11, e.y + Math.sin(ang - 2.5) * 11);
+  c.closePath();
+  c.fill();
+  // зона падения/удара
+  c.strokeStyle = `rgba(${col},${a})`;
+  c.lineWidth = 2;
+  c.beginPath();
+  c.arc(e.x, e.y, 8 + 14 * pv.charge, 0, Math.PI * 2);
+  c.stroke();
+  // подпись
+  c.font = 'bold 12px ui-monospace, monospace';
+  c.textAlign = 'center';
+  c.fillStyle = `rgba(${col},0.95)`;
+  const tag = pv.label + (pv.twoHand ? ' · 2 РУКИ' : '') + (pv.dash ? ' · РЫВОК ×1.5' : '') + (pv.flat ? ' · ПЛАШМЯ' : '') + (pv.risk ? ' · ЗАСТРЯНЕТ!' : '');
+  c.fillText(tag, e.x, e.y - 22);
+  c.restore();
+}
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\sprites.ts ===
+// =====================================================================================
+//  СПРАЙТЫ
+//  Положи свои PNG в папку  src/sprites/  с именами из SPRITE_DEFS (поле `file`).
+//  Файл найден  -> используется он (статус "file").
+//  Файла нет    -> рисуется процедурная ЗАГЛУШКА (статус "stub") либо масштабированная копия другого спрайта
+//                  (статус "scaled").  Все такие места помечены  // STUB / // SCALE-STUB
+//  Ориентация всех спрайтов: «перёд / остриё» смотрит ВВЕРХ (как на твоих картинках).
+// =====================================================================================
+
+export type SpriteStatus = 'file' | 'stub' | 'scaled';
+
+export interface SpriteDef {
+  name: string;
+  file: string; // имя файла в src/sprites/
+  w: number; // размер в мире (px)
+  h: number;
+  px?: number; // точка привязки (доля), по умолчанию центр
+  py?: number;
+  /** если файла нет — взять спрайт `fallbackOf` и растянуть на fx/fy */
+  fallbackOf?: string;
+  fx?: number;
+  fy?: number;
+  note: string;
+  art?: (c: CanvasRenderingContext2D, w: number, h: number) => void;
+}
+
+export interface SpriteRec {
+  def: SpriteDef;
+  src: CanvasImageSource | null;
+  status: SpriteStatus;
+  fx: number;
+  fy: number;
+}
+
+const S = 4; // масштаб рисования заглушек
+
+function ell(c: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number, fill: string, stroke?: string, lw = 2) {
+  c.beginPath();
+  c.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  c.fillStyle = fill;
+  c.fill();
+  if (stroke) {
+    c.lineWidth = lw;
+    c.strokeStyle = stroke;
+    c.stroke();
+  }
+}
+
+export const SPRITE_DEFS: SpriteDef[] = [
+  {
+    name: 'body',
+    file: 'body.png',
+    w: 54,
+    h: 36,
+    note: 'STUB: торс. Ожидается вид сверху, плечи по горизонтали, «перёд» вверх.',
+    art: (c, w, h) => {
+      const g = c.createRadialGradient(w / 2, h * 0.45, 2, w / 2, h / 2, w / 2);
+      g.addColorStop(0, '#4b4b52');
+      g.addColorStop(1, '#1d1d22');
+      ell(c, w / 2, h / 2, w / 2 - 2, h / 2 - 2, g as unknown as string, '#0c0c0e', 3);
+      c.strokeStyle = '#8c8c94';
+      c.lineWidth = 2;
+      for (let i = -2; i <= 2; i++) {
+        c.beginPath();
+        c.moveTo(w / 2 + i * 14, h * 0.12);
+        c.lineTo(w / 2 + i * 16, h * 0.88);
+        c.stroke();
+      }
+      ell(c, w * 0.17, h * 0.55, 6, 6, '#b7791f', '#3a2a08', 2);
+      ell(c, w / 2, h / 2, 9, 9, '#cfcfd4', '#222', 2.5);
+      ell(c, w / 2, h / 2, 4, 4, '#222');
+    },
+  },
+  {
+    name: 'head',
+    file: 'head.png',
+    w: 27,
+    h: 27,
+    note: 'STUB: голова (шлем с шипами).',
+    art: (c, w, h) => {
+      c.save();
+      c.translate(w / 2, h / 2);
+      c.beginPath();
+      const n = 10;
+      for (let i = 0; i < n * 2; i++) {
+        const a = (i / (n * 2)) * Math.PI * 2;
+        const r = i % 2 === 0 ? w / 2 - 1 : w / 2 - 5;
+        c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      c.closePath();
+      c.fillStyle = '#26262b';
+      c.fill();
+      c.strokeStyle = '#6d6d76';
+      c.lineWidth = 2;
+      c.stroke();
+      ell(c, 0, 0, w * 0.26, w * 0.26, '#3a3a41', '#8a8a92', 2);
+      c.fillStyle = '#d6b25e'; // «лицо»/направление взгляда — сверху
+      c.fillRect(-4, -w * 0.4, 8, 5);
+      c.restore();
+    },
+  },
+  {
+    name: 'arm_r_upper',
+    file: 'arm_r_upper.png',
+    w: 12,
+    h: 27,
+    note: 'STUB: правое плечо (серый овал).',
+    art: (c, w, h) => ell(c, w / 2, h / 2, w / 2 - 1.5, h / 2 - 1.5, '#7b7d86', '#202226', 2),
+  },
+  {
+    name: 'arm_r_fore',
+    file: 'arm_r_fore.png',
+    w: 12,
+    h: 27,
+    note: 'STUB: правое предплечье (серое с ремнями).',
+    art: (c, w, h) => {
+      ell(c, w / 2, h / 2, w / 2 - 1.5, h / 2 - 1.5, '#5d5f68', '#202226', 2);
+      c.strokeStyle = '#2b2c31';
+      c.lineWidth = 2;
+      for (let i = 1; i < 5; i++) {
+        c.beginPath();
+        c.moveTo(3, (h * i) / 5);
+        c.lineTo(w - 3, (h * i) / 5);
+        c.stroke();
+      }
+    },
+  },
+  {
+    name: 'arm_l_upper',
+    file: 'arm_l_upper.png',
+    w: 12,
+    h: 27,
+    note: 'STUB: левое плечо (коричневый овал).',
+    art: (c, w, h) => ell(c, w / 2, h / 2, w / 2 - 1.5, h / 2 - 1.5, '#8b5a2b', '#2c1a08', 2),
+  },
+  {
+    name: 'arm_l_fore',
+    file: 'arm_l_fore.png',
+    w: 12,
+    h: 27,
+    fallbackOf: 'arm_l_upper',
+    note: 'SCALE-STUB: левое предплечье = копия левого плеча. Нарисуй отдельно.',
+  },
+  {
+    name: 'hand_r',
+    file: 'hand_r.png',
+    w: 11,
+    h: 11,
+    note: 'STUB: кисть правой руки (перчатка).',
+    art: (c, w, h) => ell(c, w / 2, h / 2, w / 2 - 1.5, h / 2 - 1.5, '#2d2d33', '#9a9aa2', 2),
+  },
+  {
+    name: 'hand_l',
+    file: 'hand_l.png',
+    w: 11,
+    h: 11,
+    note: 'STUB: кисть левой руки (перчатка).',
+    art: (c, w, h) => ell(c, w / 2, h / 2, w / 2 - 1.5, h / 2 - 1.5, '#5a3a1a', '#c29a62', 2),
+  },
+  {
+    name: 'crossbow',
+    file: 'crossbow.png',
+    w: 36,
+    h: 34,
+    px: 0.5,
+    py: 0.66,
+    note: 'STUB: арбалет, ствол смотрит ВВЕРХ, точка привязки — рукоять (py).',
+    art: (c, w, h) => {
+      c.fillStyle = '#6b4423';
+      c.fillRect(w / 2 - 3, h * 0.12, 6, h * 0.82);
+      c.strokeStyle = '#2d1b0c';
+      c.lineWidth = 2;
+      c.strokeRect(w / 2 - 3, h * 0.12, 6, h * 0.82);
+      c.lineWidth = 3;
+      c.strokeStyle = '#4a2f16';
+      c.beginPath();
+      c.moveTo(2, h * 0.38);
+      c.quadraticCurveTo(w / 2, h * 0.02, w - 2, h * 0.38);
+      c.stroke();
+      c.lineWidth = 1;
+      c.strokeStyle = '#ddd';
+      c.beginPath();
+      c.moveTo(2, h * 0.38);
+      c.lineTo(w - 2, h * 0.38);
+      c.stroke();
+    },
+  },
+  {
+    name: 'sword_thin',
+    file: 'sword_thin.png',
+    w: 17,
+    h: 190,
+    px: 0.5,
+    py: 0.885,
+    note:
+      'STUB: меч «узкий» — используется когда игрок идёт прямо / удар сверху-колющий. ' +
+      'Если у тебя узкий и широкий меч наоборот — просто поменяй имена файлов. py = точка хвата.',
+    art: (c, w, h) => {
+      const gx = w / 2;
+      c.fillStyle = '#c9ccd2';
+      c.strokeStyle = '#33353a';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(gx, 1);
+      c.lineTo(gx + w * 0.3, h * 0.08);
+      c.lineTo(gx + w * 0.3, h * 0.78);
+      c.lineTo(gx - w * 0.3, h * 0.78);
+      c.lineTo(gx - w * 0.3, h * 0.08);
+      c.closePath();
+      c.fill();
+      c.stroke();
+      c.fillStyle = '#4a3b2a';
+      c.fillRect(1, h * 0.78, w - 2, 5);
+      c.fillRect(gx - 2, h * 0.82, 4, h * 0.13);
+      ell(c, gx, h * 0.97, 4, 3, '#6b5a3a', '#222', 1.5);
+    },
+  },
+  {
+    name: 'sword_wide',
+    file: 'sword_wide.png',
+    w: 30,
+    h: 190,
+    px: 0.5,
+    py: 0.885,
+    note: 'STUB: меч «широкий / боковой» — при повороте, боковых взмахах, плашмя.',
+    art: (c, w, h) => {
+      const gx = w / 2;
+      c.fillStyle = '#3c3c46';
+      c.strokeStyle = '#0d0d10';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(gx, 1);
+      c.lineTo(w - 3, h * 0.11);
+      c.lineTo(w - 3, h * 0.78);
+      c.lineTo(3, h * 0.78);
+      c.lineTo(3, h * 0.11);
+      c.closePath();
+      c.fill();
+      c.stroke();
+      c.fillStyle = '#6b6b78';
+      c.fillRect(gx - 1.5, h * 0.1, 3, h * 0.66);
+      c.fillStyle = '#7a6a4a';
+      c.fillRect(0, h * 0.78, w, 6);
+      c.fillStyle = '#2a2220';
+      c.fillRect(gx - 3, h * 0.82, 6, h * 0.13);
+      ell(c, gx, h * 0.97, 5, 3.5, '#8a7a50', '#222', 1.5);
+    },
+  },
+  {
+    name: 'sword_half',
+    file: 'sword_half.png',
+    w: 30,
+    h: 190,
+    px: 0.5,
+    py: 0.885,
+    fallbackOf: 'sword_wide',
+    fx: 1 / 1.4,
+    fy: 1,
+    note: 'SCALE-STUB: «полубоковой» меч = боковой, сжатый в 1.4 раза по горизонтали (как ты просил).',
+  },
+  {
+    name: 'sword_shoulder',
+    file: 'sword_shoulder.png',
+    w: 30,
+    h: 190,
+    px: 0.5,
+    py: 0.885,
+    fallbackOf: 'sword_wide',
+    fx: 0.9,
+    fy: 1,
+    note: 'SCALE-STUB: меч на плече = боковой спрайт, заскейленный по перспективе. Потом нарисуешь отдельный.',
+  },
+  {
+    name: 'cloak',
+    file: 'cloak.png',
+    w: 24,
+    h: 24,
+    note: 'STUB: кусок плаща (чёрный овал со складками).',
+    art: (c, w, h) => {
+      ell(c, w / 2, h / 2, w / 2 - 1.5, h / 2 - 1.5, '#121214', '#3a3a40', 2);
+      c.strokeStyle = '#34343a';
+      c.lineWidth = 1.5;
+      for (let i = -1; i <= 1; i++) {
+        c.beginPath();
+        c.moveTo(w / 2 + i * 5, h * 0.18);
+        c.quadraticCurveTo(w / 2 + i * 8, h / 2, w / 2 + i * 5, h * 0.82);
+        c.stroke();
+      }
+    },
+  },
+];
+
+export const sprites: Record<string, SpriteRec> = {};
+
+// Vite подтянет все PNG из src/sprites (в одиночном html они инлайнятся в base64)
+const found = import.meta.glob('../sprites/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+
+function urlFor(file: string): string | null {
+  for (const k of Object.keys(found)) {
+    if (k.endsWith('/' + file)) return found[k];
+  }
+  return null;
+}
+
+function loadImage(url: string): Promise<HTMLImageElement | null> {
+  return new Promise((res) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = () => res(null);
+    img.src = url;
+  });
+}
+
+export async function loadSprites(): Promise<void> {
+  // 1) файлы и заглушки
+  for (const def of SPRITE_DEFS) {
+    const url = urlFor(def.file);
+    const img = url ? await loadImage(url) : null;
+    if (img) {
+      sprites[def.name] = { def, src: img, status: 'file', fx: 1, fy: 1 };
+    } else if (def.art) {
+      const cv = document.createElement('canvas');
+      cv.width = Math.ceil(def.w * S);
+      cv.height = Math.ceil(def.h * S);
+      const c = cv.getContext('2d')!;
+      c.scale(S, S);
+      def.art(c, def.w, def.h);
+      sprites[def.name] = { def, src: cv, status: 'stub', fx: 1, fy: 1 };
+    } else {
+      sprites[def.name] = { def, src: null, status: 'scaled', fx: def.fx ?? 1, fy: def.fy ?? 1 };
+    }
+  }
+  // 2) масштабированные копии
+  for (const def of SPRITE_DEFS) {
+    const rec = sprites[def.name];
+    if (rec.src === null && def.fallbackOf) {
+      const parent = sprites[def.fallbackOf];
+      rec.src = parent.src;
+      rec.status = 'scaled';
+      rec.fx = def.fx ?? 1;
+      rec.fy = def.fy ?? 1;
+    }
+  }
+}
+
+export interface DrawOpts {
+  w?: number;
+  h?: number;
+  sx?: number;
+  sy?: number;
+  alpha?: number;
+}
+
+/** Рисует спрайт, «перёд» (верх спрайта) направлен по углу `ang` (радианы, 0 = вправо). */
+export function drawSprite(c: CanvasRenderingContext2D, name: string, x: number, y: number, ang: number, o: DrawOpts = {}) {
+  const r = sprites[name];
+  if (!r || !r.src) return;
+  const w = (o.w ?? r.def.w) * r.fx * (o.sx ?? 1);
+  const h = (o.h ?? r.def.h) * r.fy * (o.sy ?? 1);
+  const px = r.def.px ?? 0.5;
+  const py = r.def.py ?? 0.5;
+  c.save();
+  c.translate(x, y);
+  c.rotate(ang + Math.PI / 2);
+  if (o.alpha !== undefined) c.globalAlpha *= o.alpha;
+  c.drawImage(r.src, -w * px, -h * py, w, h);
+  c.restore();
+}
+
+let scratch: HTMLCanvasElement | null = null;
+
+/** Рисует меч, испачканный кровью: красная заливка от острия к рукояти (dirt 0..1). */
+export function drawSwordSprite(
+  c: CanvasRenderingContext2D,
+  name: string,
+  x: number,
+  y: number,
+  ang: number,
+  w: number,
+  h: number,
+  dirt: number,
+  alpha = 1,
+) {
+  const r = sprites[name];
+  if (!r || !r.src) return;
+  if (dirt < 0.04) {
+    drawSprite(c, name, x, y, ang, { w, h, alpha });
+    return;
+  }
+  if (!scratch) scratch = document.createElement('canvas');
+  const ph = Math.ceil(h * r.fy * 1.05) + 8;
+  const sw = Math.max(8, Math.ceil(w * r.fx * 3) + 8);
+  scratch.width = sw;
+  scratch.height = ph;
+  const s = scratch.getContext('2d')!;
+  s.clearRect(0, 0, sw, ph);
+  const dw = w * r.fx;
+  const dh = h * r.fy;
+  const pxx = r.def.px ?? 0.5;
+  const pyy = r.def.py ?? 0.5;
+  const ox = sw / 2 - dw * pxx;
+  const oy = 4;
+  s.drawImage(r.src, ox, oy, dw, dh);
+  s.globalCompositeOperation = 'source-atop';
+  const g = s.createLinearGradient(0, oy, 0, oy + dh * 0.75);
+  g.addColorStop(0, `rgba(150,8,8,${0.85 * dirt})`);
+  g.addColorStop(0.6, `rgba(120,6,6,${0.55 * dirt})`);
+  g.addColorStop(1, 'rgba(100,6,6,0)');
+  s.fillStyle = g;
+  s.fillRect(0, oy, sw, dh);
+  s.globalCompositeOperation = 'source-over';
+  c.save();
+  c.translate(x, y);
+  c.rotate(ang + Math.PI / 2);
+  c.globalAlpha *= alpha;
+  c.drawImage(scratch, -sw / 2, -(oy + dh * pyy), sw, ph);
+  c.restore();
+}
+
+export function spriteReport() {
+  return SPRITE_DEFS.map((d) => ({ name: d.name, file: d.file, status: sprites[d.name]?.status ?? 'stub', note: d.note }));
+}
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\sword.ts ===
+// =====================================================================================
+//  ФИЗИКА МЕЧА
+//  Меч — жёсткий стержень (длина L, масса 1) на шарнире в руке G. Состояние: единичный вектор d (от хвата к острию)
+//  и угловая скорость Ω (вектор ⟂ d). Вид сверху — это проекция 3D-стержня, поэтому «удар сверху» —
+//  это реальный подъём острия вверх, перелёт через голову и падение вперёд.
+//
+//  Силы/моменты:
+//   • гравитация (момент mg·c)             — меч тяжёлый, падает, лежит на земле
+//   • псевдосила от ускорения руки          — меч «отстаёт» при разгоне/торможении/рывке
+//   • мышцы (PD по скорости с лимитом ε)    — игрок «вкладывает силу», ограничено maxAlpha => вес и инерция
+//   • трение острия о землю (анизотропное)  — вдоль клинка мало, поперёк много => занос, тормоз, широкий след
+//   • удар о землю (импульс + трение)       — энергия падения уходит в землю, возможна застрялость
+//  Реакция на руку (−F_hand) возвращается телу: тянет, утаскивает, закручивает торс.
+// =====================================================================================
+
+import { CFG } from './config';
+import { V3, v3, add3, sub3, mul3, dot3, cross3, len3, norm3, clampLen3, clamp } from './math';
+
+export interface GripState {
+  vx: number;
+  vy: number;
+  vz: number;
+  ax: number; // ускорение руки (без реакции меча)
+  ay: number;
+  az: number;
+}
+
+export interface Muscle {
+  active: boolean;
+  target: V3; // желаемое направление клинка (единичный)
+  targetOmega: V3; // желаемая угловая скорость (опережение)
+  kv: number; // скорость сходимости (1/с)
+  kd: number; // «жёсткость» следования по скорости (1/с)
+  maxAlpha: number; // предел углового ускорения — это и есть сила мышц
+  gravityComp: number; // 0..1 доля гравитации, которую гасят мышцы
+  brake: number; // 0..1 торможение хватом
+  frictionScale: number; // множитель трения о землю
+  canStick: boolean; // можно ли воткнуть в землю при сильном ударе
+}
+
+export const makeMuscle = (): Muscle => ({
+  active: false,
+  target: v3(1, 0, 0),
+  targetOmega: v3(),
+  kv: 6,
+  kd: 10,
+  maxAlpha: 20,
+  gravityComp: 0,
+  brake: 0,
+  frictionScale: 1,
+  canStick: false,
+});
+
+export class Sword {
+  readonly L = CFG.sword.length;
+  readonly c = CFG.sword.length * CFG.sword.comFrac;
+  readonly I = CFG.sword.length * CFG.sword.length * CFG.sword.inertiaFrac;
+
+  d: V3 = norm3(v3(-1, 0.1, -0.4));
+  omega: V3 = v3();
+
+  // текущая точка хвата (интерполируется внутри кадра)
+  gx = 0;
+  gy = 0;
+  gz = CFG.sword.gripHeight;
+  private lgx = 0;
+  private lgy = 0;
+  private lgz = CFG.sword.gripHeight;
+  private inited = false;
+
+  // выходные данные кадра
+  reactX = 0; // импульс реакции на тело (px/s * масса меча)
+  reactY = 0;
+  onGround = false;
+  load = 0;
+  slipAx = 0;
+  slipLat = 0;
+  impactSpeed = 0; // макс. скорость вертикального удара острия за кадр
+  impactImpulse = 0;
+  stickVn = 0; // >0 — запрос на застревание
+  pinned: { x: number; y: number; targetE: number | null } | null = null;
+  wobble = 0;
+  lastAz = Math.PI;
+
+  get tip(): V3 {
+    return { x: this.gx + this.d.x * this.L, y: this.gy + this.d.y * this.L, z: this.gz + this.d.z * this.L };
+  }
+  get omegaMag() {
+    return len3(this.omega);
+  }
+  get azimuth() {
+    const h = Math.hypot(this.d.x, this.d.y);
+    if (h > 0.05) this.lastAz = Math.atan2(this.d.y, this.d.x);
+    return this.lastAz;
+  }
+  get elevation() {
+    return Math.asin(clamp(this.d.z, -1, 1));
+  }
+  /** точка на клинке, t в [0..1] от хвата к острию */
+  point(t: number): V3 {
+    return { x: this.gx + this.d.x * this.L * t, y: this.gy + this.d.y * this.L * t, z: this.gz + this.d.z * this.L * t };
+  }
+  /** скорость точки клинка (учитывает скорость руки) */
+  pointVel(t: number, g: GripState): V3 {
+    const w = cross3(this.omega, mul3(this.d, this.L * t));
+    return { x: w.x + g.vx, y: w.y + g.vy, z: w.z + g.vz };
+  }
+
+  reset(x: number, y: number, d: V3) {
+    this.gx = this.lgx = x;
+    this.gy = this.lgy = y;
+    this.d = norm3(d);
+    this.omega = v3();
+    this.inited = true;
+    this.pinned = null;
+  }
+
+  /** targetE — к какому углу (рад, отриц. = остриё вниз) плавно «вкапывается» меч, остриё остаётся на месте */
+  pin(tx: number, ty: number, targetE: number | null = null) {
+    this.pinned = { x: tx, y: ty, targetE };
+    this.omega = v3();
+    this.wobble = 0;
+  }
+  unpin() {
+    this.pinned = null;
+    this.inited = false;
+  }
+
+  /** повернуть меч вокруг вертикали (для столкновений с телом) */
+  rotZ(a: number) {
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const rot = (v: V3): V3 => ({ x: v.x * c - v.y * s, y: v.x * s + v.y * c, z: v.z });
+    this.d = rot(this.d);
+    this.omega = rot(this.omega);
+  }
+  slow(f: number) {
+    this.omega = mul3(this.omega, f);
+  }
+
+  /** Шаг физики. onSub вызывается после каждого подшага (для проверки попаданий). */
+  step(
+    dt: number,
+    grip: { x: number; y: number; z: number } & GripState,
+    mu: Muscle,
+    onSub?: (s: Sword) => void,
+  ) {
+    this.reactX = 0;
+    this.reactY = 0;
+    this.impactSpeed = 0;
+    this.impactImpulse = 0;
+    this.stickVn = 0;
+    this.load = 0;
+
+    if (this.pinned) {
+      this.stepPinned(dt);
+      this.inited = false;
+      return;
+    }
+    if (!this.inited) {
+      this.lgx = grip.x;
+      this.lgy = grip.y;
+      this.lgz = grip.z;
+      this.inited = true;
+    }
+    const n = clamp(Math.ceil(dt / 0.0035), 1, 12);
+    const h = dt / n;
+    const sx = this.lgx;
+    const sy = this.lgy;
+    const sz = this.lgz;
+    for (let i = 1; i <= n; i++) {
+      const f = i / n;
+      this.gx = sx + (grip.x - sx) * f;
+      this.gy = sy + (grip.y - sy) * f;
+      this.gz = sz + (grip.z - sz) * f;
+      this.sub(h, grip, mu);
+      onSub?.(this);
+    }
+    this.lgx = grip.x;
+    this.lgy = grip.y;
+    this.lgz = grip.z;
+  }
+
+  private stepPinned(dt: number) {
+    const p = this.pinned!;
+    this.wobble *= Math.exp(-7 * dt);
+    if (p.targetE !== null) {
+      const e = Math.asin(clamp(this.d.z, -1, 1));
+      const ne = e + (p.targetE - e) * (1 - Math.exp(-9 * dt));
+      const hl = Math.hypot(this.d.x, this.d.y) || 1;
+      this.d = { x: (this.d.x / hl) * Math.cos(ne), y: (this.d.y / hl) * Math.cos(ne), z: Math.sin(ne) };
+    }
+    this.gx = p.x - this.d.x * this.L;
+    this.gy = p.y - this.d.y * this.L;
+    this.gz = -this.d.z * this.L;
+    this.onGround = false;
+  }
+
+  private sub(h: number, grip: GripState, mu: Muscle) {
+    const { L, c, I } = this;
+    const g = CFG.sword.gravity;
+    const d = this.d;
+    const rc = mul3(d, c);
+    const q0 = cross3(this.omega, rc);
+
+    let tau = v3();
+    // гравитация
+    const gcomp = mu.active ? mu.gravityComp : 0;
+    tau = add3(tau, mul3(cross3(rc, v3(0, 0, -g)), 1 - gcomp));
+    // псевдосила от ускорения хвата
+    tau = add3(tau, cross3(rc, v3(-grip.ax, -grip.ay, -grip.az)));
+
+    // трение острия о землю
+    let fx = 0;
+    let fy = 0;
+    const tipz = this.gz + L * d.z;
+    this.onGround = tipz <= 1.2;
+    if (this.onGround) {
+      const r = mul3(d, L);
+      const vt = add3(v3(grip.vx, grip.vy, grip.vz), cross3(this.omega, r));
+      const hl = Math.hypot(d.x, d.y);
+      const ux = hl > 1e-4 ? d.x / hl : 1;
+      const uy = hl > 1e-4 ? d.y / hl : 0;
+      const wx = -uy;
+      const wy = ux;
+      const va = vt.x * ux + vt.y * uy;
+      const vl = vt.x * wx + vt.y * wy;
+      const N = g * 0.5;
+      const vs = CFG.sword.slipEps;
+      const fa = ((-CFG.sword.muAxial * N * va) / Math.sqrt(va * va + vs * vs)) * mu.frictionScale;
+      const fl = ((-CFG.sword.muLateral * N * vl) / Math.sqrt(vl * vl + vs * vs)) * mu.frictionScale;
+      fx = ux * fa + wx * fl;
+      fy = uy * fa + wy * fl;
+      this.slipAx = va;
+      this.slipLat = vl;
+      this.load = N * mu.frictionScale;
+      tau = add3(tau, cross3(r, v3(fx, fy, 0)));
+    } else {
+      this.slipAx *= 0.9;
+      this.slipLat *= 0.9;
+    }
+
+    let al = mul3(tau, 1 / I);
+
+    // мышцы
+    if (mu.active) {
+      const t = mu.target;
+      const cr = cross3(d, t);
+      const s = len3(cr);
+      const cs = dot3(d, t);
+      const ang = Math.atan2(s, cs);
+      let axis: V3;
+      if (s > 1e-5) axis = mul3(cr, 1 / s);
+      else if (cs > 0) axis = v3();
+      else axis = norm3(cross3(d, Math.abs(d.z) < 0.9 ? v3(0, 0, 1) : v3(1, 0, 0)));
+      const ev = mul3(axis, ang);
+      const tw = len3(mu.targetOmega);
+      const cap = Math.min(20, Math.sqrt(1.6 * mu.maxAlpha * ang)) + tw;
+      const wcmd = add3(mu.targetOmega, clampLen3(mul3(ev, mu.kv), cap));
+      const am = clampLen3(mul3(sub3(wcmd, this.omega), mu.kd), mu.maxAlpha);
+      al = add3(al, am);
+    }
+    if (mu.brake > 0) {
+      al = add3(al, clampLen3(mul3(this.omega, -9 * mu.brake), 70 * mu.brake));
+    }
+    al = sub3(al, mul3(d, dot3(al, d)));
+
+    // интегрирование
+    let w = add3(this.omega, mul3(al, h));
+    w = sub3(w, mul3(d, dot3(w, d)));
+    w = mul3(w, 1 - CFG.sword.airDamp * h);
+    w = clampLen3(w, CFG.sword.maxOmega);
+    this.omega = w;
+    const wl = len3(w);
+    let jtx = 0;
+    let jty = 0;
+    if (wl > 1e-6) {
+      const k = mul3(w, 1 / wl);
+      const th = wl * h;
+      const kxd = cross3(k, d);
+      this.d = norm3(add3(mul3(d, Math.cos(th)), mul3(kxd, Math.sin(th))));
+    }
+
+    // ограничение по земле
+    const d2 = this.d;
+    if (this.gz + L * d2.z < 0) {
+      const dz = clamp(-this.gz / L, -0.985, 0.985);
+      const hl = Math.hypot(d2.x, d2.y) || 1e-6;
+      const nh = Math.sqrt(1 - dz * dz);
+      this.d = { x: (d2.x / hl) * nh, y: (d2.y / hl) * nh, z: dz };
+      const dd = this.d;
+      const r = mul3(dd, L);
+      const gv = v3(grip.vx, grip.vy, grip.vz);
+      const vt = add3(gv, cross3(this.omega, r));
+      if (vt.z < 0) {
+        const vn = -vt.z;
+        const jz = ((1 + CFG.sword.restitution) * vn * I) / (L * L * (1 - dz * dz));
+        this.omega = add3(this.omega, mul3(cross3(r, v3(0, 0, jz)), 1 / I));
+        // кулоновское трение при ударе (анизотропное)
+        const vt2 = add3(gv, cross3(this.omega, r));
+        const ux = dd.x / (Math.hypot(dd.x, dd.y) || 1);
+        const uy = dd.y / (Math.hypot(dd.x, dd.y) || 1);
+        const wx = -uy;
+        const wy = ux;
+        const va = vt2.x * ux + vt2.y * uy;
+        const vl = vt2.x * wx + vt2.y * wy;
+        const cosE2 = dd.x * dd.x + dd.y * dd.y;
+        const jsA = (Math.abs(va) * I) / (L * L * Math.max(0.05, 1 - cosE2));
+        const jsL = (Math.abs(vl) * I) / (L * L);
+        const ja = Math.min(CFG.sword.muAxial * jz, jsA) * -Math.sign(va);
+        const jl = Math.min(CFG.sword.muLateral * jz, jsL) * -Math.sign(vl);
+        const J = v3(ux * ja + wx * jl, uy * ja + wy * jl, 0);
+        this.omega = add3(this.omega, mul3(cross3(r, J), 1 / I));
+        jtx += J.x;
+        jty += J.y;
+        this.omega = sub3(this.omega, mul3(dd, dot3(this.omega, dd)));
+        this.impactSpeed = Math.max(this.impactSpeed, vn);
+        this.impactImpulse = Math.max(this.impactImpulse, jz);
+        this.load = Math.max(this.load, jz / Math.max(h, 1e-4) * 0.02);
+        if (vn > CFG.sword.stickSpeed && mu.canStick) this.stickVn = Math.max(this.stickVn, vn);
+      }
+    }
+
+    // реакция на руку: R = F_ext − m·dq/dt (интегрально по подшагу)
+    const q1 = cross3(this.omega, mul3(this.d, c));
+    this.reactX += fx * h + jtx - (q1.x - q0.x);
+    this.reactY += fy * h + jty - (q1.y - q0.y);
+  }
+}
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\trail.ts ===
+// =====================================================================================
+//  СЛЕД МЕЧА на земле — отдельный постоянный холст размером с арену.
+//  Ширина: ходьба (тонкий) → поворот / боковое скольжение / удар (шире).
+//  Глубина (непрозрачность): удар о землю → глубокая тёмная борозда.
+//  Цвет: чем грязнее меч от крови, тем краснее след.
+// =====================================================================================
+
+import { smoothstep } from './math';
+
+export class Trail {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  private lx = 0;
+  private ly = 0;
+  private lw = 3;
+  private active = false;
+  private fadeAcc = 0;
+
+  constructor(w: number, h: number) {
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = w;
+    this.canvas.height = h;
+    this.ctx = this.canvas.getContext('2d')!;
+  }
+
+  private color(dirt: number, a: number) {
+    const t = smoothstep(0.2, 0.75, dirt);
+    const r = Math.round(26 + 110 * t);
+    const g = Math.round(18 - 8 * t);
+    const b = Math.round(14 - 4 * t);
+    return `rgba(${r},${g},${b},${a})`;
+  }
+
+  breakLine() {
+    this.active = false;
+  }
+
+  segment(x: number, y: number, width: number, alpha: number, dirt: number, dusty: boolean) {
+    const c = this.ctx;
+    if (!this.active) {
+      this.lx = x;
+      this.ly = y;
+      this.lw = width;
+      this.active = true;
+      return;
+    }
+    const dx = x - this.lx;
+    const dy = y - this.ly;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 70) {
+      this.lx = x;
+      this.ly = y;
+      this.lw = width;
+      return;
+    }
+    if (dist < 0.5) return;
+    const nx = -dy / dist;
+    const ny = dx / dist;
+    const w0 = this.lw / 2;
+    const w1 = width / 2;
+    const ex = (dx / dist) * 0.6; // небольшое перекрытие, чтобы не было швов
+    const ey = (dy / dist) * 0.6;
+    // рыхлая кромка
+    c.fillStyle = this.color(dirt, alpha * 0.22);
+    c.beginPath();
+    c.moveTo(this.lx + nx * w0 * 1.9, this.ly + ny * w0 * 1.9);
+    c.lineTo(x + ex + nx * w1 * 1.9, y + ey + ny * w1 * 1.9);
+    c.lineTo(x + ex - nx * w1 * 1.9, y + ey - ny * w1 * 1.9);
+    c.lineTo(this.lx - nx * w0 * 1.9, this.ly - ny * w0 * 1.9);
+    c.closePath();
+    c.fill();
+    // борозда
+    c.fillStyle = this.color(dirt, alpha);
+    c.beginPath();
+    c.moveTo(this.lx + nx * w0, this.ly + ny * w0);
+    c.lineTo(x + ex + nx * w1, y + ey + ny * w1);
+    c.lineTo(x + ex - nx * w1, y + ey - ny * w1);
+    c.lineTo(this.lx - nx * w0, this.ly - ny * w0);
+    c.closePath();
+    c.fill();
+    if (dusty && Math.random() < 0.5) {
+      c.fillStyle = 'rgba(70,64,58,0.35)';
+      const s = (Math.random() - 0.5) * w1 * 3.4;
+      c.fillRect(x + nx * s, y + ny * s, 1.5, 1.5);
+    }
+    this.lx = x;
+    this.ly = y;
+    this.lw = width;
+  }
+
+  crater(x: number, y: number, size: number, dirt: number) {
+    const c = this.ctx;
+    const g = c.createRadialGradient(x, y, 0, x, y, size);
+    g.addColorStop(0, this.color(dirt, 0.85));
+    g.addColorStop(0.6, this.color(dirt, 0.4));
+    g.addColorStop(1, this.color(dirt, 0));
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(x, y, size, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = this.color(dirt, 0.5);
+    c.lineWidth = 1.2;
+    for (let i = 0; i < 7; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r1 = size * 0.5;
+      const r2 = size * (1 + Math.random() * 0.9);
+      c.beginPath();
+      c.moveTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1);
+      c.lineTo(x + Math.cos(a) * r2, y + Math.sin(a) * r2);
+      c.stroke();
+    }
+  }
+
+  splat(x: number, y: number, r: number) {
+    const c = this.ctx;
+    c.fillStyle = `rgba(${90 + Math.random() * 40},6,8,${0.35 + Math.random() * 0.4})`;
+    c.beginPath();
+    c.arc(x, y, r, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  /** медленное выцветание следов */
+  fade(dt: number) {
+    this.fadeAcc += dt;
+    if (this.fadeAcc < 1.5) return;
+    this.fadeAcc = 0;
+    const c = this.ctx;
+    c.globalCompositeOperation = 'destination-out';
+    c.fillStyle = 'rgba(0,0,0,0.012)';
+    c.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    c.globalCompositeOperation = 'source-over';
+  }
+}
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\utils\cn.ts ===
+import { clsx, type ClassValue } from "clsx";
+import { twMerge } from "tailwind-merge";
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+echo ..
