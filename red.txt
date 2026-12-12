@@ -1,4 +1,4 @@
-=== C:\Users\DSIML\Desktop\Новая папка (5)\src\store.ts ===
+=== C:\Users\DSIML\Desktop\redd\src\store.ts ===
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Project, ShipDoc } from './types';
 import { newShip, presetShips, shipKey, uniqueKey } from './lib/ship';
@@ -85,7 +85,7 @@ export function useProject() {
   return { project, ship, store, lib, canUndo: past.current.length > 0, canRedo: future.current.length > 0 };
 }
 
-=== C:\Users\DSIML\Desktop\Новая папка (5)\src\types.ts ===
+=== C:\Users\DSIML\Desktop\redd\src\types.ts ===
 export type Kind = 'hull' | 'core' | 'win';
 export type Cls = 'cargo' | 'mixed' | 'worker';
 export type Pt = [number, number];
@@ -130,7 +130,7 @@ export const CLS_RU: Record<Cls, string> = { cargo: 'Грузовой', mixed: '
 export const CLS_HULL0: Record<Cls, number> = { cargo: 3, mixed: 2, worker: 1 };
 export const MINER_MAX_TIER = 5;
 
-=== C:\Users\DSIML\Desktop\Новая папка (5)\src\App.tsx ===
+=== C:\Users\DSIML\Desktop\redd\src\App.tsx ===
 import { useEffect, useMemo, useState } from 'react';
 import Canvas, { Tool, Tpl, Underlay } from './components/Canvas';
 import { Inspector, Layers, ShipPanel, Validation } from './components/Panels';
@@ -348,7 +348,7 @@ export default function App() {
   );
 }
 
-=== C:\Users\DSIML\Desktop\Новая папка (5)\src\main.tsx ===
+=== C:\Users\DSIML\Desktop\redd\src\main.tsx ===
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
@@ -360,7 +360,7 @@ createRoot(document.getElementById("root")!).render(
   </StrictMode>
 );
 
-=== C:\Users\DSIML\Desktop\Новая папка (5)\src\index.css ===
+=== C:\Users\DSIML\Desktop\redd\src\index.css ===
 @import "tailwindcss";
 
 html, body, #root { height: 100%; margin: 0; background: #060a12; color: #cbd5e1; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -379,7 +379,7 @@ html, body, #root { height: 100%; margin: 0; background: #060a12; color: #cbd5e1
 .lbl { font-size: 11px; color: #7b8ba5; }
 .panel-h { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #6b7c96; margin: 12px 0 6px; }
 
-=== C:\Users\DSIML\Desktop\Новая папка (5)\src\components\Canvas.tsx ===
+=== C:\Users\DSIML\Desktop\redd\src\components\Canvas.tsx ===
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Kind, MC, Pt, Sel, Shape, ShipDoc } from '../types';
 import { ShipArt, mountR } from './ShipArt';
@@ -928,7 +928,7 @@ export default function Canvas(props: Props) {
   );
 }
 .
-=== C:\Users\DSIML\Desktop\Новая папка (5)\src\components\Modals.tsx ===
+=== C:\Users\DSIML\Desktop\redd\src\components\Modals.tsx ===
 import { useMemo, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ShipDoc } from '../types';
@@ -1076,8 +1076,8 @@ export function ImportModal({ onClose, onAdd, onReplace }: { onClose: () => void
     </Modal>
   );
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (5)\src\components\Panels.tsx ===
+.
+=== C:\Users\DSIML\Desktop\redd\src\components\Panels.tsx ===
 import { useEffect, useRef, useState } from 'react';
 import { CLS_LIST, CLS_RU, Cls, Kind, KIND_COLOR, KIND_RU, Mount, Pt, Sel, ShipDoc, StatKey } from '../types';
 import { Store } from './Canvas';
@@ -1366,8 +1366,8 @@ export function Validation({ issues, ship, setSel }: { issues: Issue[]; ship: Sh
     </div>
   );
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (5)\src\components\ShipArt.tsx ===
+.
+=== C:\Users\DSIML\Desktop\redd\src\components\ShipArt.tsx ===
 import { Engine, Kind, MC, Mount, ShipDoc } from '../types';
 import { extOf } from '../lib/ship';
 
@@ -1451,8 +1451,8 @@ export function ShipThumb({ doc, size = 56 }: { doc: ShipDoc; size?: number }) {
     </svg>
   );
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (5)\src\data\gameRaw.ts ===
+.
+=== C:\Users\DSIML\Desktop\redd\src\data\gameRaw.ts ===
 // Исходные чертежи шахтёров из игры (src/game/ships.ts → RAW). Координаты: x — вправо, y — вперёд.
 // Формат точки модуля: [x, y, направление°, полуугол°]
 type P = [number, number]; type M = [number, number, number, number];
@@ -1475,8 +1475,8 @@ export const GAME_RAW: Record<string, RawShip> = {
   worker4: R([[[-32, -12], [32, -12], [46, -46], [-46, -46]]], [[[-46, 20], [-30, 20], [-30, -28], [-46, -28]], [[-14, 46], [14, 46], [14, -32], [-14, -32]], [[30, 24], [46, 24], [46, -26], [30, -26]]], [[[-45, 23], [-31, 23], [-31, 18], [-45, 18]], [[-12, 49], [12, 49], [12, 43], [-12, 43]], [[31, 27], [45, 27], [45, 22], [31, 22]]], [[-38, -2, 0, 180], [38, -2, 0, 180]], [[0, 6, 0, 180]]),
   worker5: R([[[-48, 42], [48, 42], [54, -50], [-54, -50]]], [[[-14, 48], [-44, 42], [-52, -32], [-14, -20]], [[14, 48], [44, 42], [52, -32], [14, -20]], [[-12, -14], [12, -14], [10, -48], [-10, -48]]], [[[-9, -16], [9, -16], [9, -22], [-9, -22]], [[-4, 50], [4, 50], [4, 46], [-4, 46]]], [[0, 40, 0, 50], [-30, 6, 0, 180]], [[30, 6, 0, 180]]),
 };
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (5)\src\lib\edit.ts ===
+.
+=== C:\Users\DSIML\Desktop\redd\src\lib\edit.ts ===
 import { Engine, Mount, Pt, Shape } from '../types';
 import { applySymShape, mountPartner, shapePartner } from './geom';
 
@@ -1559,8 +1559,8 @@ export function removeVertex(shapes: Shape[], id: string, i: number, pr: Partner
   if (s.pts.length - rm.size < 3) return shapes;
   return shapes.map(x => (x.id === id ? { ...x, pts: x.pts.filter((_, k) => !rm.has(k)) } : x));
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (5)\src\lib\exporter.ts ===
+.
+=== C:\Users\DSIML\Desktop\redd\src\lib\exporter.ts ===
 import { CLS_RU, Kind, ShipDoc, StatKey } from '../types';
 import { extOf, finalStats, shipKey, STAT_ORDER } from './ship';
 import { r2 } from './geom';
@@ -1684,8 +1684,8 @@ for (const e of L.engines) {
   ctx.lineTo(e.x * r, e.w * r / 2 + e.y * r);
   ctx.closePath(); ctx.fill();
 }`;
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (5)\src\lib\geom.ts ===
+.
+=== C:\Users\DSIML\Desktop\redd\src\lib\geom.ts ===
 import { Pt, Shape, Mount, Engine } from '../types';
 
 export const uid = () => Math.random().toString(36).slice(2, 9);
@@ -1831,8 +1831,8 @@ export function fitTemplate(tpl: Pt[], x0: number, y0: number, x1: number, y1: n
 
 export const snapV = (v: number, g: number) => (g > 0 ? Math.round(v / g) * g : v);
 export const r2 = (v: number, d = 2) => { const k = Math.pow(10, d); const r = Math.round(v * k) / k; return Object.is(r, -0) ? 0 : r; };
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (5)\src\lib\ship.ts ===
+.
+=== C:\Users\DSIML\Desktop\redd\src\lib\ship.ts ===
 import { Cls, CLS_HULL0, CLS_LIST, Engine, Kind, Mount, Pt, ShipDoc, Shape, StatKey } from '../types';
 import { GAME_RAW, RawShip } from '../data/gameRaw';
 import { uid } from './geom';
@@ -1999,8 +1999,8 @@ function jsonToDoc(j: any): ShipDoc {
   if (typeof key === 'string' && KEY_RE.test(key)) { if (key !== autoKey(d)) d.key = key; else delete d.key; }
   return d;
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (5)\src\lib\validate.ts ===
+.
+=== C:\Users\DSIML\Desktop\redd\src\lib\validate.ts ===
 import { ShipDoc } from '../types';
 import { extOf, shipKey } from './ship';
 import { bbox, dist, distToSeg, EPS, mountPartner, pointInPoly, polyArea, selfIntersects, shapePartner } from './geom';
@@ -2063,12 +2063,12 @@ export function validate(d: ShipDoc): Issue[] {
   void EPS;
   return out;
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (5)\src\utils\cn.ts ===
+..
+=== C:\Users\DSIML\Desktop\redd\src\utils\cn.ts ===
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
-echo ..
+...
