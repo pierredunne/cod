@@ -306,6 +306,9 @@ export const MC = { hull: '#2f333b', core: '#8c9199', win: '#ff9b2e', emb: '#ff5
 
 export const TYPE_LIST: Cls[] = ['cargo', 'mixed', 'worker'];
 export const TYPE_RU: Record<Cls, string> = { cargo: 'Тяжёлый', mixed: 'Средний', worker: 'Лёгкий' };
+/** Код типа для движка игры: L — лёгкий (worker), A — средний (mixed, «average»), H — тяжёлый (cargo). Назначается автоматически по типу корабля */
+export type TypeCode = 'L' | 'A' | 'H';
+export const TYPE_CODE: Record<Cls, TypeCode> = { worker: 'L', mixed: 'A', cargo: 'H' };
 export const TYPE_HULL0: Record<Cls, number> = { cargo: 3, mixed: 2, worker: 1 };
 
 export const ST_KINDS: StKind[] = ['trade', 'military', 'industry', 'science'];
@@ -345,6 +348,7 @@ const toolDefs = (obj: Obj): ToolDef[] => {
   const st = obj === 'station';
   const all: ToolDef[] = [
     { id: 'select', key: 'V', icon: '➤', label: 'Выбор / правка' },
+    { id: 'marquee', key: 'S', icon: '⬚', label: 'Выделение (рамка, группа)' },
     { id: 'shape', key: 'B', icon: '⬟', label: 'Фигура' },
     { id: 'pen', key: 'P', icon: '✎', label: 'Перо (свой полигон)' },
     { id: 'small', key: 'G', icon: '●', label: st ? 'Малая турель' : 'Малый модуль', color: MC.small },
@@ -397,11 +401,22 @@ export default function App() {
   const obj = ship.obj;
 
   useEffect(() => { setSel(null); setHidden(new Set()); }, [ship.id]);
+  // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y — шаг назад/вперёд во ВСЕХ режимах (корабли, станции, эмблемы, помещения, модули, спрайты).
+  // Работает по физической клавише (e.code), поэтому не зависит от раскладки (Я/Z). В текстовых полях действует родная отмена браузера.
+  const blockUndo = !!walkRoom || flightOpen;
   useEffect(() => {
-    if (!extra) return;
-    const kd = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if (t && /INPUT|TEXTAREA|SELECT/.test(t.tagName)) return; const m = e.ctrlKey || e.metaKey; if (m && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? store.redo() : store.undo(); } else if (m && e.key.toLowerCase() === 'y') { e.preventDefault(); store.redo(); } };
+    const kd = (e: KeyboardEvent) => {
+      if (blockUndo || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t) {
+        const tag = t.tagName, ty = ((t as HTMLInputElement).type || '').toLowerCase();
+        if (tag === 'TEXTAREA' || t.isContentEditable || (tag === 'INPUT' && !['checkbox', 'radio', 'range', 'button', 'color', 'file'].includes(ty))) return;
+      }
+      if (e.code === 'KeyZ') { e.preventDefault(); e.shiftKey ? store.redo() : store.undo(); }
+      else if (e.code === 'KeyY') { e.preventDefault(); store.redo(); }
+    };
     window.addEventListener('keydown', kd); return () => window.removeEventListener('keydown', kd);
-  }, [extra, store]);
+  }, [store, blockUndo]);
   useEffect(() => { if (!toolsFor(obj).includes(tool)) setTool('select'); }, [obj, tool]);
   useEffect(() => {
     if (!sel) return;
@@ -697,18 +712,18 @@ export default function AssetExport({ title, files, note, onClose }: { title: st
     </Modal>
   );
 }
-echo ..
+.
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\Canvas.tsx ===
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { EMB_MAX_POLYS, EMB_MAX_VERTS, EmblemSlot, Kind, MC, Pt, Sel, Shape, ShipDoc } from '../types';
+import { EMB_MAX_POLYS, EMB_MAX_VERTS, EmblemSlot, Engine, Kind, MC, Mount, Pt, Sel, Shape, ShipDoc } from '../types';
 import { ShipArt, mountR, slotToWorld } from './ShipArt';
 import { bbox, fitTemplate, matchMirror, mirrorPt, pointInPoly, rotPt, snapV, templatePts, TemplateId, uid } from '../lib/geom';
 import { insertVertex, PartnerRef, partnerRef, patchPoint, pointPartnerId, PointPartner, removeVertex, writeShape } from '../lib/edit';
 import { docExt } from '../lib/ship';
 import { mountFrac, mountMode } from '../lib/classes';
 
-export type Tool = 'select' | 'shape' | 'pen' | 'small' | 'big' | 'fl' | 'sp' | 'engine' | 'emblem';
-export const toolsFor = (obj: ShipDoc['obj']): Tool[] => (obj === 'emblem' ? ['select', 'shape', 'pen'] : obj === 'station' ? ['select', 'shape', 'pen', 'small', 'big', 'fl'] : ['select', 'shape', 'pen', 'small', 'big', 'fl', 'sp', 'engine', 'emblem']);
+export type Tool = 'select' | 'marquee' | 'shape' | 'pen' | 'small' | 'big' | 'fl' | 'sp' | 'engine' | 'emblem';
+export const toolsFor = (obj: ShipDoc['obj']): Tool[] => (obj === 'emblem' ? ['select', 'marquee', 'shape', 'pen'] : obj === 'station' ? ['select', 'marquee', 'shape', 'pen', 'small', 'big', 'fl'] : ['select', 'marquee', 'shape', 'pen', 'small', 'big', 'fl', 'sp', 'engine', 'emblem']);
 export interface Tpl { id: TemplateId; n: number; trap: number }
 export interface Underlay { src: string; opacity: number; size: number; dx: number; dy: number; aspect: number }
 
@@ -754,7 +769,12 @@ type Drag =
   | { k: 'ssize'; began: boolean }
   | { k: 'mdir'; id: string; partner: PointPartner; began: boolean }
   | { k: 'mhalf'; id: string; partner: PointPartner; began: boolean }
-  | { k: 'create'; p0: Pt; sx: number; sy: number; moved: boolean };
+  | { k: 'create'; p0: Pt; sx: number; sy: number; moved: boolean }
+  | { k: 'mmove'; start: Pt; set: MoveSet; began: boolean }
+  | { k: 'marq'; a: Pt; b: Pt; base: string[]; hit: string | null; mod: boolean; sx: number; sy: number; moved: boolean };
+
+/** Что двигаем при групповом переносе: фигуры (с зеркальными парами), точки модулей/двигателей, квадрат эмблемы */
+interface MoveSet { shapes: { id: string; orig: Pt[]; pr: PartnerRef | null }[]; points: { id: string; what: 'mount' | 'engine'; ox: number; oy: number; partner: PointPartner }[]; emblem: EmblemSlot | null }
 
 const normDeg = (a: number) => { while (a > 180) a -= 360; while (a < -180) a += 360; return a; };
 
@@ -775,6 +795,10 @@ export default function Canvas(props: Props) {
   const [panning, setPanning] = useState(false);
   const { z, ox, oy } = view;
   const ext = docExt(ship), isEmb = ship.obj === 'emblem', mmode = mountMode(ship);
+  const [multi, setMultiS] = useState<string[]>([]);
+  const multiRef = useRef<string[]>([]);
+  const pendingAll = useRef<string[] | null>(null);
+  const [marq, setMarq] = useState<{ a: Pt; b: Pt; cross: boolean } | null>(null);
   const [notice, setNotice] = useState('');
   const flash = (t: string) => { setNotice(t); setTimeout(() => setNotice(''), 2200); };
 
@@ -848,6 +872,90 @@ export default function Canvas(props: Props) {
     drag.current = { k: 'move', id: s.id, start: p, orig: s.pts.map(q => [...q] as Pt), pr: prf, selfSym: !!prf && prf.otherId === null, began: false };
   };
 
+  /* ---------- режим «Выделение»: групповой выбор рамкой ---------- */
+  const setMulti = (ids: string[]) => {
+    multiRef.current = ids; setMultiS(ids);
+    const d = store.get(), P = pr.current;
+    if (ids.length === 1) {
+      const id = ids[0];
+      P.setSel(id === 'emblem' && d.emblem ? { t: 'emblem' } : d.shapes.some(x => x.id === id) ? { t: 'shape', id } : d.mounts.some(x => x.id === id) ? { t: 'mount', id } : d.engines.some(x => x.id === id) ? { t: 'engine', id } : null);
+    } else P.setSel(null);
+  };
+  // при входе в режим «Выделение» подхватываем текущий выбор; при выходе — сбрасываем групповой
+  useEffect(() => {
+    const s = pr.current.sel;
+    if (tool === 'marquee') { const pend = pendingAll.current; pendingAll.current = null; const ids = pend ?? (s ? [s.t === 'emblem' ? 'emblem' : s.id] : []); multiRef.current = ids; setMultiS(ids); if (pend) setMulti(pend); }
+    else { multiRef.current = []; setMultiS([]); }
+    setMarq(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tool, ship.id]);
+
+  const hitAny = (p: Pt): string | null => {
+    const d = store.get();
+    for (let i = d.mounts.length - 1; i >= 0; i--) { const m = d.mounts[i]; if (!hidden.has(m.id) && Math.hypot(p[0] - m.x, p[1] - m.y) < Math.max(mountR(m, ext, z, mmode), tolW)) return m.id; }
+    for (let i = d.engines.length - 1; i >= 0; i--) { const m = d.engines[i]; if (!hidden.has(m.id) && (Math.hypot(p[0] - m.x, p[1] - m.y) < Math.max(m.w * 0.5, tolW) || (Math.abs(p[0] - m.x) < m.w / 2 && p[1] < m.y && p[1] > m.y - m.w * 1.1))) return m.id; }
+    if (d.emblem && !hidden.has('emblem')) { const sl = d.emblem, a = (sl.rot * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a), dx = p[0] - sl.x, dy = p[1] - sl.y; const h = sl.size / 2; if (Math.abs(dx * c - dy * sn) <= h && Math.abs(dx * sn + dy * c) <= h) return 'emblem'; }
+    return hitShape(p)?.id ?? null;
+  };
+  /** все объекты, попавшие в рамку: cross=true — достаточно касания, иначе — только целиком внутри */
+  const idsInRect = (a: Pt, b: Pt, cross: boolean): string[] => {
+    const d = store.get(), x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+    const inside = (q: Pt) => q[0] >= x0 && q[0] <= x1 && q[1] >= y0 && q[1] <= y1;
+    const out: string[] = [];
+    for (const sh of d.shapes) { if (hidden.has(sh.id)) continue; const bb = bbox(sh.pts); if (cross ? bb.x1 >= x0 && bb.x0 <= x1 && bb.y1 >= y0 && bb.y0 <= y1 : bb.x0 >= x0 && bb.x1 <= x1 && bb.y0 >= y0 && bb.y1 <= y1) out.push(sh.id); }
+    for (const m of d.mounts) if (!hidden.has(m.id) && inside([m.x, m.y])) out.push(m.id);
+    for (const m of d.engines) if (!hidden.has(m.id) && inside([m.x, m.y])) out.push(m.id);
+    if (d.emblem && !hidden.has('emblem') && inside([d.emblem.x, d.emblem.y])) out.push('emblem');
+    return out;
+  };
+  const buildMoveSet = (ids: string[]): MoveSet => {
+    const d = store.get(), symOn = pr.current.sym, skip = new Set<string>();
+    const set: MoveSet = { shapes: [], points: [], emblem: null };
+    for (const id of ids) {
+      if (skip.has(id)) continue;
+      const sh = d.shapes.find(x => x.id === id);
+      if (sh) { const prf = symOn ? partnerRef(sh, d.shapes) : null; if (prf?.otherId) skip.add(prf.otherId); set.shapes.push({ id, orig: sh.pts.map(q => [...q] as Pt), pr: prf }); continue; }
+      const m = d.mounts.find(x => x.id === id);
+      if (m) { const pp = symOn ? pointPartnerId(m, d.mounts) : null; if (pp && pp !== 'self') skip.add(pp); set.points.push({ id, what: 'mount', ox: m.x, oy: m.y, partner: pp }); continue; }
+      const en = d.engines.find(x => x.id === id);
+      if (en) { const pp = symOn ? pointPartnerId(en, d.engines) : null; if (pp && pp !== 'self') skip.add(pp); set.points.push({ id, what: 'engine', ox: en.x, oy: en.y, partner: pp }); continue; }
+      if (id === 'emblem' && d.emblem) set.emblem = { ...d.emblem };
+    }
+    return set;
+  };
+  const applyMoveSet = (doc: ShipDoc, set: MoveSet, dx: number, dy: number): ShipDoc => {
+    let shapes = doc.shapes, mounts = doc.mounts, engines = doc.engines;
+    for (const sh of set.shapes) shapes = writeShape(shapes, sh.id, sh.orig.map(q => [q[0] + (sh.pr && sh.pr.otherId === null ? 0 : dx), q[1] + dy] as Pt), sh.pr);
+    for (const pt of set.points) { const patch = { x: pt.ox + dx, y: pt.oy + dy }; if (pt.what === 'mount') mounts = patchPoint<Mount>(mounts, pt.id, patch, pt.partner); else engines = patchPoint<Engine>(engines, pt.id, patch, pt.partner); }
+    return { ...doc, shapes, mounts, engines, emblem: set.emblem ? { ...set.emblem, x: set.emblem.x + dx, y: set.emblem.y + dy } : doc.emblem };
+  };
+  const nudgeMulti = (dx: number, dy: number) => { const set = buildMoveSet(multiRef.current); store.edit(doc => applyMoveSet(doc, set, dx, dy)); };
+  const deleteMulti = () => {
+    const d = store.get(), ids = new Set(multiRef.current);
+    if (pr.current.sym) for (const id of multiRef.current) {
+      const sh = d.shapes.find(x => x.id === id); if (sh) { const prf = partnerRef(sh, d.shapes); if (prf?.otherId) ids.add(prf.otherId); }
+      const m = d.mounts.find(x => x.id === id); if (m) { const pp = pointPartnerId(m, d.mounts); if (pp && pp !== 'self') ids.add(pp); }
+      const en = d.engines.find(x => x.id === id); if (en) { const pp = pointPartnerId(en, d.engines); if (pp && pp !== 'self') ids.add(pp); }
+    }
+    store.edit(doc => ({ ...doc, shapes: doc.shapes.filter(x => !ids.has(x.id)), mounts: doc.mounts.filter(x => !ids.has(x.id)), engines: doc.engines.filter(x => !ids.has(x.id)), emblem: ids.has('emblem') ? null : doc.emblem }));
+    setMulti([]);
+  };
+  const duplicateMulti = () => {
+    const P = pr.current, d = store.get(), off = Math.max(4, P.snap * 4), symOn = P.sym;
+    const addS: Shape[] = [], addM: Mount[] = [], addE: Engine[] = [], fresh: string[] = [];
+    const sx = (x: number) => (!symOn ? off : Math.abs(x) < 0.05 ? 0 : Math.sign(x) * off); // при симметрии левые копии уходят влево, правые — вправо
+    for (const id of multiRef.current) {
+      const sh = d.shapes.find(x => x.id === id);
+      if (sh) { const dx = symOn && matchMirror(sh.pts, sh.pts) ? 0 : sx(bbox(sh.pts).cx); const n: Shape = { ...sh, id: uid(), pts: sh.pts.map(q => [q[0] + dx, q[1] - off] as Pt) }; addS.push(n); fresh.push(n.id); continue; }
+      const m = d.mounts.find(x => x.id === id); if (m) { if (m.sp) continue; const n = { ...m, id: uid(), x: m.x + sx(m.x), y: m.y - off }; addM.push(n); fresh.push(n.id); continue; }
+      const en = d.engines.find(x => x.id === id); if (en) { const n = { ...en, id: uid(), x: en.x + sx(en.x), y: en.y - off }; addE.push(n); fresh.push(n.id); }
+    }
+    if (d.obj === 'emblem') { const room = EMB_MAX_POLYS - d.shapes.length; if (room <= 0) { flash(`Лимит эмблемы: максимум ${EMB_MAX_POLYS} полигонов`); return; } if (addS.length > room) { addS.splice(room); flash(`Лимит ${EMB_MAX_POLYS} полигонов — часть копий не добавлена`); } }
+    if (!addS.length && !addM.length && !addE.length) return;
+    store.edit(doc => ({ ...doc, shapes: [...doc.shapes, ...addS], mounts: [...doc.mounts, ...addM], engines: [...doc.engines, ...addE] }));
+    setMulti(fresh.filter(id => addS.some(x => x.id === id) || addM.some(x => x.id === id) || addE.some(x => x.id === id)));
+  };
+
   /* ---------- создание объектов ---------- */
   const buildShapes = (p0: Pt, p1: Pt, click: boolean, pts?: Pt[]): Shape[] => {
     const axisTol = Math.max(snap, 8 / z);
@@ -918,6 +1026,11 @@ export default function Canvas(props: Props) {
     if (e.button !== 0) return;
     const d = store.get();
 
+    if (tool === 'marquee') {
+      const mod = e.shiftKey || e.ctrlKey || e.metaKey, hit = hitAny(p), cur = multiRef.current;
+      if (hit && cur.includes(hit) && !mod) { drag.current = { k: 'mmove', start: p, set: buildMoveSet(cur), began: false }; return; }
+      drag.current = { k: 'marq', a: p, b: p, base: mod ? cur : [], hit, mod, sx: e.clientX, sy: e.clientY, moved: false }; return;
+    }
     if (tool === 'shape') { drag.current = { k: 'create', p0: sp, sx: e.clientX, sy: e.clientY, moved: false }; return; }
     if (tool === 'pen') {
       if (penPts.length >= 3 && Math.hypot(sp[0] - penPts[0][0], sp[1] - penPts[0][1]) < tolW) { closePen(penPts); return; }
@@ -1008,7 +1121,14 @@ export default function Canvas(props: Props) {
       }
       case 'vertex': {
         ensure(d);
-        const pts = d.orig.map(q => [...q] as Pt); pts[d.i] = sp;
+        // «магнит»: вершина встаёт точно на своё прежнее место или на вершину другой фигуры, иначе — на сетку (Alt — свободно)
+        let q: Pt = sp;
+        if (!e.altKey) {
+          const o = d.orig[d.i], mt = 8 / z;
+          if (Math.hypot(p[0] - o[0], p[1] - o[1]) < mt * 1.4) q = [o[0], o[1]];
+          else { let bd = mt; for (const s2 of store.get().shapes) { if (s2.id === d.id || s2.id === d.pr?.otherId || hidden.has(s2.id)) continue; for (const v of s2.pts) { const dd = Math.hypot(p[0] - v[0], p[1] - v[1]); if (dd < bd) { bd = dd; q = [v[0], v[1]]; } } } }
+        }
+        const pts = d.orig.map(q0 => [...q0] as Pt); pts[d.i] = q;
         store.live(doc => ({ ...doc, shapes: writeShape(doc.shapes, d.id, pts, d.pr, [d.i]) })); break;
       }
       case 'edge': {
@@ -1058,6 +1178,18 @@ export default function Canvas(props: Props) {
         store.live(doc => ({ ...doc, emblem: doc.emblem ? { ...doc.emblem, x: d.orig.x + dx, y: d.orig.y + dy } : doc.emblem }));
         break;
       }
+      case 'mmove': {
+        const dx = snapV(p[0] - d.start[0], g), dy = snapV(p[1] - d.start[1], g);
+        if (!d.began && dx === 0 && dy === 0) return;
+        ensure(d);
+        store.live(doc => applyMoveSet(doc, d.set, dx, dy)); break;
+      }
+      case 'marq': {
+        if (!d.moved) { if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) return; d.moved = true; }
+        d.b = p; const cross = p[0] < d.a[0]; setMarq({ a: d.a, b: p, cross });
+        const ids = idsInRect(d.a, p, cross); const next = Array.from(new Set([...d.base, ...ids]));
+        if (next.join() !== multiRef.current.join()) setMulti(next); break;
+      }
       case 'srot': {
         const sl = store.get().emblem; if (!sl) return;
         let deg = (Math.atan2(p[0] - sl.x, p[1] - sl.y) * 180) / Math.PI; const stp = e.shiftKey ? 15 : 1; deg = Math.round(deg / stp) * stp; if (deg === -180) deg = 180;
@@ -1095,6 +1227,14 @@ export default function Canvas(props: Props) {
       commitShapes(buildShapes(d.p0, sp, !d.moved));
       setGhost(null);
     }
+    if (d.k === 'marq') {
+      setMarq(null);
+      if (!d.moved) {
+        const cur = multiRef.current;
+        if (d.hit) setMulti(d.mod ? (cur.includes(d.hit) ? cur.filter(i => i !== d.hit) : [...cur, d.hit]) : [d.hit]);
+        else if (!d.mod) setMulti([]);
+      }
+    }
     if (d.k === 'pan' && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 3 && tool === 'select') { /* клик по пустому */ }
   };
 
@@ -1123,14 +1263,24 @@ export default function Canvas(props: Props) {
       const P = pr.current, st = P.store, d = st.get();
       if (e.code === 'Space') { space.current = true; e.preventDefault(); return; }
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && e.code === 'KeyZ') { e.preventDefault(); e.shiftKey ? st.redo() : st.undo(); return; }
-      if (mod && e.code === 'KeyY') { e.preventDefault(); st.redo(); return; }
-      if (mod && e.code === 'KeyD') { e.preventDefault(); duplicate(); return; }
+      if (mod && e.code === 'KeyD') { e.preventDefault(); if (P.tool === 'marquee' && multiRef.current.length) duplicateMulti(); else duplicate(); return; }
+      if (mod && e.code === 'KeyA') {
+        e.preventDefault();
+        const all = [...d.shapes.map(x => x.id), ...d.mounts.map(x => x.id), ...d.engines.map(x => x.id), ...(d.emblem ? ['emblem'] : [])].filter(id => !P.hidden.has(id));
+        if (P.tool === 'marquee') setMulti(all); else { pendingAll.current = all; P.setTool('marquee'); }
+        return;
+      }
       if (mod) return;
-      const keys: Record<string, Tool> = { KeyV: 'select', KeyB: 'shape', KeyP: 'pen', KeyG: 'small', KeyH: 'big', KeyJ: 'fl', KeyK: 'sp', KeyE: 'engine', KeyM: 'emblem' };
+      if (P.tool === 'marquee' && multiRef.current.length) {
+        if (e.code === 'Delete' || e.code === 'Backspace') { e.preventDefault(); deleteMulti(); return; }
+        const stp = (e.shiftKey ? 5 : 1) * (P.snap || 1);
+        const mvm: Record<string, Pt> = { ArrowLeft: [-stp, 0], ArrowRight: [stp, 0], ArrowUp: [0, stp], ArrowDown: [0, -stp] };
+        if (mvm[e.code]) { e.preventDefault(); nudgeMulti(mvm[e.code][0], mvm[e.code][1]); return; }
+      }
+      const keys: Record<string, Tool> = { KeyV: 'select', KeyS: 'marquee', KeyB: 'shape', KeyP: 'pen', KeyG: 'small', KeyH: 'big', KeyJ: 'fl', KeyK: 'sp', KeyE: 'engine', KeyM: 'emblem' };
       if (keys[e.code]) { if (toolsFor(d.obj).includes(keys[e.code])) { P.setTool(keys[e.code]); setPenPts([]); } return; }
       if (e.code === 'KeyF') { fit(); return; }
-      if (e.code === 'Escape') { setPenPts([]); setGhost(null); P.setTool('select'); P.setSel(null); return; }
+      if (e.code === 'Escape') { setPenPts([]); setGhost(null); setMarq(null); setMulti([]); P.setTool('select'); P.setSel(null); return; }
       if (e.code === 'Enter' && penPts.length >= 3) { closePen(penPts); return; }
       const s = P.sel; if (!s) return;
       if (e.code === 'Delete' || e.code === 'Backspace') {
@@ -1210,8 +1360,8 @@ export default function Canvas(props: Props) {
     return out;
   };
 
-  const selShape = sel?.t === 'shape' ? ship.shapes.find(s => s.id === sel.id) : null;
-  const selMount = sel?.t === 'mount' ? ship.mounts.find(m => m.id === sel.id) : null;
+  const selShape = sel?.t === 'shape' && tool !== 'marquee' ? ship.shapes.find(s => s.id === sel.id) : null;
+  const selMount = sel?.t === 'mount' && tool !== 'marquee' ? ship.mounts.find(m => m.id === sel.id) : null;
   const hSz = 5 / z;
   const cur = panning ? 'grabbing' : tool === 'select' ? 'default' : 'crosshair';
 
@@ -1278,6 +1428,18 @@ export default function Canvas(props: Props) {
           {selMount && (ship.obj !== 'ship' || selMount.half >= 179.5) && <circle cx={selMount.x} cy={selMount.y} r={mountR(selMount, ext, z, mmode) + 3 / z} fill="none" stroke="#fff" strokeWidth={1.5} strokeDasharray="3 2" vectorEffect="non-scaling-stroke" />}
           {sel?.t === 'engine' && (() => { const e = ship.engines.find(x => x.id === sel.id); return e ? <circle cx={e.x} cy={e.y} r={Math.max(e.w * 0.6, 5 / z)} fill="none" stroke="#fff" strokeWidth={1.5} strokeDasharray="3 2" vectorEffect="non-scaling-stroke" /> : null; })()}
 
+          {/* групповое выделение */}
+          {tool === 'marquee' && multi.map(id => {
+            const sh = ship.shapes.find(x => x.id === id);
+            if (sh) return <polygon key={id} points={sh.pts.map(q => q.join(',')).join(' ')} fill="rgba(80,200,255,0.12)" stroke="#4cc9ff" strokeWidth={1.5} strokeDasharray="5 3" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />;
+            const m = ship.mounts.find(x => x.id === id); if (m) return <circle key={id} cx={m.x} cy={m.y} r={mountR(m, ext, z, mmode) + 3 / z} fill="rgba(80,200,255,0.1)" stroke="#4cc9ff" strokeWidth={1.8} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />;
+            const en = ship.engines.find(x => x.id === id); if (en) return <circle key={id} cx={en.x} cy={en.y} r={Math.max(en.w * 0.6, 5 / z)} fill="rgba(80,200,255,0.1)" stroke="#4cc9ff" strokeWidth={1.8} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />;
+            if (id === 'emblem' && ship.emblem) { const sl = ship.emblem; return <rect key={id} x={-sl.size / 2} y={-sl.size / 2} width={sl.size} height={sl.size} transform={`translate(${sl.x} ${sl.y}) rotate(${sl.rot})`} fill="rgba(80,200,255,0.1)" stroke="#4cc9ff" strokeWidth={1.8} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />; }
+            return null;
+          })}
+          {tool === 'marquee' && sym && multi.map(id => { const sh = ship.shapes.find(x => x.id === id); if (!sh || matchMirror(sh.pts, sh.pts)) return null; return <polygon key={'m' + id} points={sh.pts.map(q => mirrorPt(q).join(',')).join(' ')} fill="none" stroke="#ff74b4" strokeWidth={1} strokeDasharray="3 4" vectorEffect="non-scaling-stroke" opacity={0.6} />; })}
+          {marq && <rect x={Math.min(marq.a[0], marq.b[0])} y={Math.min(marq.a[1], marq.b[1])} width={Math.abs(marq.b[0] - marq.a[0])} height={Math.abs(marq.b[1] - marq.a[1])} fill={marq.cross ? 'rgba(90,230,140,0.12)' : 'rgba(76,201,255,0.12)'} stroke={marq.cross ? 'rgba(90,230,140,0.95)' : 'rgba(76,201,255,0.95)'} strokeWidth={1} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
+
           {/* призрак создаваемой фигуры */}
           {ghost?.map(s => <polygon key={s.id} points={s.pts.map(p => p.join(',')).join(' ')} fill={s.kind === 'emb' ? s.color : MC[s.kind]} fillOpacity={0.6} stroke="#4cc9ff" strokeWidth={1.5} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />)}
           {/* перо */}
@@ -1311,6 +1473,7 @@ export default function Canvas(props: Props) {
       {notice && <div className="absolute left-1/2 -translate-x-1/2 top-3 px-3 py-1.5 rounded-md bg-amber-900/90 border border-amber-500/60 text-amber-100 text-xs pointer-events-none">{notice}</div>}
       <div className="absolute left-3 top-3 text-[11px] text-slate-500 pointer-events-none max-w-[60%] leading-snug">
         {tool === 'select' && 'ЛКМ — выбрать/двигать · пустое место — панорама · колесо — зум · Shift — пропорции/шаг 15° · Alt — без сетки · Ctrl+D — дубль · двойной клик по ◆ — добавить вершину, по ○ — удалить'}
+        {tool === 'marquee' && `Выделение (S): тяните рамку по пустому месту — слева направо берёт только целиком попавшее, справа налево — всё, чего коснулись. Shift — добавить/убрать. Тяните выделенное — перенос группы (с симметрией — вместе с зеркальными парами) · Del — удалить · Ctrl+D — дубль · стрелки — сдвиг · Ctrl+A — выделить всё · Esc — снять. Выбрано: ${multi.length}`}
         {tool === 'shape' && 'Тяните, чтобы нарисовать фигуру по рамке (клик — стандартный размер). В режиме симметрии старт на оси даёт центральную фигуру.'}
         {tool === 'pen' && 'Кликайте по вершинам. Замкнуть: клик по жёлтой первой точке, Enter или двойной клик. Esc — отмена.'}
         {(tool === 'small' || tool === 'big') && (ship.obj === 'station' ? 'Клик — поставить точку турели. В режиме симметрии ставится пара.' : 'Клик — поставить точку модуля. В режиме симметрии ставится пара.')}
@@ -1322,7 +1485,7 @@ export default function Canvas(props: Props) {
     </div>
   );
 }
-echo ..
+.
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\FlightTest.tsx ===
 import { useEffect, useRef, useState } from 'react';
 import { MC, ShipDoc, ST_COL } from '../types';
@@ -1548,7 +1711,7 @@ export default function FlightTest({ doc, docs, onClose }: { doc: ShipDoc; docs:
     </div>
   );
 }
-echo ..
+.
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\ImportMulti.tsx ===
 import { useMemo, useRef, useState } from 'react';
 import type { ShipDoc } from '../types';
@@ -1665,7 +1828,7 @@ export function ImportModal({ onClose, onImport }: { onClose: () => void; onImpo
     </Modal>
   );
 }
-echo ..
+.
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\LayerList.tsx ===
 // Список слоёв: перетаскивание (в том числе нескольких выбранных слоёв сразу), мультивыбор Ctrl/Shift, видимость, замок, переименование.
 import { useRef, useState } from 'react';
@@ -1743,7 +1906,7 @@ export default function LayerList({ items, sel, setSel, onReorder, onToggle, onR
     </div>
   );
 }
-echo ..
+..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\Modals.tsx ===
 import { useMemo, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -1873,6 +2036,7 @@ export function ExportModal({ ship, all, onClose }: { ship: ShipDoc; all: ShipDo
       <textarea readOnly value={text} spellCheck={false} className="w-full h-[36vh] bg-[#050a14] border border-slate-800 rounded-lg p-3 font-mono text-[11px] leading-relaxed text-slate-300 outline-none resize-none" />
       <div className="mt-3 text-[11px] text-slate-400 leading-relaxed space-y-1.5">
         {ship.obj === 'ship' && <>
+          <p>• <b>Коды для движка:</b> тип кодируется автоматически — <code>L</code> лёгкий, <code>A</code> средний, <code>H</code> тяжёлый (+ уровень, напр. <code>H3</code>). В TS — блок <code>SHIP_CODE</code>, в JSON — поля <code>typeCode</code> и <code>engineCode</code> (см. «Патчи для игры», раздел 2).</p>
           <p>• Координаты в формате игры: <code>x</code> — вправо, <code>y</code> — вперёд, нос — вверх. Модуль: <code>[x, y, направление°, полуугол°]</code> (180 = круговой обзор). Игра сама нормирует чертёж на радиус <code>ext</code> = {docExt(ship).toFixed(2)}.</p>
           <p>• <code>R(hull, core, win, small, huge, eng, fl, emb, sp)</code>: <b>fl</b> — флагманские модули (7-й), <b>emb</b> — квадрат эмблемы <code>[x, y, сторона, поворот°]</code> (8-й), <b>sp</b> — единственный особый модуль (9-й). Порядок модулей в игре: малые → огромные → флагманские → особый. Ключ: <code>{shipKey(ship)}</code>.</p>
           <p>• Двигатели: игра (<code>drawMinerBody</code>) рисует факел у <b>каждого</b> двигателя из <code>eng</code>, их число не ограничено — готово к кораблям с несколькими двигателями.</p>
@@ -1955,7 +2119,7 @@ export function ClassesModal({ classes, ships, onClose, lib }: {
     </Modal>
   );
 }
-echo ..
+...
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\ModuleEditor.tsx ===
 // Режим «Модули»: библиотека модулей, рисование внешнего вида (точка крепления всегда на виду), все параметры, уровни, проверка, тест стрельбы.
 import { useMemo, useState } from 'react';
@@ -1978,7 +2142,7 @@ interface Props {
 }
 
 const TOOLS: { id: BTool; icon: string; label: string; key: string }[] = [
-  { id: 'select', icon: '➤', label: 'Выбор', key: 'V' }, { id: 'rect', icon: '▭', label: 'Прямоугольник', key: 'R' }, { id: 'ellipse', icon: '◯', label: 'Круг', key: 'O' },
+  { id: 'select', icon: '➤', label: 'Выбор / правка', key: 'V' }, { id: 'marquee', icon: '⬚', label: 'Выделение (рамка)', key: 'S' }, { id: 'rect', icon: '▭', label: 'Прямоугольник', key: 'R' }, { id: 'ellipse', icon: '◯', label: 'Круг', key: 'O' },
   { id: 'tri', icon: '△', label: 'Треугольник', key: 'T' }, { id: 'poly', icon: '⬠', label: 'N-угольник', key: 'N' }, { id: 'pen', icon: '✎', label: 'Перо', key: 'P' },
 ];
 const SLOTS: ModSlot[] = ['hp', 'hg', 'fl', 'sp', 'int'];
@@ -1988,7 +2152,7 @@ export default function ModuleEditor({ mods, mod, store, ships, lib }: Props) {
   const [tool, setTool] = useState<BTool>('select');
   const [polyN, setPolyN] = useState(6);
   const [color, setColor] = useState('#c8c8c8');
-  const [grid, setGrid] = useState(0.1), [snap, setSnap] = useState(true);
+  const [grid, setGrid] = useState(0.1), [snap, setSnap] = useState(true), [sym, setSym] = useState(false);
   const [sel, setSel] = useState<string[]>([]);
   const [tab, setTab] = useState<Tab>('params');
   const [fitTick, setFitTick] = useState(0);
@@ -2007,8 +2171,8 @@ export default function ModuleEditor({ mods, mod, store, ships, lib }: Props) {
   const editShapes = (fn: (s: BShape[]) => BShape[]) => { store.begin(); liveShapes(fn); };
   const selShapes = mod.visual.shapes.filter(s => sel.includes(s.id));
 
-  const addShape = (pts: Pt[]) => {
-    const id = uid(); editShapes(s => [...s, { id, pts, color, name: `Фигура ${s.length + 1}` }]); setSel([id]);
+  const addShape = (pts: Pt[], mirror?: Pt[]) => {
+    const id = uid(); editShapes(s => [...s, { id, pts, color, name: `Фигура ${s.length + 1}` }, ...(mirror ? [{ id: uid(), pts: mirror, color, name: `Фигура ${s.length + 2} ⇋` }] : [])]); setSel([id]);
   };
   const del = (ids: string[]) => { editShapes(s => s.filter(x => !ids.includes(x.id))); setSel([]); };
   const dup = (ids: string[]) => { const nid: string[] = []; editShapes(s => [...s, ...s.filter(x => ids.includes(x.id)).map(x => { const i = uid(); nid.push(i); return { ...x, id: i, name: (x.name ?? 'Фигура') + ' копия', pts: x.pts.map(p => [p[0] + 0.3, p[1] - 0.3] as Pt) }; })]); setSel(nid); };
@@ -2142,17 +2306,18 @@ export default function ModuleEditor({ mods, mod, store, ships, lib }: Props) {
           <label className="flex items-center gap-1 text-[11px] text-slate-400">сетка
             <select className="inp !w-16" value={grid} onChange={e => setGrid(+e.target.value)}><option value={0.05}>0.05</option><option value={0.1}>0.1</option><option value={0.25}>0.25</option><option value={0.5}>0.5</option><option value={1}>1</option></select>
           </label>
-          <button className={'btn ' + (snap ? 'on' : '')} onClick={() => setSnap(!snap)}>🧲</button>
+          <button className={'btn ' + (snap ? 'on' : '')} onClick={() => setSnap(!snap)} title="Привязка к сетке (Alt при перетаскивании — отключить)">🧲</button>
+          <button className={'btn pink ' + (sym ? 'on' : '')} onClick={() => setSym(!sym)} title="Симметрия относительно оси X = 0 (ось ствола): создание и правка отражаются на зеркальную фигуру">⇋ Симметрия {sym ? 'вкл' : 'выкл'}</button>
           <div className="flex-1" />
           <button className="btn" onClick={() => setExp('one')}>⬇ Экспорт</button>
           <button className="btn primary" onClick={() => setTest(true)}>▶ Тест модуля</button>
         </div>
         <div className="flex-1 min-h-0 relative">
-          <ShapeBoard shapes={mod.visual.shapes} sel={sel} setSel={setSel} begin={store.begin} live={liveShapes} tool={tool} setTool={setTool} polyN={polyN} yUp
+          <ShapeBoard shapes={mod.visual.shapes} sel={sel} setSel={setSel} begin={store.begin} live={liveShapes} tool={tool} setTool={setTool} polyN={polyN} yUp sym={sym}
             fitRect={{ x0: -6, y0: -3, x1: 6, y1: 8 }} fitTick={fitTick} grid={grid} snap={snap}
             points={points} onPointBegin={store.begin} onPoint={(_, x, y) => store.live(m => ({ ...m, visual: { ...m.visual, muzzle: [snapV(x, 0.01), snapV(y, 0.01)] } }))}
             onAdd={addShape} onDelete={del} onDuplicate={dup} drawUnder={drawUnder} drawOver={drawOver} clickSize={1}
-            hint={tool === 'select' ? 'ЛКМ по фигуре — выбрать/двигать · зажать ЛКМ на пустом месте — рамка выбора · Ctrl/Shift+клик — несколько · колесо — зум · ПКМ/Пробел — сдвиг · розовый ◆ — дульный срез (тяните)' : 'Тяните по холсту, чтобы нарисовать фигуру (клик — стандартный размер). Esc — к выбору.'} />
+            hint={tool === 'marquee' ? 'Выделение: тяните рамку по пустому месту (слева направо — только целиком внутри, справа налево — всё, чего коснулись). Shift — добавить/убрать. Выделенное можно тащить, масштабировать и вращать за рамку.' : tool === 'select' ? 'ЛКМ по фигуре — выбрать/двигать · зажать ЛКМ на пустом месте — рамка выбора · Ctrl/Shift+клик — несколько · колесо — зум · ПКМ/Пробел — сдвиг · розовый ◆ — дульный срез (тяните)' : 'Тяните по холсту, чтобы нарисовать фигуру (клик — стандартный размер). Esc — к выбору.'} />
           <div className="absolute top-2 right-2 pointer-events-none px-2.5 py-1 rounded-md bg-black/60 border border-slate-700 text-xs">
             <span className="font-medium text-slate-100">{mod.name}</span> <span style={{ color: slotCol }}>· {SLOT_SHORT[mod.slot]}</span> <span className="text-slate-500">· {mod.key}</span>
           </div>
@@ -2333,7 +2498,7 @@ function ImportModules({ onClose, onImport }: { onClose: () => void; onImport: (
     </div>
   );
 }
-echo ..
+...
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\ModuleTest.tsx ===
 // Тест модуля: модуль стоит на точке крепления (корабля или сам по себе), его можно крутить и стрелять по мишеням.
 // Характеристики считаются теми же формулами, что и в игре (уровень корабля × уровень модуля).
@@ -2571,14 +2736,14 @@ export default function ModuleTest({ mod, ships, onClose }: { mod: ModuleDoc; sh
     </div>
   );
 }
-echo ..
+...
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\Panels.tsx ===
 import { useEffect, useRef, useState } from 'react';
-import { EMB_MAX_POLYS, EMB_MAX_VERTS, Cls, Kind, KIND_COLOR, KIND_RU, MC, Mount, Pt, Sel, ShipDoc, StatKey, ST_COL, ST_KINDS, ST_RU, TYPE_LIST, TYPE_RU, StKind } from '../types';
+import { EMB_MAX_POLYS, EMB_MAX_VERTS, Cls, Kind, KIND_COLOR, KIND_RU, MC, Mount, Pt, Sel, ShipDoc, StatKey, ST_COL, ST_KINDS, ST_RU, TYPE_CODE, TYPE_LIST, TYPE_RU, StKind } from '../types';
 import { Store } from './Canvas';
 import { bbox, mirrorPt, uid } from '../lib/geom';
 import { partnerRef, patchPoint, pointPartnerId, writeShape } from '../lib/edit';
-import { autoKey, autoStats, defaultName, extOf, finalStats, isDefaultName, mountIndex, sanitizeKey, shipKey, STAT_LABELS, STAT_ORDER, TYPE_DESC, uniqueKey } from '../lib/ship';
+import { autoKey, autoStats, defaultName, engineCode, extOf, finalStats, isDefaultName, mountIndex, sanitizeKey, shipKey, STAT_LABELS, STAT_ORDER, TYPE_DESC, uniqueKey } from '../lib/ship';
 import { allClasses, getClass, mountMode } from '../lib/classes';
 import { LibRow, Issue } from '../lib/validate';
 import { GAME_RAW } from '../data/gameRaw';
@@ -2872,8 +3037,9 @@ export function ShipPanel({ ship, store, allShips, onManage, onAddLevel }: { shi
         <div>
           <span className="lbl">Тип (общий для всех классов)</span>
           <div className="grid grid-cols-3 gap-1">
-            {TYPE_LIST.map(t => <button key={t} className={'btn ' + (ship.cls === t ? 'on' : '')} onClick={() => retarget({ cls: t })}>{TYPE_RU[t]}</button>)}
+            {TYPE_LIST.map(t => <button key={t} className={'btn ' + (ship.cls === t ? 'on' : '')} onClick={() => retarget({ cls: t })} title={`Код для движка: ${TYPE_CODE[t]}`}>{TYPE_RU[t]} <b className="opacity-70">{TYPE_CODE[t]}</b></button>)}
           </div>
+          <div className="text-[10px] text-slate-500 mt-1">Код для движка (авто): <b className="text-sky-300 font-mono">{engineCode(ship)}</b> · L — лёгкий, A — средний, H — тяжёлый</div>
         </div>
         <div>
           <span className="lbl">Уровень</span>
@@ -3077,7 +3243,7 @@ export function Validation({ issues, ship, setSel, rows, onPick }: { issues: Iss
 }
 
 void autoStats;
-echo ..
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\PatchModal.tsx ===
 import PATCHES from '../PATCHES.txt?raw';
 import { Modal, download } from './Modals';
@@ -3094,7 +3260,7 @@ export default function PatchModal({ onClose }: { onClose: () => void }) {
     </Modal>
   );
 }
-echo ..
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\RoomEditor.tsx ===
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ShipDoc } from '../types';
@@ -3109,12 +3275,13 @@ import { finalStats, shipKey } from '../lib/ship';
 import { drawRoom, floorCanvas, objSprite, tileCanvas } from '../game/roomArt';
 import { ShipThumb } from './ShipArt';
 
-type Tool = 'select' | 'paint' | 'line' | 'rect' | 'box' | 'fill' | 'obj' | 'spawn' | 'hatch' | 'erase' | 'hullpoly' | 'hullell';
+type Tool = 'select' | 'area' | 'paint' | 'line' | 'rect' | 'box' | 'fill' | 'obj' | 'spawn' | 'hatch' | 'erase' | 'hullpoly' | 'hullell';
 type Brush = { t: 'tile'; code: number } | { t: 'floor'; id: number };
 type Cell = [number, number];
 
 const TOOLS: { id: Tool; key: string; icon: string; label: string; hint: string }[] = [
   { id: 'select', key: 'V', icon: '➤', label: 'Выбор', hint: 'Выбрать и перетащить объект, маркер появления/люка' },
+  { id: 'area', key: 'Q', icon: '⬚', label: 'Выделение', hint: 'Выделить прямоугольник клеток: тяните рамку; затем перетаскивайте внутри рамки (Alt — копировать), Ctrl+C / Ctrl+X / Ctrl+V, Del — очистить, Enter — залить текущей плиткой' },
   { id: 'paint', key: 'B', icon: '🖌', label: 'Кисть', hint: 'Рисовать выбранной плиткой / полом (зажмите и ведите)' },
   { id: 'line', key: 'L', icon: '╱', label: 'Линия', hint: 'Линия плиток (стена, коридор, ряд окон)' },
   { id: 'rect', key: 'R', icon: '▭', label: 'Область', hint: 'Залить прямоугольник выбранной плиткой' },
@@ -3137,6 +3304,39 @@ function rectCells(a: Cell, b: Cell, hollow = false): Cell[] {
   const out: Cell[] = []; const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (!hollow || x === x0 || x === x1 || y === y0 || y === y1) out.push([x, y]);
   return out;
+}
+
+/* ---------- режим «Выделение»: прямоугольная область клеток ---------- */
+interface Rect { x0: number; y0: number; x1: number; y1: number }
+interface Clip { w: number; h: number; tiles: number[]; floor: number[]; objs: { k: RObjKind; x: number; y: number; i: number }[] }
+const inRect = (r: Rect, x: number, y: number) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
+const normRect = (a: Cell, b: Cell, room: RoomDoc): Rect => ({ x0: Math.max(0, Math.min(a[0], b[0])), y0: Math.max(0, Math.min(a[1], b[1])), x1: Math.min(room.w - 1, Math.max(a[0], b[0])), y1: Math.min(room.h - 1, Math.max(a[1], b[1])) });
+function copyRegion(room: RoomDoc, r: Rect): Clip {
+  const w = r.x1 - r.x0 + 1, h = r.y1 - r.y0 + 1, tiles: number[] = [], floor: number[] = [];
+  for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) { tiles.push(room.tiles[y * room.w + x]); floor.push(room.floor[y * room.w + x]); }
+  return { w, h, tiles, floor, objs: room.objs.filter(o => inRect(r, Math.floor(o.x), Math.floor(o.y))).map(o => ({ k: o.k, x: o.x - r.x0, y: o.y - r.y0, i: o.i })) };
+}
+function clearRegion(room: RoomDoc, r: Rect, objsToo = true): RoomDoc {
+  const tiles = room.tiles.slice();
+  for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) tiles[y * room.w + x] = T_FLOOR;
+  return { ...room, tiles, objs: objsToo ? room.objs.filter(o => !inRect(r, Math.floor(o.x), Math.floor(o.y))) : room.objs };
+}
+function pasteRegion(room: RoomDoc, c: Clip, ox: number, oy: number): RoomDoc {
+  const tiles = room.tiles.slice(), floor = room.floor.slice();
+  for (let y = 0; y < c.h; y++) for (let x = 0; x < c.w; x++) { const X = ox + x, Y = oy + y; if (X < 0 || Y < 0 || X >= room.w || Y >= room.h) continue; tiles[Y * room.w + X] = c.tiles[y * c.w + x]; floor[Y * room.w + X] = c.floor[y * c.w + x]; }
+  const add = c.objs.map(o => ({ id: uid(), k: o.k, x: o.x + ox, y: o.y + oy, i: o.i })).filter(o => o.x >= 0 && o.y >= 0 && o.x <= room.w && o.y <= room.h);
+  return { ...room, tiles, floor, objs: numberObjs([...room.objs, ...add]) };
+}
+function flipClip(c: Clip, horiz: boolean): Clip {
+  const tiles: number[] = [], floor: number[] = [];
+  for (let y = 0; y < c.h; y++) for (let x = 0; x < c.w; x++) { const sx = horiz ? c.w - 1 - x : x, sy = horiz ? y : c.h - 1 - y; tiles.push(c.tiles[sy * c.w + sx]); floor.push(c.floor[sy * c.w + sx]); }
+  return { ...c, tiles, floor, objs: c.objs.map(o => ({ ...o, x: horiz ? c.w - o.x : o.x, y: horiz ? o.y : c.h - o.y })) };
+}
+function moveRegion(r0: RoomDoc, rect: Rect, dx: number, dy: number, copy: boolean): RoomDoc {
+  const clip = copyRegion(r0, rect);
+  let base = copy ? r0 : clearRegion(r0, rect);
+  if (!copy) { const sp = inRect(rect, Math.floor(r0.spawn[0]), Math.floor(r0.spawn[1])), ha = inRect(rect, Math.floor(r0.hatch[0]), Math.floor(r0.hatch[1])); base = { ...base, spawn: sp ? [r0.spawn[0] + dx, r0.spawn[1] + dy] : base.spawn, hatch: ha ? [r0.hatch[0] + dx, r0.hatch[1] + dy] : base.hatch }; }
+  return pasteRegion(base, clip, rect.x0 + dx, rect.y0 + dy);
 }
 
 /** Мини-иконка текстуры (плитка / пол / спрайт объекта) */
@@ -3168,8 +3368,11 @@ export default function RoomEditor({ room, store, docs, rooms, onWalk, onNewFor,
   const [hullPts, setHullPts] = useState<[number, number][]>([]);
   const [hullMode, setHullMode] = useState<'add' | 'cut'>('add');
   const [shipCells, setShipCells] = useState(26);
+  const [area, setArea] = useState<Rect | null>(null);
+  const [clip, setClip] = useState<Clip | null>(null);
+  const [pasting, setPasting] = useState(false);
   const wrap = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null);
-  const drag = useRef<{ k: 'paint' | 'shape' | 'move' | 'pan'; a: Cell; last: Cell; px?: number; py?: number; vx?: number; vy?: number; id?: string } | null>(null);
+  const drag = useRef<{ k: 'paint' | 'shape' | 'move' | 'pan' | 'area' | 'amove'; a: Cell; last: Cell; px?: number; py?: number; vx?: number; vy?: number; id?: string; r0?: RoomDoc; rect?: Rect; copy?: boolean } | null>(null);
   const spaceDown = useRef(false);
   const emblems = useMemo(() => docs.filter(d => d.obj === 'emblem'), [docs]);
   const bd = room ? boundDoc(room, docs) : undefined;
@@ -3182,7 +3385,7 @@ export default function RoomEditor({ room, store, docs, rooms, onWalk, onNewFor,
     setView({ z, x: Math.round((size.w - room.w * z) / 2), y: Math.round((size.h - room.h * z) / 2) });
   }, [room, size]);
   const lastId = useRef('');
-  useEffect(() => { if (room && room.id !== lastId.current && size.w > 100) { lastId.current = room.id; fit(); setSel(null); } }, [room, size, fit]);
+  useEffect(() => { if (room && room.id !== lastId.current && size.w > 100) { lastId.current = room.id; fit(); setSel(null); setArea(null); setPasting(false); } }, [room, size, fit]);
   useEffect(() => { const el = wrap.current; if (!el) return; const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight })); ro.observe(el); setSize({ w: el.clientWidth, h: el.clientHeight }); return () => ro.disconnect(); }, []);
 
   const curBrush = useMemo<Brush>(() => (tool === 'erase' ? { t: 'tile', code: T_FLOOR } : brush), [tool, brush]);
@@ -3217,6 +3420,16 @@ export default function RoomEditor({ room, store, docs, rooms, onWalk, onNewFor,
       else { ctx.strokeStyle = tool === 'spawn' ? '#3ddc6b' : '#ffd24a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, view.z * 0.28, 0, 6.3); ctx.stroke(); }
       ctx.globalAlpha = 1;
     }
+    if (area && tool === 'area') {
+      const ax = view.x + area.x0 * view.z, ay = view.y + area.y0 * view.z, aw = (area.x1 - area.x0 + 1) * view.z, ah = (area.y1 - area.y0 + 1) * view.z;
+      ctx.fillStyle = 'rgba(76,201,255,0.14)'; ctx.fillRect(ax, ay, aw, ah); ctx.setLineDash([6, 4]); ctx.strokeStyle = '#4cc9ff'; ctx.lineWidth = 1.5; ctx.strokeRect(ax + 0.5, ay + 0.5, aw - 1, ah - 1); ctx.setLineDash([]);
+      ctx.fillStyle = '#4cc9ff'; ctx.font = 'bold 11px ui-monospace,monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText(`${area.x1 - area.x0 + 1}×${area.y1 - area.y0 + 1}`, ax + 2, ay - 4);
+    }
+    if (pasting && clip && hover && tool === 'area') {
+      ctx.globalAlpha = 0.6;
+      for (let y = 0; y < clip.h; y++) for (let x = 0; x < clip.w; x++) { const code = clip.tiles[y * clip.w + x]; ctx.fillStyle = TILES.find(t => t.code === code)?.color ?? '#333'; ctx.fillRect(view.x + (hover[0] + x) * view.z, view.y + (hover[1] + y) * view.z, view.z, view.z); }
+      ctx.globalAlpha = 1; ctx.setLineDash([6, 4]); ctx.strokeStyle = '#3ddc6b'; ctx.lineWidth = 2; ctx.strokeRect(view.x + hover[0] * view.z + 1, view.y + hover[1] * view.z + 1, clip.w * view.z - 2, clip.h * view.z - 2); ctx.setLineDash([]);
+    }
     if (hullPts.length) {
       ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 2; ctx.beginPath(); hullPts.forEach((q, i) => (i ? ctx.lineTo(view.x + q[0] * view.z, view.y + q[1] * view.z) : ctx.moveTo(view.x + q[0] * view.z, view.y + q[1] * view.z)));
       if (hover && tool === 'hullpoly') { const hp = hullSnap(hover); ctx.lineTo(view.x + hp[0] * view.z, view.y + hp[1] * view.z); } ctx.stroke();
@@ -3227,7 +3440,7 @@ export default function RoomEditor({ room, store, docs, rooms, onWalk, onNewFor,
     ctx.fillText(`${room.w}×${room.h}`, view.x, view.y - 6);
     if (hover) ctx.fillText(`x ${hover[0]}  y ${hover[1]}`, 8, size.h - 8);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room, view, size, mode, grid, sel, hover, preview, tool, curBrush, objKind, emblemKey, snap, hullPts]);
+  }, [room, view, size, mode, grid, sel, hover, preview, tool, curBrush, objKind, emblemKey, snap, hullPts, area, clip, pasting]);
 
   /* ---------- координаты ---------- */
   const toWorld = (e: { clientX: number; clientY: number }) => { const r = cv.current!.getBoundingClientRect(); return [(e.clientX - r.left - view.x) / view.z, (e.clientY - r.top - view.y) / view.z] as [number, number]; };
@@ -3257,6 +3470,12 @@ export default function RoomEditor({ room, store, docs, rooms, onWalk, onNewFor,
       if (id) { store.begin(); drag.current = { k: 'move', a: cell, last: cell, id }; }
       return;
     }
+    if (tool === 'area') {
+      const cc: Cell = [Math.max(0, Math.min(room.w - 1, cell[0])), Math.max(0, Math.min(room.h - 1, cell[1]))];
+      if (pasting && clip) { const c = clip; store.edit(r => pasteRegion(r, c, cell[0], cell[1])); setArea({ x0: Math.max(0, cell[0]), y0: Math.max(0, cell[1]), x1: Math.min(room.w - 1, cell[0] + c.w - 1), y1: Math.min(room.h - 1, cell[1] + c.h - 1) }); setPasting(false); return; }
+      if (area && inRect(area, cell[0], cell[1])) { store.begin(); drag.current = { k: 'amove', a: cell, last: [0, 0], r0: room, rect: area, copy: e.altKey }; return; }
+      drag.current = { k: 'area', a: cc, last: cc }; setArea(normRect(cc, cc, room)); return;
+    }
     if (tool === 'obj') { store.edit(r => ({ ...r, objs: [...r.objs, { id: uid(), k: objKind, x: snapPt(w)[0], y: snapPt(w)[1], i: 0 }] })); return; }
     if (tool === 'spawn') { const p = snapPt(w); store.edit(r => ({ ...r, spawn: p })); return; }
     if (tool === 'hatch') { const p = snapPt(w); store.edit(r => ({ ...r, hatch: p })); return; }
@@ -3274,6 +3493,12 @@ export default function RoomEditor({ room, store, docs, rooms, onWalk, onNewFor,
     if (!room) return; const w = toWorld(e), cell = cellOf(w); setHover(cell);
     const d = drag.current; if (!d) return;
     if (d.k === 'pan') { setView(v => ({ ...v, x: d.vx! + e.clientX - d.px!, y: d.vy! + e.clientY - d.py! })); return; }
+    if (d.k === 'area') { const cc: Cell = [Math.max(0, Math.min(room.w - 1, cell[0])), Math.max(0, Math.min(room.h - 1, cell[1]))]; if (cc[0] !== d.last[0] || cc[1] !== d.last[1]) { d.last = cc; setArea(normRect(d.a, cc, room)); } return; }
+    if (d.k === 'amove') {
+      const rc = d.rect!; const dx = Math.max(-rc.x0, Math.min(room.w - 1 - rc.x1, cell[0] - d.a[0])), dy = Math.max(-rc.y0, Math.min(room.h - 1 - rc.y1, cell[1] - d.a[1]));
+      if (dx === d.last[0] && dy === d.last[1]) return; d.last = [dx, dy]; const r0 = d.r0!, cp = !!d.copy;
+      store.live(() => moveRegion(r0, rc, dx, dy, cp)); setArea({ x0: rc.x0 + dx, y0: rc.y0 + dy, x1: rc.x1 + dx, y1: rc.y1 + dy }); return;
+    }
     if (d.k === 'paint') {
       if (cell[0] === d.last[0] && cell[1] === d.last[1]) return; const cells = line(d.last, cell); d.last = cell;
       store.live(r => applyCells(r, cells, curBrush));
@@ -3312,26 +3537,41 @@ export default function RoomEditor({ room, store, docs, rooms, onWalk, onNewFor,
     setView(v => { const z = Math.max(6, Math.min(96, v.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); const k = z / v.z; return { z, x: mx - (mx - v.x) * k, y: my - (my - v.y) * k }; });
   };
 
+  /* ---------- действия над выделенной областью ---------- */
+  const areaCopy = () => { if (room && area) { setClip(copyRegion(room, area)); setPasting(false); } };
+  const areaClear = () => { if (area) { const a = area; store.edit(r => clearRegion(r, a)); } };
+  const areaCut = () => { if (room && area) { setClip(copyRegion(room, area)); areaClear(); } };
+  const areaPaste = () => { if (clip) { setTool('area'); setPasting(true); } };
+  const areaFill = () => { if (area) { const a = area, b = curBrush; store.edit(r => applyCells(r, rectCells([a.x0, a.y0], [a.x1, a.y1]), b)); } };
+  const areaFlip = (horiz: boolean) => { if (room && area) { const a = area, c = flipClip(copyRegion(room, a), horiz); store.edit(r => pasteRegion(clearRegion(r, a), c, a.x0, a.y0)); } };
+  const areaAll = () => { if (room) { setTool('area'); setArea({ x0: 0, y0: 0, x1: room.w - 1, y1: room.h - 1 }); } };
+
   /* ---------- клавиатура ---------- */
   useEffect(() => {
     const kd = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
       if (e.code === 'Space') { spaceDown.current = true; e.preventDefault(); return; }
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? store.redo() : store.undo(); return; }
-      if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); store.redo(); return; }
+      if (mod && e.code === 'KeyA') { e.preventDefault(); areaAll(); return; }
+      if (mod && e.code === 'KeyC' && area) { e.preventDefault(); areaCopy(); return; }
+      if (mod && e.code === 'KeyX' && area) { e.preventDefault(); areaCut(); return; }
+      if (mod && e.code === 'KeyV' && clip) { e.preventDefault(); areaPaste(); return; }
+      if (tool === 'area' && area && !mod) {
+        if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); areaClear(); return; }
+        if (e.key === 'Enter') { e.preventDefault(); areaFill(); return; }
+      }
       if ((e.key === 'Delete' || e.key === 'Backspace') && sel && sel !== 'spawn' && sel !== 'hatch') { store.edit(r => ({ ...r, objs: r.objs.filter(o => o.id !== sel) })); setSel(null); return; }
-      if (e.key === 'Escape') { setSel(null); drag.current = null; setPreview([]); setHullPts([]); return; }
+      if (e.key === 'Escape') { setSel(null); drag.current = null; setPreview([]); setHullPts([]); setArea(null); setPasting(false); return; }
       if (e.key === 'Enter' && hullPts.length >= 3) { closeHull(); return; }
       if (mod) return;
-      const m = TOOLS.find(x => x.key.toLowerCase() === e.key.toLowerCase()); if (m) { setTool(m.id); return; }
+      const m = TOOLS.find(x => 'Key' + x.key === e.code || x.key.toLowerCase() === e.key.toLowerCase()); if (m) { setTool(m.id); if (m.id !== 'area') setPasting(false); return; }
       if (e.key === '0') fit();
       if (e.key.toLowerCase() === 'g') setGrid(g => !g);
     };
     const ku = (e: KeyboardEvent) => { if (e.code === 'Space') spaceDown.current = false; };
     window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
     return () => { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
-  }, [sel, store, fit, hullPts, hullMode, floorId]);
+  }, [sel, store, fit, hullPts, hullMode, floorId, tool, area, clip, room, curBrush]);
 
   const selObj: RObj | undefined = room?.objs.find(o => o.id === sel);
 
@@ -3405,6 +3645,22 @@ export default function RoomEditor({ room, store, docs, rooms, onWalk, onNewFor,
             </button>
           ))}
         </div>
+        {tool === 'area' && (
+          <div className="mt-2 rounded-lg border border-sky-500/40 bg-sky-950/20 p-2 space-y-1.5">
+            <div className="text-[11px] text-sky-300 font-semibold">Выделение{area ? `: ${area.x1 - area.x0 + 1}×${area.y1 - area.y0 + 1} клеток` : ''}{pasting ? ' · вставка: кликните место' : ''}</div>
+            <div className="grid grid-cols-2 gap-1">
+              <button className="btn !px-1" disabled={!area} onClick={areaCopy} title="Ctrl+C">⧉ Копировать</button>
+              <button className="btn !px-1" disabled={!area} onClick={areaCut} title="Ctrl+X">✂ Вырезать</button>
+              <button className={'btn !px-1 ' + (pasting ? 'on' : '')} disabled={!clip} onClick={areaPaste} title="Ctrl+V">📋 Вставить</button>
+              <button className="btn danger !px-1" disabled={!area} onClick={areaClear} title="Del">⌫ Очистить</button>
+              <button className="btn !px-1" disabled={!area} onClick={areaFill} title="Enter — залить текущей плиткой/покрытием">▦ Залить</button>
+              <button className="btn !px-1" onClick={areaAll} title="Ctrl+A">▣ Всё</button>
+              <button className="btn !px-1" disabled={!area} onClick={() => areaFlip(true)}>⇋ Отразить ←→</button>
+              <button className="btn !px-1" disabled={!area} onClick={() => areaFlip(false)}>⇅ Отразить ↑↓</button>
+            </div>
+            <p className="text-[10px] text-slate-500 leading-snug">Тяните рамку по клеткам. Внутри рамки — перенос содержимого (Alt — копия). Esc — снять выделение.</p>
+          </div>
+        )}
 
         {(tool === 'hullpoly' || tool === 'hullell') && (
           <div className="mt-2 rounded-lg border border-amber-500/40 bg-amber-950/20 p-2 space-y-1.5">
@@ -3600,7 +3856,7 @@ export default function RoomEditor({ room, store, docs, rooms, onWalk, onNewFor,
     </div>
   );
 }
-echo ..
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\RoomModals.tsx ===
 import { useMemo, useState } from 'react';
 import type { Project, ShipDoc } from '../types';
@@ -3651,17 +3907,18 @@ export function RoomExportModal({ room, rooms, docs, project, onClose }: { room:
     </Modal>
   );
 }
-echo ..
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\ShapeBoard.tsx ===
 // Универсальный холст для фигур (полигонов с цветом): рисование, выбор, мультивыбор (Shift/Ctrl + рамка), перенос,
 // правка вершин, масштаб и поворот выделенного. Используется в редакторе модулей и редакторе спрайтов.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Pt } from '../types';
-import { fitTemplate, pointInPoly, regularPoly, snapV, templatePts, distToSeg } from '../lib/geom';
+import { fitTemplate, pointInPoly, regularPoly, snapV, templatePts, distToSeg, matchMirror, mirrorPt } from '../lib/geom';
+import { partnerRef, writeShape, PartnerRef } from '../lib/edit';
 
 export interface BShape { id: string; pts: Pt[]; color: string; name?: string; hidden?: boolean; locked?: boolean }
 export interface BPoint { id: string; x: number; y: number; color: string; label?: string; r?: number; drag?: boolean; shape?: 'ring' | 'cross' | 'diamond' }
-export type BTool = 'select' | 'rect' | 'ellipse' | 'tri' | 'poly' | 'pen';
+export type BTool = 'select' | 'marquee' | 'rect' | 'ellipse' | 'tri' | 'poly' | 'pen';
 export interface Xf { z: number; sx: (x: number) => number; sy: (y: number) => number }
 
 interface Props {
@@ -3676,7 +3933,10 @@ interface Props {
   fitTick: number;
   grid: number; snap: boolean;
   points?: BPoint[]; onPoint?: (id: string, x: number, y: number) => void; onPointBegin?: () => void;
-  onAdd: (pts: Pt[]) => void;
+  /** mirror — зеркальная копия (если включена симметрия и фигура не симметрична сама себе) */
+  onAdd: (pts: Pt[], mirror?: Pt[]) => void;
+  /** симметрия относительно оси X = 0: правка и создание отражаются */
+  sym?: boolean;
   onDelete: (ids: string[]) => void; onDuplicate: (ids: string[]) => void;
   drawUnder?: (ctx: CanvasRenderingContext2D, T: Xf) => void;
   drawOver?: (ctx: CanvasRenderingContext2D, T: Xf) => void;
@@ -3689,17 +3949,31 @@ interface Props {
 
 type Drag =
   | { k: 'pan'; px: number; py: number; ox: number; oy: number }
-  | { k: 'move'; a: Pt; orig: Map<string, Pt[]>; moved: boolean; began: boolean; clickId: string; wasMulti: boolean }
-  | { k: 'vert'; id: string; i: number }
-  | { k: 'scale'; anchor: Pt; orig: Map<string, Pt[]>; ex: number; ey: number; ux: number; uy: number; pad: number }
-  | { k: 'edge'; id: string; i: number; a: Pt; orig: Pt[]; began: boolean }
-  | { k: 'rot'; c: Pt; a0: number; orig: Map<string, Pt[]> }
+  | { k: 'move'; a: Pt; orig: Map<string, Pt[]>; prs: Map<string, PartnerRef | null>; moved: boolean; began: boolean; clickId: string; wasMulti: boolean }
+  | { k: 'vert'; id: string; i: number; orig: Pt; pr: PartnerRef | null }
+  | { k: 'scale'; anchor: Pt; orig: Map<string, Pt[]>; prs: Map<string, PartnerRef | null>; ex: number; ey: number; ux: number; uy: number; pad: number }
+  | { k: 'edge'; id: string; i: number; a: Pt; orig: Pt[]; pr: PartnerRef | null; began: boolean }
+  | { k: 'rot'; c: Pt; a0: number; orig: Map<string, Pt[]>; prs: Map<string, PartnerRef | null> }
   | { k: 'pt'; id: string }
-  | { k: 'marq'; a: Pt; b: Pt; add: boolean; base: string[] }
+  | { k: 'marq'; a: Pt; b: Pt; add: boolean; base: string[]; hit: string | null; moved: boolean; sx: number; sy: number; cross: boolean }
   | { k: 'create'; a: Pt; b: Pt };
 
 const bboxOf = (pts: Pt[]) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of pts) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); } return { x0, y0, x1, y1 }; };
 export const unionBox = (shapes: { pts: Pt[] }[]) => bboxOf(shapes.flatMap(s => s.pts));
+
+/** Зеркальные пары выбранных фигур (только при включённой симметрии) */
+const prsOf = (ids: string[], shapes: BShape[], sym?: boolean) => {
+  const m = new Map<string, PartnerRef | null>(); if (!sym) return m;
+  for (const id of ids) { const s = shapes.find(x => x.id === id); if (s) m.set(id, partnerRef(s as any, shapes as any)); }
+  return m;
+};
+/** Записывает новые вершины нескольких фигур; зеркальные партнёры обновляются автоматически */
+const writeAll = (shapes: BShape[], upd: Map<string, Pt[]>, prs: Map<string, PartnerRef | null>, masters?: number[]): BShape[] => {
+  let res = shapes; const done = new Set<string>();
+  for (const [id, pts] of upd) { if (done.has(id)) continue; const pr = prs.get(id) ?? null; if (pr?.otherId) done.add(pr.otherId); res = writeShape(res as any, id, pts, pr, masters) as any; }
+  return res;
+};
+const mirrorOf = (pts: Pt[]): Pt[] | undefined => (matchMirror(pts, pts) ? undefined : pts.map(mirrorPt).reverse());
 
 export default function ShapeBoard(p: Props) {
   const wrap = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null);
@@ -3787,7 +4061,7 @@ export default function ShapeBoard(p: Props) {
     }
     p.drawOver?.(ctx, X);
     // рамка выделения (отодвинута от фигуры) и её ручки — МАСШТАБ / ПОВОРОТ
-    if (selBox && p.tool === 'select') {
+    if (selBox && (p.tool === 'select' || p.tool === 'marquee')) {
       const pad = PAD / view.z; const x0 = X.sx(selBox.x0 - pad), x1 = X.sx(selBox.x1 + pad), y0 = X.sy(selBox.y0 - pad), y1 = X.sy(selBox.y1 + pad);
       ctx.setLineDash([4, 3]); ctx.strokeStyle = 'rgba(76,201,255,0.55)'; ctx.lineWidth = 1; ctx.strokeRect(Math.min(x0, x1) + 0.5, Math.min(y0, y1) + 0.5, Math.abs(x1 - x0), Math.abs(y1 - y0)); ctx.setLineDash([]);
       for (const h of handles()) {
@@ -3810,10 +4084,9 @@ export default function ShapeBoard(p: Props) {
       single.pts.forEach((q, i) => {
         const x = X.sx(q[0]), y = X.sy(q[1]);
         ctx.beginPath(); ctx.arc(x, y, i === hv ? 7 : 5.5, 0, 6.3); ctx.fillStyle = i === hv ? '#4cc9ff' : '#fff'; ctx.fill(); ctx.strokeStyle = '#0b1220'; ctx.lineWidth = 1.5; ctx.stroke();
-        if (n <= 24) { ctx.font = 'bold 9px ui-sans-serif,system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(String(i + 1), x + 9, y - 9); ctx.fillStyle = '#e2e8f0'; ctx.fillText(String(i + 1), x + 9, y - 9); }
       });
       if (hv >= 0) {
-        const q = single.pts[hv], x = X.sx(q[0]), y = X.sy(q[1]), t = `вершина ${hv + 1}:  x ${q[0].toFixed(2)}  y ${q[1].toFixed(2)}`;
+        const q = single.pts[hv], x = X.sx(q[0]), y = X.sy(q[1]), t = `x ${q[0].toFixed(2)}  y ${q[1].toFixed(2)}`;
         ctx.font = 'bold 11px ui-monospace,monospace'; const tw = ctx.measureText(t).width; ctx.fillStyle = 'rgba(0,0,0,0.82)'; ctx.fillRect(x + 12, y + 10, tw + 12, 20); ctx.strokeStyle = '#4cc9ff'; ctx.lineWidth = 1; ctx.strokeRect(x + 12.5, y + 10.5, tw + 12, 20);
         ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(t, x + 18, y + 20);
       }
@@ -3833,10 +4106,20 @@ export default function ShapeBoard(p: Props) {
     }
     // рамка выделения / предпросмотр создания
     const d = drag.current;
-    if (d?.k === 'marq') { const x0 = X.sx(d.a[0]), y0 = X.sy(d.a[1]), x1 = X.sx(d.b[0]), y1 = X.sy(d.b[1]); ctx.fillStyle = 'rgba(76,201,255,0.12)'; ctx.strokeStyle = 'rgba(76,201,255,0.9)'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.fillRect(x0, y0, x1 - x0, y1 - y0); ctx.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0, y1 - y0); ctx.setLineDash([]); }
-    if (d?.k === 'create') { const pts = templateFor(d.a, d.b); ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(X.sx(q[0]), X.sy(q[1])) : ctx.moveTo(X.sx(q[0]), X.sy(q[1])))); ctx.closePath(); ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]); }
+    if (d?.k === 'marq' && d.moved) { const x0 = X.sx(d.a[0]), y0 = X.sy(d.a[1]), x1 = X.sx(d.b[0]), y1 = X.sy(d.b[1]); const cr = p.tool === 'marquee' && d.cross; ctx.fillStyle = cr ? 'rgba(90,230,140,0.12)' : 'rgba(76,201,255,0.12)'; ctx.strokeStyle = cr ? 'rgba(90,230,140,0.95)' : 'rgba(76,201,255,0.9)'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.fillRect(x0, y0, x1 - x0, y1 - y0); ctx.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0, y1 - y0); ctx.setLineDash([]); }
+    if (d?.k === 'create') {
+      const [A, B] = symAB(d.a, d.b); const pts = templateFor(A, B); const mir = p.sym ? mirrorOf(pts) : undefined;
+      for (const poly of mir ? [pts, mir] : [pts]) { ctx.beginPath(); poly.forEach((q, i) => (i ? ctx.lineTo(X.sx(q[0]), X.sy(q[1])) : ctx.moveTo(X.sx(q[0]), X.sy(q[1])))); ctx.closePath(); ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fill(); ctx.strokeStyle = poly === pts ? '#fff' : '#ff74b4'; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]); }
+    }
+    // симметрия: ось и зеркальные контуры выбранных фигур
+    if (p.sym) {
+      ctx.save(); const ax = Math.round(X.sx(0)) + 0.5; ctx.strokeStyle = 'rgba(255,116,180,0.75)'; ctx.lineWidth = 1.5; ctx.setLineDash([8, 5]); ctx.beginPath(); ctx.moveTo(ax, 0); ctx.lineTo(ax, size.h); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,116,180,0.85)'; ctx.font = '10px ui-sans-serif,system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText('ось симметрии X = 0', ax + 6, size.h - 22);
+      ctx.lineWidth = 1.2; for (const s of selShapes) { const m = mirrorOf(s.pts); if (!m) continue; ctx.beginPath(); m.forEach((q, i) => (i ? ctx.lineTo(X.sx(q[0]), X.sy(q[1])) : ctx.moveTo(X.sx(q[0]), X.sy(q[1])))); ctx.closePath(); ctx.stroke(); }
+      ctx.restore();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.shapes, p.sel, p.points, p.tool, p.grid, p.snap, p.bounds, view, size, pen, hover, tick, p.drawUnder, p.drawOver]);
+  }, [p.shapes, p.sel, p.points, p.tool, p.grid, p.snap, p.sym, p.bounds, view, size, pen, hover, tick, p.drawUnder, p.drawOver]);
 
   function toWorldRaw(px: number, py: number): Pt { const x = (px - view.ox) / view.z, y = (py - view.oy) / view.z; return [x, p.yUp ? -y : y]; }
 
@@ -3845,6 +4128,19 @@ export default function ShapeBoard(p: Props) {
     let tpl = id === 'poly' ? regularPoly(Math.max(3, p.polyN)) : id === 'circle' ? regularPoly(p.tool === 'ellipse' ? 24 : 24) : templatePts(id as any, 6);
     if (!p.yUp) tpl = tpl.map(q => [q[0], -q[1]] as Pt);
     return fitTemplate(tpl, a[0], a[1], b[0], b[1]);
+  };
+
+  /** симметрия при создании: если старт на оси — фигура строится симметрично относительно неё */
+  const axisTol = () => Math.max(p.grid > 0 ? p.grid : 0.1, 8 / view.z);
+  const symAB = (a: Pt, b: Pt): [Pt, Pt] => { if (!p.sym || Math.abs(a[0]) > axisTol()) return [a, b]; const hw = Math.abs(b[0]); return [[-hw, a[1]], [hw, b[1]]]; };
+  const addWithSym = (pts: Pt[]) => { const q = P.current; q.onAdd(pts, q.sym ? mirrorOf(pts) : undefined); };
+  /** «магнит»: точка встаёт на исходное место вершины или на вершину другой фигуры, иначе — на сетку. Alt — свободно */
+  const pickPoint = (w: Pt, alt: boolean, orig?: Pt, skip: Set<string> = new Set()): Pt => {
+    if (alt) return w;
+    if (orig && scrDist(orig, w) < 10) return orig;
+    let best: Pt | null = null, bd = 7;
+    for (const s of p.shapes) { if (s.hidden || skip.has(s.id)) continue; for (const v of s.pts) { const d = scrDist(v, w); if (d < bd) { bd = d; best = v; } } }
+    return best ?? snP(w);
   };
 
   /* ---------- попадания ---------- */
@@ -3861,44 +4157,45 @@ export default function ShapeBoard(p: Props) {
       if (pen.length >= 3 && scrDist(q, pen[0]) < 10) { closePen(); return; }
       setPen([...pen, q]); return;
     }
-    if (p.tool !== 'select') { drag.current = { k: 'create', a: snP(w), b: snP(w) }; return; }
+    if (p.tool !== 'select' && p.tool !== 'marquee') { drag.current = { k: 'create', a: snP(w), b: snP(w) }; return; }
     // точки (крепление/дульный срез)
     for (const q of p.points ?? []) if (q.drag && scrDist([q.x, q.y], w) < (q.r ?? 9) + 6) { p.onPointBegin?.(); drag.current = { k: 'pt', id: q.id }; return; }
     // вершины / рамка (масштаб, поворот) / середины рёбер
     const hh = hitHandle(w);
     if (hh) {
-      if (hh.t === 'vert' && single) { p.begin(); drag.current = { k: 'vert', id: single.id, i: hh.i }; return; }
-      if (hh.t === 'edge' && single) { drag.current = { k: 'edge', id: single.id, i: hh.i, a: w, orig: single.pts.map(q => [q[0], q[1]] as Pt), began: false }; return; }
+      if (hh.t === 'vert' && single) { p.begin(); drag.current = { k: 'vert', id: single.id, i: hh.i, orig: [single.pts[hh.i][0], single.pts[hh.i][1]], pr: p.sym ? partnerRef(single as any, p.shapes as any) : null }; return; }
+      if (hh.t === 'edge' && single) { drag.current = { k: 'edge', id: single.id, i: hh.i, a: w, orig: single.pts.map(q => [q[0], q[1]] as Pt), pr: p.sym ? partnerRef(single as any, p.shapes as any) : null, began: false }; return; }
       if (selBox) {
-        p.begin(); const orig = new Map(selShapes.map(s => [s.id, s.pts.map(q => [q[0], q[1]] as Pt)]));
-        if (hh.t === 'rot') { const c0: Pt = [(selBox.x0 + selBox.x1) / 2, (selBox.y0 + selBox.y1) / 2]; drag.current = { k: 'rot', c: c0, a0: Math.atan2(w[1] - c0[1], w[0] - c0[0]), orig }; return; }
+        p.begin(); const orig = new Map(selShapes.map(s => [s.id, s.pts.map(q => [q[0], q[1]] as Pt)])); const prs = prsOf(selShapes.map(s => s.id), p.shapes, p.sym);
+        if (hh.t === 'rot') { const c0: Pt = [(selBox.x0 + selBox.x1) / 2, (selBox.y0 + selBox.y1) / 2]; for (const [id, pr] of prs) if (pr && !pr.otherId) prs.set(id, null); drag.current = { k: 'rot', c: c0, a0: Math.atan2(w[1] - c0[1], w[0] - c0[0]), orig, prs }; return; }
         if (hh.t === 'box') {
           const id = hh.id, ux = id.includes('w') ? -1 : id.includes('e') ? 1 : 0, uy = id.startsWith('n') ? (p.yUp ? 1 : -1) : id.startsWith('s') ? (p.yUp ? -1 : 1) : 0;
           const mx = (selBox.x0 + selBox.x1) / 2, my = (selBox.y0 + selBox.y1) / 2;
-          drag.current = { k: 'scale', anchor: [ux < 0 ? selBox.x1 : ux > 0 ? selBox.x0 : mx, uy > 0 ? selBox.y0 : uy < 0 ? selBox.y1 : my], orig, ex: ux < 0 ? selBox.x0 : ux > 0 ? selBox.x1 : mx, ey: uy > 0 ? selBox.y1 : uy < 0 ? selBox.y0 : my, ux, uy, pad: PAD / view.z };
+          drag.current = { k: 'scale', prs, anchor: [ux < 0 ? selBox.x1 : ux > 0 ? selBox.x0 : mx, uy > 0 ? selBox.y0 : uy < 0 ? selBox.y1 : my], orig, ex: ux < 0 ? selBox.x0 : ux > 0 ? selBox.x1 : mx, ey: uy > 0 ? selBox.y1 : uy < 0 ? selBox.y0 : my, ux, uy, pad: PAD / view.z };
           return;
         }
       }
     }
     const hs = hitShape(w);
-    if (hs) {
+    if (hs && (p.tool === 'select' || (p.sel.includes(hs.id) && !mod))) {
       const was = p.sel.includes(hs.id);
       if (mod) { p.setSel(was ? p.sel.filter(i => i !== hs.id) : [...p.sel, hs.id]); drag.current = null; return; }
       const ids = was ? p.sel : [hs.id]; if (!was) p.setSel(ids);
       const orig = new Map(p.shapes.filter(s => ids.includes(s.id)).map(s => [s.id, s.pts.map(q => [q[0], q[1]] as Pt)]));
-      drag.current = { k: 'move', a: w, orig, moved: false, began: false, clickId: hs.id, wasMulti: was && ids.length > 1 }; return;
+      drag.current = { k: 'move', a: w, orig, prs: prsOf(ids, p.shapes, p.sym), moved: false, began: false, clickId: hs.id, wasMulti: was && ids.length > 1 }; return;
     }
     // пустое место — рамка выделения (без модификатора достаточно просто зажать ЛКМ)
-    drag.current = { k: 'marq', a: w, b: w, add: mod, base: mod ? p.sel : [] };
-    if (!mod && p.sel.length) p.setSel([]);
+    drag.current = { k: 'marq', a: w, b: w, add: mod, base: mod ? p.sel : [], hit: p.tool === 'marquee' && hs ? hs.id : null, moved: false, sx: e.clientX, sy: e.clientY, cross: false };
+    if (!mod && p.sel.length && p.tool === 'select') p.setSel([]);
   };
 
-  const closePen = () => { if (pen.length >= 3) p.onAdd(pen); setPen([]); };
+  const closePen = () => { if (pen.length >= 3) addWithSym(pen); setPen([]); };
 
   const onMove = (e: React.PointerEvent) => {
     const w = toW(e); setHover(w); const d = drag.current;
     if (!d) {
-      if (p.tool !== 'select') { setCursor('crosshair'); return; }
+      if (p.tool !== 'select' && p.tool !== 'marquee') { setCursor('crosshair'); return; }
+      if (p.tool === 'marquee') { const hh = hitHandle(w); setCursor(hh ? (hh.t === 'rot' ? 'grab' : hh.t === 'box' ? 'nwse-resize' : 'crosshair') : (hitShape(w) && p.sel.includes(hitShape(w)!.id) ? 'move' : 'crosshair')); return; }
       let cur = 'default';
       for (const q of p.points ?? []) if (q.drag && scrDist([q.x, q.y], w) < (q.r ?? 9) + 6) cur = 'move';
       const hh = hitHandle(w);
@@ -3908,32 +4205,47 @@ export default function ShapeBoard(p: Props) {
     }
     if (d.k === 'pan') { setView(v => ({ ...v, ox: d.ox + e.clientX - d.px, oy: d.oy + e.clientY - d.py })); return; }
     if (d.k === 'pt') { const q = e.altKey ? w : snP(w); p.onPoint?.(d.id, q[0], q[1]); return; }
-    if (d.k === 'marq') { d.b = w; setTick(t => t + 1); const x0 = Math.min(d.a[0], w[0]), x1 = Math.max(d.a[0], w[0]), y0 = Math.min(d.a[1], w[1]), y1 = Math.max(d.a[1], w[1]); const ids = P.current.shapes.filter(s => { if (s.hidden || s.locked) return false; const b = bboxOf(s.pts); return b.x1 >= x0 && b.x0 <= x1 && b.y1 >= y0 && b.y0 <= y1; }).map(s => s.id); const next = Array.from(new Set([...d.base, ...ids])); if (next.join() !== P.current.sel.join()) P.current.setSel(next); return; }
+    if (d.k === 'marq') {
+      if (!d.moved) { if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) return; d.moved = true; }
+      d.b = w; d.cross = w[0] < d.a[0]; setTick(t => t + 1); const x0 = Math.min(d.a[0], w[0]), x1 = Math.max(d.a[0], w[0]), y0 = Math.min(d.a[1], w[1]), y1 = Math.max(d.a[1], w[1]);
+      const windowSel = P.current.tool === 'marquee' && !d.cross; // слева направо — только целиком внутри рамки; справа налево — всё, чего касается рамка
+      const ids = P.current.shapes.filter(s => { if (s.hidden || s.locked) return false; const b = bboxOf(s.pts); return windowSel ? b.x0 >= x0 && b.x1 <= x1 && b.y0 >= y0 && b.y1 <= y1 : b.x1 >= x0 && b.x0 <= x1 && b.y1 >= y0 && b.y0 <= y1; }).map(s => s.id); const next = Array.from(new Set([...d.base, ...ids])); if (next.join() !== P.current.sel.join()) P.current.setSel(next); return; }
     if (d.k === 'create') { d.b = e.shiftKey ? constrain(d.a, snP(w)) : snP(w); setTick(t => t + 1); return; }
     if (d.k === 'move') {
       let dx = w[0] - d.a[0], dy = w[1] - d.a[1];
       if (!d.moved && Math.hypot(dx, dy) * view.z < 3) return; d.moved = true; if (!d.began) { d.began = true; P.current.begin(); }
-      if (p.snap && p.grid > 0 && !e.altKey) { dx = snapV(dx, p.grid); dy = snapV(dy, p.grid); }
-      p.live(s => s.map(sh => { const o = d.orig.get(sh.id); return o ? { ...sh, pts: o.map(q => [q[0] + dx, q[1] + dy] as Pt) } : sh; })); return;
+      if (!e.altKey) {
+        if (Math.hypot(dx, dy) * view.z < 6) { dx = 0; dy = 0; } // магнит к исходному месту
+        else if (p.snap && p.grid > 0) { const all = Array.from(d.orig.values()).flat(); const b = bboxOf(all); dx = snapV(b.x0 + dx, p.grid) - b.x0; dy = snapV(b.y0 + dy, p.grid) - b.y0; } // на сетку встаёт сама фигура, а не только смещение
+      }
+      const upd = new Map<string, Pt[]>(); for (const [id, o] of d.orig) { const pr = d.prs.get(id); const ddx = pr && !pr.otherId ? 0 : dx; upd.set(id, o.map(q => [q[0] + ddx, q[1] + dy] as Pt)); }
+      p.live(s => writeAll(s, upd, d.prs)); return;
     }
-    if (d.k === 'vert') { const q = e.altKey ? w : snP(w); p.live(s => s.map(sh => (sh.id === d.id ? { ...sh, pts: sh.pts.map((v, i) => (i === d.i ? q : v)) } : sh))); return; }
+    if (d.k === 'vert') {
+      const skip = new Set([d.id]); if (d.pr?.otherId) skip.add(d.pr.otherId);
+      const q = pickPoint(w, e.altKey, d.orig, skip);
+      p.live(s => { const sh = s.find(x => x.id === d.id); if (!sh) return s; return writeAll(s, new Map([[d.id, sh.pts.map((v, i) => (i === d.i ? q : v))]]), new Map([[d.id, d.pr]]), [d.i]); }); return;
+    }
     if (d.k === 'edge') {
       let dx = w[0] - d.a[0], dy = w[1] - d.a[1]; if (!d.began) { if (Math.hypot(dx, dy) * view.z < 3) return; d.began = true; P.current.begin(); }
-      if (p.snap && p.grid > 0 && !e.altKey) { dx = snapV(dx, p.grid); dy = snapV(dy, p.grid); }
+      if (!e.altKey && p.snap && p.grid > 0) { const a0 = d.orig[d.i]; dx = snapV(a0[0] + dx, p.grid) - a0[0]; dy = snapV(a0[1] + dy, p.grid) - a0[1]; }
       const n = d.orig.length, j = (d.i + 1) % n;
-      p.live(arr => arr.map(sh => (sh.id === d.id ? { ...sh, pts: d.orig.map((v, k) => (k === d.i || k === j ? [v[0] + dx, v[1] + dy] as Pt : v)) } : sh))); return;
+      const np = d.orig.map((v, k) => (k === d.i || k === j ? [v[0] + dx, v[1] + dy] as Pt : v));
+      p.live(arr => writeAll(arr, new Map([[d.id, np]]), new Map([[d.id, d.pr]]), [d.i, j])); return;
     }
     if (d.k === 'scale') {
       const q = e.altKey ? [w[0] - d.ux * d.pad, w[1] - d.uy * d.pad] as Pt : snP([w[0] - d.ux * d.pad, w[1] - d.uy * d.pad]);
       const dn = (a: number, b: number) => { const v = a - b; return Math.abs(v) < 1e-6 ? (v < 0 ? -1e-6 : 1e-6) : v; };
       let sx = d.ux ? (q[0] - d.anchor[0]) / dn(d.ex, d.anchor[0]) : 1, sy = d.uy ? (q[1] - d.anchor[1]) / dn(d.ey, d.anchor[1]) : 1;
       if (e.shiftKey && d.ux && d.uy) { const k = Math.abs(sx) > Math.abs(sy) ? sx : sy; sx = k; sy = k; }
-      p.live(s => s.map(sh => { const o = d.orig.get(sh.id); return o ? { ...sh, pts: o.map(v => [d.anchor[0] + (v[0] - d.anchor[0]) * sx, d.anchor[1] + (v[1] - d.anchor[1]) * sy] as Pt) } : sh; })); return;
+      const upd = new Map<string, Pt[]>(); for (const [id, o] of d.orig) upd.set(id, o.map(v => [d.anchor[0] + (v[0] - d.anchor[0]) * sx, d.anchor[1] + (v[1] - d.anchor[1]) * sy] as Pt));
+      p.live(s => writeAll(s, upd, d.prs)); return;
     }
     if (d.k === 'rot') {
       let da = Math.atan2(w[1] - d.c[1], w[0] - d.c[0]) - d.a0; if (e.shiftKey) da = Math.round(da / (Math.PI / 12)) * (Math.PI / 12);
       const co = Math.cos(da), si = Math.sin(da);
-      p.live(s => s.map(sh => { const o = d.orig.get(sh.id); return o ? { ...sh, pts: o.map(v => [d.c[0] + (v[0] - d.c[0]) * co - (v[1] - d.c[1]) * si, d.c[1] + (v[0] - d.c[0]) * si + (v[1] - d.c[1]) * co] as Pt) } : sh; })); return;
+      const upd = new Map<string, Pt[]>(); for (const [id, o] of d.orig) upd.set(id, o.map(v => [d.c[0] + (v[0] - d.c[0]) * co - (v[1] - d.c[1]) * si, d.c[1] + (v[0] - d.c[0]) * si + (v[1] - d.c[1]) * co] as Pt));
+      p.live(s => writeAll(s, upd, d.prs)); return;
     }
   };
   const constrain = (a: Pt, b: Pt): Pt => { const s = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])); return [a[0] + Math.sign(b[0] - a[0] || 1) * s, a[1] + Math.sign(b[1] - a[1] || 1) * s]; };
@@ -3944,9 +4256,15 @@ export default function ShapeBoard(p: Props) {
     if (d.k === 'create') {
       const big = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) * view.z > 6;
       const cs = p.clickSize ?? 2;
-      const b: Pt = big ? d.b : [d.a[0] + cs, d.a[1] + (p.yUp ? -cs : cs)];
-      const pts = templateFor(big ? d.a : [d.a[0] - cs, d.a[1] + (p.yUp ? cs : -cs)], b);
-      p.onAdd(pts);
+      let A: Pt, B: Pt;
+      if (big) [A, B] = symAB(d.a, d.b);
+      else { A = [d.a[0] - cs, d.a[1] + (p.yUp ? cs : -cs)]; B = [d.a[0] + cs, d.a[1] + (p.yUp ? -cs : cs)]; if (p.sym && Math.abs(d.a[0]) <= axisTol()) { A = [-cs, A[1]]; B = [cs, B[1]]; } }
+      addWithSym(templateFor(A, B));
+    }
+    if (d.k === 'marq' && !d.moved && p.tool === 'marquee') {
+      const mod = d.add;
+      if (d.hit) p.setSel(mod ? (p.sel.includes(d.hit) ? p.sel.filter(i => i !== d.hit) : [...p.sel, d.hit]) : [d.hit]);
+      else if (!mod) p.setSel([]);
     }
     if (d.k === 'move' && !d.moved && d.wasMulti) p.setSel([d.clickId]);
     setTick(t => t + 1);
@@ -3972,19 +4290,24 @@ export default function ShapeBoard(p: Props) {
       const q = P.current;
       if (e.code === 'Space') { space.current = true; e.preventDefault(); return; }
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); q.setSel(q.shapes.filter(s => !s.hidden && !s.locked).map(s => s.id)); return; }
-      if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); if (q.sel.length) q.onDuplicate(q.sel); return; }
-      if (e.key === 'Delete' || e.key === 'Backspace') { if (q.sel.length) { e.preventDefault(); q.onDelete(q.sel); } return; }
+      if (mod && e.code === 'KeyA') { e.preventDefault(); q.setSel(q.shapes.filter(s => !s.hidden && !s.locked).map(s => s.id)); return; }
+      if (mod && e.code === 'KeyD') { e.preventDefault(); if (q.sel.length) q.onDuplicate(q.sel); return; }
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (q.sel.length) { e.preventDefault(); const ids = new Set(q.sel); for (const [, pr] of prsOf(q.sel, q.shapes, q.sym)) if (pr?.otherId) ids.add(pr.otherId); q.onDelete([...ids]); }
+        return;
+      }
       if (e.key === 'Escape') { setPen([]); drag.current = null; q.setSel([]); q.setTool('select'); setTick(t2 => t2 + 1); return; }
-      if (e.key === 'Enter' && q.tool === 'pen') { setPen(pp => { if (pp.length >= 3) q.onAdd(pp); return []; }); return; }
+      if (e.key === 'Enter' && q.tool === 'pen') { setPen(pp => { if (pp.length >= 3) addWithSym(pp); return []; }); return; }
       if (mod) return;
       if (e.key.startsWith('Arrow') && q.sel.length) {
         e.preventDefault(); const st = e.shiftKey ? 5 : 1, g = (q.snap && q.grid > 0 ? q.grid : 0.1) * st;
         const dx = e.key === 'ArrowLeft' ? -g : e.key === 'ArrowRight' ? g : 0, dy = e.key === 'ArrowUp' ? (q.yUp ? g : -g) : e.key === 'ArrowDown' ? (q.yUp ? -g : g) : 0;
-        q.begin(); q.live(s => s.map(sh => (q.sel.includes(sh.id) && !sh.locked ? { ...sh, pts: sh.pts.map(v => [v[0] + dx, v[1] + dy] as Pt) } : sh))); return;
+        const prs = prsOf(q.sel, q.shapes, q.sym); const upd = new Map<string, Pt[]>();
+        for (const sh of q.shapes) if (q.sel.includes(sh.id) && !sh.locked) { const pr = prs.get(sh.id); const ddx = pr && !pr.otherId ? 0 : dx; upd.set(sh.id, sh.pts.map(v => [v[0] + ddx, v[1] + dy] as Pt)); }
+        q.begin(); q.live(s => writeAll(s, upd, prs)); return;
       }
-      const keys: Record<string, BTool> = { v: 'select', r: 'rect', o: 'ellipse', t: 'tri', n: 'poly', p: 'pen' };
-      const k = keys[e.key.toLowerCase()]; if (k) { q.setTool(k); setPen([]); return; }
+      const keys: Record<string, BTool> = { KeyV: 'select', KeyS: 'marquee', KeyR: 'rect', KeyO: 'ellipse', KeyT: 'tri', KeyN: 'poly', KeyP: 'pen' };
+      const k = keys[e.code]; if (k) { q.setTool(k); setPen([]); return; }
       if (e.key === '0') fit();
     };
     const ku = (e: KeyboardEvent) => { if (e.code === 'Space') space.current = false; };
@@ -4005,12 +4328,19 @@ export default function ShapeBoard(p: Props) {
           <div className="flex items-center gap-1.5"><span className="inline-block w-3 h-3 rounded-full bg-[#4cc9ff] border border-white" /><b>Поворот</b> — кружок над рамкой (Shift — шаг 15°)</div>
         </div>
       )}
+      {p.tool === 'marquee' && (
+        <div className="absolute left-3 bottom-8 pointer-events-none rounded-lg border border-slate-700 bg-black/70 px-2.5 py-1.5 text-[11px] text-slate-300 leading-relaxed space-y-0.5">
+          <div><b>Выделение:</b> {selShapes.length ? `выбрано фигур — ${selShapes.length}` : 'ничего не выбрано'}</div>
+          <div className="text-slate-400"><span className="text-sky-300">рамка →</span> только целиком внутри · <span className="text-emerald-300">← рамка</span> всё, чего касается · Shift — добавить/убрать · Ctrl+A — всё</div>
+          <div className="text-slate-400">тяните выделенное — перенос · квадраты/кружок на рамке — масштаб/поворот · Del — удалить · Ctrl+D — дубль</div>
+        </div>
+      )}
       {hover && <div className="absolute left-3 bottom-2 text-[11px] font-mono text-slate-500 pointer-events-none">x {hover[0].toFixed(2)}  y {hover[1].toFixed(2)} · масштаб ×{view.z.toFixed(1)}</div>}
       <button className="btn absolute right-3 bottom-3 !py-1" onClick={fit} title="0">⌖ Вписать</button>
     </div>
   );
 }
-echo ..
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\ShipArt.tsx ===
 import { EmblemSlot, Engine, Kind, MC, Mount, ShipDoc, ST_COL } from '../types';
 import { docExt, mountIndex } from '../lib/ship';
@@ -4139,7 +4469,7 @@ export function ShipThumb({ doc, size = 56 }: { doc: ShipDoc; size?: number }) {
     </svg>
   );
 }
-.echo
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\SpriteEditor.tsx ===
 // Режим «Спрайты»: люди, оружие и объекты из игры в виде слоёв-фигур, как в редакторе эмблем. Слои перетаскиваются, выделять можно рамкой и Ctrl/Shift.
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -4158,7 +4488,7 @@ interface Props {
   lib: { selectSprite: (id: string) => void; createSprite: (w?: number, h?: number) => void; dupSprite: () => void; removeSprite: (id: string) => void; importSprites: (s: SpriteDoc[], replace: boolean) => void; resetSprites: () => void };
 }
 const TOOLS: { id: BTool; icon: string; label: string; key: string }[] = [
-  { id: 'select', icon: '➤', label: 'Выбор', key: 'V' }, { id: 'rect', icon: '▭', label: 'Прямоугольник', key: 'R' }, { id: 'ellipse', icon: '◯', label: 'Круг', key: 'O' },
+  { id: 'select', icon: '➤', label: 'Выбор / правка', key: 'V' }, { id: 'marquee', icon: '⬚', label: 'Выделение (рамка)', key: 'S' }, { id: 'rect', icon: '▭', label: 'Прямоугольник', key: 'R' }, { id: 'ellipse', icon: '◯', label: 'Круг', key: 'O' },
   { id: 'tri', icon: '△', label: 'Треугольник', key: 'T' }, { id: 'poly', icon: '⬠', label: 'N-угольник', key: 'N' }, { id: 'pen', icon: '✎', label: 'Перо', key: 'P' },
 ];
 
@@ -4356,7 +4686,7 @@ function ImportSprites({ onClose, onImport }: { onClose: () => void; onImport: (
     </div>
   );
 }
-.echo
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\WalkTest.tsx ===
 import { useEffect, useRef, useState } from 'react';
 import type { ShipDoc } from '../types';
@@ -4543,7 +4873,7 @@ export default function WalkTest({ room, docs, onClose }: { room: RoomDoc; docs:
     </div>
   );
 }
-.echo
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\data\gameMods.ts ===
 // Модули игры (src/game/data.ts → MODS). Сгенерировано из исходников игры.
 export const GAME_MODS: Record<string, any>[] = [{"id":"w_pulse","name":"Импульсный лазер","slot":"hp","cat":"weapon","price":300,"desc":"Быстрый лазер. Хорош против щитов.","dmg":9,"cd":0.22,"spd":1500,"range":950,"en":3,"dt":"laser","recoil":0,"mass":2},
@@ -4581,7 +4911,7 @@ export const GAME_MODS: Record<string, any>[] = [{"id":"w_pulse","name":"Имп�
 {"id":"repair","name":"Ремонтные дроны","slot":"int","cat":"sys","price":600,"desc":"Чинят корпус и модули в полёте.","v":1},
 {"id":"jumpdrive","name":"Прыжковый усилитель","slot":"int","cat":"sys","price":900,"desc":"+10% дальность и скорость прыжка.","v":0.1},
 {"id":"horizon","name":"Щит горизонта событий","slot":"int","cat":"sys","price":150000,"desc":"Единственное, что позволяет пережить вход в Сердце — чёрную дыру.","v":1,"special":true}];
-.echo
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\data\gameRaw.ts ===
 // Исходные чертежи шахтёров из игры (src/game/ships.ts → RAW). Координаты: x — вправо, y — вперёд.
 // Формат точки модуля: [x, y, направление°, полуугол°]
@@ -4605,7 +4935,7 @@ export const GAME_RAW: Record<string, RawShip> = {
   worker4: R([[[-32, -12], [32, -12], [46, -46], [-46, -46]]], [[[-46, 20], [-30, 20], [-30, -28], [-46, -28]], [[-14, 46], [14, 46], [14, -32], [-14, -32]], [[30, 24], [46, 24], [46, -26], [30, -26]]], [[[-45, 23], [-31, 23], [-31, 18], [-45, 18]], [[-12, 49], [12, 49], [12, 43], [-12, 43]], [[31, 27], [45, 27], [45, 22], [31, 22]]], [[-38, -2, 0, 180], [38, -2, 0, 180]], [[0, 6, 0, 180]]),
   worker5: R([[[-48, 42], [48, 42], [54, -50], [-54, -50]]], [[[-14, 48], [-44, 42], [-52, -32], [-14, -20]], [[14, 48], [44, 42], [52, -32], [14, -20]], [[-12, -14], [12, -14], [10, -48], [-10, -48]]], [[[-9, -16], [9, -16], [9, -22], [-9, -22]], [[-4, 50], [4, 50], [4, 46], [-4, 46]]], [[0, 40, 0, 50], [-30, 6, 0, 180]], [[30, 6, 0, 180]]),
 };
-.echo
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\game\emblemBridge.ts ===
 // Мост между эмблемами редактора (полигоны в квадрате 100×100, у каждого свой цвет) и текстурами игры.
 import type { ShipDoc } from '../types';
@@ -4643,7 +4973,7 @@ export function emblemBitmap(id: string, px = 64): HTMLCanvasElement | null {
   drawEmblemDoc(c.getContext('2d')!, d, px / 2, px / 2, px * 0.94);
   return c;
 }
-.echo
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\game\roomArt.ts ===
 // Отрисовка помещения в 2D (вид сверху) текстурами игры: стены, окна, двери, пол, спрайты объектов.
 import { TS, wallTex, windowTex, doorTex, crateTex, plaqueTex, floorTex, ceilTex, terminalSprite, seatSprite, doorObjSprite, cargoSprite, benchSprite, plantSprite } from './textures';
@@ -4746,7 +5076,7 @@ export function roomThumb(r: RoomDoc, size: number, emblemKey: string): string {
   const ctx = c.getContext('2d')!; drawRoom(ctx, r, { cell, ox: 0, oy: 0, w: c.width, h: c.height, mode: cell < 5 ? 'plan' : 'tex', emblemKey, objs: cell >= 5, markers: false });
   return c.toDataURL();
 }
-.echo
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\game\textures.ts ===
 // Процедурные текстуры и спрайты для рейкастера интерьеров (пиксель-арт 64×64, всё рисуется кодом, без внешних картинок).
 // Набор готов к замене из редактора: registerTexture('wall:miner', canvas) подменяет любую текстуру.
@@ -4896,7 +5226,7 @@ export function weaponSprite(accent: string): Cv {
   });
 }
 export function flashSprite(): Cv { return sprite('flash', 24, 24, x => { const g = x.createRadialGradient(12, 12, 1, 12, 12, 12); g.addColorStop(0, 'rgba(255,255,230,1)'); g.addColorStop(0.35, 'rgba(255,220,120,0.9)'); g.addColorStop(1, 'rgba(255,120,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 24, 24); x.fillStyle = '#fff'; x.fillRect(11, 2, 2, 20); x.fillRect(2, 11, 20, 2); }); }
-.echo
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\classes.ts ===
 import { ClassDef, ShipDoc } from '../types';
 
@@ -4928,7 +5258,7 @@ export function mountFrac(m: { big: boolean; fl?: boolean; sp?: boolean }, mode:
   if (mode === 'flag') return m.fl ? 0.1 : m.big ? 0.06 : 0.035;
   return m.fl || m.big ? 0.15 : 0.085;
 }
-.echo
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\contour.ts ===
 // Контур корабля: объединение всех полигонов слоя «Корпус» → внешняя граница (и дыры), с упрощением.
 // Запекается в экспорт при включённой галочке «Сохранить контур» — игре не нужно считать объединение полигонов на лету.
@@ -4977,7 +5307,7 @@ export function computeContour(d: Pick<ShipDoc, 'shapes'>, dec = 1, eps = 0.35):
   for (const poly of core) poly.forEach((ring, i) => { if (i === 0) { const f = fix(ring); if (f.length >= 3) coreR.push(f); } });
   return { outline, holes, core: coreR, area: r2(area, 1), perimeter: r2(per, 1) };
 }
-.echo
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\edit.ts ===
 import { Engine, Mount, Pt, Shape } from '../types';
 import { applySymShape, mountPartner, shapePartner } from './geom';
@@ -5061,10 +5391,10 @@ export function removeVertex(shapes: Shape[], id: string, i: number, pr: Partner
   if (s.pts.length - rm.size < 3) return shapes;
   return shapes.map(x => (x.id === id ? { ...x, pts: x.pts.filter((_, k) => !rm.has(k)) } : x));
 }
-.echo
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\exporter.ts ===
-import { ShipDoc, StatKey, TYPE_RU, ST_RU, Kind } from '../types';
-import { docExt, extOf, finalStats, shipKey, STAT_ORDER } from './ship';
+import { ShipDoc, StatKey, TYPE_CODE, TYPE_RU, ST_RU, Kind } from '../types';
+import { docExt, engineCode, extOf, finalStats, shipKey, STAT_ORDER } from './ship';
 import { r2 } from './geom';
 import { getClass } from './classes';
 import { stationStats, turretCounts } from './station';
@@ -5103,6 +5433,9 @@ function rawTs(d: ShipDoc, mode: ExportMode, dec: number) {
   let last = 0; params.forEach((p, i) => { if (p.has) last = i; });
   return `  ${key}: R(${hull}, ${core}, ${win}, ${params.slice(0, last + 1).map(p => p.s).join(', ')}),`;
 }
+
+/** Строка SHIP_CODE: ключ RAW → код для движка (L/A/H + уровень) */
+const codeTs = (d: ShipDoc) => `  ${shipKey(d)}: '${engineCode(d)}',`;
 
 export function arcText(half: number, dir: number) {
   return half >= 179.5 ? 'обзор 360°' : `обзор ${Math.round(half * 2)}° (${dir === 0 ? 'вперёд' : dir < 0 ? 'влево' : 'вправо'})`;
@@ -5172,7 +5505,7 @@ export function buildFull(d: ShipDoc, dec: number, contour = false): Record<stri
     format: 'miner-ship/2',
     key: shipKey(d), name: d.name, description: d.desc,
     class: d.klass, classRu: cl.name, classProfile: cl.profile, isNewClass: cl.gameTiers === 0,
-    type: d.cls, typeRu: TYPE_RU[d.cls],
+    type: d.cls, typeRu: TYPE_RU[d.cls], typeCode: TYPE_CODE[d.cls], engineCode: engineCode(d),
     level: d.tier, isNewLevel: d.tier > cl.gameTiers,
     price: stats.price, hullSlots: stats.slots,
     mountCount: { small: r.small.length, huge: r.huge.length, flagship: r.fl.length, special: r.sp.length, total: d.mounts.length },
@@ -5210,15 +5543,16 @@ export function buildExport(d: ShipDoc, mode: ExportMode, fmt: 'ts' | 'json', o:
   if (fmt === 'json') {
     const ct = o.contour ? { contour: contourJson(d, dec) } : {};
     if (mode === 'shape') return JSON.stringify({ key, hull: r.hull, core: r.core, win: r.win, ...ct }, null, 2);
-    if (mode === 'game') return JSON.stringify({ key, hull: r.hull, core: r.core, win: r.win, small: r.small, huge: r.huge, fl: r.fl, sp: r.sp, engines: r.engines, emblem: r.emb, ...ct }, null, 2);
+    if (mode === 'game') return JSON.stringify({ key, typeCode: TYPE_CODE[d.cls], engineCode: engineCode(d), hull: r.hull, core: r.core, win: r.win, small: r.small, huge: r.huge, fl: r.fl, sp: r.sp, engines: r.engines, emblem: r.emb, ...ct }, null, 2);
     return JSON.stringify(buildFull(d, dec, !!o.contour), null, 2);
   }
   const cl = getClass(d.klass);
-  const header = `// ${d.name} — ${cl.name}, ${TYPE_RU[d.cls].toLowerCase()}, уровень ${d.tier}  (вставить в RAW в src/game/ships.ts)\n`;
+  const header = `// ${d.name} — ${cl.name}, ${TYPE_RU[d.cls].toLowerCase()} [${TYPE_CODE[d.cls]}], уровень ${d.tier}, код для движка: ${engineCode(d)}  (вставить в RAW в src/game/ships.ts)\n`;
+  const codeBlk = `\n\n// Код для движка: тип ${TYPE_CODE[d.cls]} (${TYPE_RU[d.cls].toLowerCase()}), уровень ${d.tier} → вставить в SHIP_CODE (патч «Коды L/A/H»)\n${codeTs(d)}\n`;
   const ctr = o.contour ? '\n\n' + CONTOUR_HEAD + contourTs(d, dec) + '\n' : '';
-  if (mode === 'shape' || mode === 'game') return header + rawTs(d, mode, dec) + ctr;
+  if (mode === 'shape' || mode === 'game') return header + rawTs(d, mode, dec) + ctr + codeBlk;
   const f = buildFull(d, dec), { final } = finalStats(d);
-  let s = header + rawTs(d, 'game', dec) + ctr + '\n\n';
+  let s = header + rawTs(d, 'game', dec) + ctr + codeBlk + '\n';
   s += `// Название: src/game/data.ts → имена уровней класса «${d.klass}», тип «${d.cls}», уровень ${d.tier}: '${d.name.replace(/'/g, "\\'")}'\n`;
   if (cl.gameTiers === 0) s += `// ⚠ Класс «${d.klass}» новый — добавьте его в игру (патч «Новые классы»)\n`;
   else if (d.tier > cl.gameTiers) s += `// ⚠ Уровень ${d.tier} новый — в игре у класса «${d.klass}» пока ${cl.gameTiers} (патч «Новые уровни»)\n`;
@@ -5235,6 +5569,7 @@ export function buildAllTs(all: ShipDoc[], mode: ExportMode, dec: number, contou
   const ships = by('ship'), sts = by('station'), embs = by('emblem');
   const parts: string[] = [];
   if (ships.length) parts.push(`// ── src/game/ships.ts ──\nconst RAW: Record<string, Raw> = {\n${ships.map(s => rawTs(s, mode === 'shape' ? 'shape' : 'game', dec)).join('\n')}\n};`);
+  if (ships.length) parts.push(`// ── коды для движка: L — лёгкий, A — средний, H — тяжёлый + уровень (патч «Коды L/A/H») ──\nconst SHIP_CODE: Record<string, string> = {\n${ships.map(s => codeTs(s)).join('\n')}\n};`);
   if (ships.length && contour) parts.push(`${CONTOUR_HEAD}const SHIP_CONTOUR: Record<string, Contour> = {\n${ships.map(s => contourTs(s, dec)).join('\n')}\n};`);
   if (sts.length) parts.push(`// ── станции (патч «Станции»), 100 ед. = радиус R ──\nconst STATION_RAW: Record<string, StRaw> = {\n${sts.map(s => stationTs(s, dec)).join('\n')}\n};`);
   if (embs.length) parts.push(`// ── эмблемы (патч «Эмблемы»), квадрат 100×100 ──\nconst EMBLEMS: Record<string, EmbPoly[]> = {\n${embs.map(s => emblemTs(s, dec)).join('\n')}\n};`);
@@ -5278,6 +5613,17 @@ export const flagshipLayout = (cls: ShipCls = 'mixed', tier = 1) => minerLayout(
 //    const MAX_TIER: Record<string, number> = { miner: 5, flagship: 1, /* свои классы и новые уровни из экспорта */ };
 //    и имена уровней в TIER_NAMES / CLS_NAMES. Характеристики считает baseStats() — формулы в «Характеристики» редактора.
 
+// 7) Коды типа для движка L / A / H (редактор присваивает автоматически по типу корабля; экспорт содержит SHIP_CODE и поля typeCode / engineCode в JSON):
+//    L — лёгкий (worker), A — средний (mixed, «average»), H — тяжёлый (cargo). Код корабля = буква + уровень: H3, A1, L5; у неосновных классов — с префиксом: flagship_A1.
+export type TypeCode = 'L' | 'A' | 'H';
+export const CLS_CODE: Record<ShipCls, TypeCode> = { worker: 'L', mixed: 'A', cargo: 'H' };
+export const CODE_CLS: Record<TypeCode, ShipCls> = { L: 'worker', A: 'mixed', H: 'cargo' };
+export const shipCode = (klass: string, cls: ShipCls, tier: number) => (klass === 'miner' ? '' : klass + '_') + CLS_CODE[cls] + tier;   // 'H3', 'flagship_A1'
+//    Таблица SHIP_CODE из экспорта (ключ RAW → код) вставляется рядом с RAW; по ней движок/сервер находит корабль по коду:
+export const SHIP_CODE: Record<string, string> = { /* cargo3: 'H3', mixed1: 'A1', worker5: 'L5', flagship_mixed1: 'flagship_A1' … из экспорта */ };
+export const rawKeyByCode = (code: string) => Object.keys(SHIP_CODE).find(k => SHIP_CODE[k] === code);
+//    Если в игре тип хранится строкой 'cargo' | 'mixed' | 'worker' — ничего менять не нужно, коды лишь дополнительный (короткий) идентификатор для движка/сети/сохранений.
+
 // ─── src/client/shipart.ts ─── двигатели
 // drawMinerBody уже перебирает ВСЕ L.engines (for (const e of L.engines) …) — сколько двигателей в RAW, столько факелов.
 // Если eng пустой, minerLayout сам ставит 1–2 двигателя на корме.`;
@@ -5320,7 +5666,7 @@ if (raw) {
   // турели (raw.small / raw.big) и сверхоружие (raw.special) — позиции в том же масштабе k
 }
 // ─── src/server/stations.ts → turretTick(): точки выстрела — raw.small/raw.big вместо окружности st.r*0.7`;
-.echo
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\geom.ts ===
 import { Pt, Shape, Mount, Engine } from '../types';
 
@@ -5465,9 +5811,9 @@ export function fitTemplate(tpl: Pt[], x0: number, y0: number, x1: number, y1: n
   return tpl.map(p => [lx + ((p[0] - b.x0) / sx) * (hx - lx), ly + ((p[1] - b.y0) / sy) * (hy - ly)] as Pt);
 }
 
-export const snapV = (v: number, g: number) => (g > 0 ? Math.round(v / g) * g : v);
+export const snapV = (v: number, g: number) => (g > 0 ? Math.round(Math.round(v / g) * g * 1e6) / 1e6 + 0 : v); // без хвостов 0.30000000000000004 и без −0
 export const r2 = (v: number, d = 2) => { const k = Math.pow(10, d); const r = Math.round(v * k) / k; return Object.is(r, -0) ? 0 : r; };
-.echo
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\importAny.ts ===
 // Универсальный разбор файла при импорте: корабли / станции / эмблемы (parseImport) и помещения (parseRooms).
 import type { ShipDoc } from '../types';
@@ -5537,7 +5883,7 @@ export function mergeParsed(list: Parsed[]): { ships: ShipDoc[]; rooms: RoomDoc[
   }
   return { ships: [...ships.values()], rooms: [...rooms.values()], dup };
 }
-.echo
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\modules.ts ===
 // Модули (оружие, инструменты, системы, особые): модель данных, формулы уровней, пресеты из игры, экспорт.
 // Система координат модуля — «в калибрах турели»: (0,0) = ТОЧКА КРЕПЛЕНИЯ (центр поворота), +y = направление ствола (вверх), 1 ед. = радиус основания турели.
@@ -5782,7 +6128,7 @@ export function parseModulesJson(text: string): ModuleDoc[] {
   const j = JSON.parse(text); const arr: any[] = Array.isArray(j) ? j : j.modules ?? (j.visual ? [j] : []);
   return arr.filter(x => x && x.key && x.visual).map(x => ({ ...clone(x), id: uid() } as ModuleDoc));
 }
-.echo
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\room.ts ===
 // Помещения: модель данных, плитки и объекты игры, импорт/экспорт RoomDef, автогенерация по кораблю, проверка, коллизии.
 import type { ShipDoc } from '../types';
@@ -6205,9 +6551,9 @@ export function shapeFromShip(r: RoomDoc, ship: ShipDoc, cells = 26): RoomDoc {
   const out = wallAround({ ...r, w, h, tiles, floor, objs: [], spawn: [w / 2, mid + 0.5], hatch: [3.5, mid + 0.5] });
   return out;
 }
-.echo
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\ship.ts ===
-import { EMB_MAX_POLYS, EMB_MAX_VERTS, ClassDef, Cls, Engine, EmblemSlot, Kind, Mount, Pt, Shape, ShipDoc, StatKey, TYPE_HULL0, TYPE_LIST, TYPE_RU } from '../types';
+import { EMB_MAX_POLYS, EMB_MAX_VERTS, ClassDef, Cls, Engine, EmblemSlot, Kind, Mount, Pt, Shape, ShipDoc, StatKey, TYPE_CODE, TYPE_HULL0, TYPE_LIST, TYPE_RU } from '../types';
 import { GAME_RAW, RawShip } from '../data/gameRaw';
 import { uid } from './geom';
 import { BUILTIN_CLASSES, getClass } from './classes';
@@ -6236,6 +6582,10 @@ export const KEY_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 export const CLASS_RE = /^[a-z][a-z0-9]*$/;
 export const autoKey = (d: Pick<ShipDoc, 'obj' | 'klass' | 'cls' | 'tier' | 'skind'>) =>
   d.obj === 'station' ? `${d.skind ?? 'trade'}${d.tier}` : d.obj === 'emblem' ? 'emblem' : d.klass === 'miner' ? d.cls + d.tier : `${d.klass}_${d.cls}${d.tier}`;
+/** Код типа для движка: L / A / H (по типу корабля: лёгкий / средний / тяжёлый). Только для кораблей */
+export const typeCode = (d: Pick<ShipDoc, 'cls'>) => TYPE_CODE[d.cls];
+/** Полный код корабля для движка: шахтёр — «H3», другие классы — «flagship_A1» (тип-буква + уровень, при необходимости с префиксом класса) */
+export const engineCode = (d: Pick<ShipDoc, 'klass' | 'cls' | 'tier'>) => (d.klass === 'miner' ? '' : d.klass + '_') + TYPE_CODE[d.cls] + d.tier;
 export const shipKey = (d: Pick<ShipDoc, 'obj' | 'klass' | 'cls' | 'tier' | 'skind'> & { key?: string }) => (d.key && KEY_RE.test(d.key) ? d.key : autoKey(d));
 /** Убирает недопустимые символы из ключа (допустимы латиница, цифры, _ и $; первый символ — не цифра) */
 export const sanitizeKey = (v: string) => v.replace(/\s+/g, '_').replace(/[^A-Za-z0-9_$]/g, '').replace(/^[0-9]+/, '');
@@ -6538,7 +6888,7 @@ export function parseGameEmblems(text: string): ShipDoc[] {
   }
   return out;
 }
-.echo
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\sprite.ts ===
 // Спрайты (люди, оружие от первого лица, объекты интерьера): фигуры + цвета, как в редакторе эмблем.
 // Пресеты «снимаются» с кода игры: рисующие функции прогоняются с записью прямоугольников R(...), каждый становится фигурой-слоем.
@@ -6626,7 +6976,7 @@ export function parseSpritesJson(text: string): SpriteDoc[] {
   const j = JSON.parse(text); const arr: any[] = Array.isArray(j) ? j : j.sprites ?? (j.shapes ? [j] : []);
   return arr.filter(x => x && Array.isArray(x.shapes) && x.w && x.h).map(x => ({ ...JSON.parse(JSON.stringify(x)), id: uid() } as SpriteDoc));
 }
-.echo
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\station.ts ===
 import { Mount, Pt, Shape, ShipDoc, StKind, ST_KINDS, ST_RU } from '../types';
 import { uid } from './geom';
@@ -6714,7 +7064,7 @@ export function newStationDoc(k: StKind, l: number): ShipDoc {
   };
 }
 export const presetStations = (): ShipDoc[] => ST_KINDS.flatMap(k => [1, 2, 3].map(l => newStationDoc(k, l)));
-.echo
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\validate.ts ===
 import { EMB_MAX_POLYS, EMB_MAX_VERTS, ShipDoc, ST_RU } from '../types';
 import { docExt, extOf, mountRank, shipKey } from './ship';
@@ -6862,7 +7212,7 @@ export function validateAll(docs: ShipDoc[]): LibRow[] {
     return { doc, issues, errs: issues.filter(i => i.level === 'err').length, warns: issues.filter(i => i.level === 'warn').length };
   });
 }
-.echo
+....
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\utils\cn.ts ===
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -6870,4 +7220,4 @@ import { twMerge } from "tailwind-merge";
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
-.echo
+....
