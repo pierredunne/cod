@@ -1,6 +1,7 @@
-=== C:\Users\DSIML\Desktop\WRD\src\vite-env.d.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\vite-env.d.ts ===
 /// <reference types="vite/client" />
-=== C:\Users\DSIML\Desktop\WRD\src\App.tsx ===
+
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\App.tsx ===
 import { useEffect, useRef, useState } from 'react';
 import { AudioFx } from './game/audio';
 import { Game, type HudState } from './game/game';
@@ -61,6 +62,9 @@ export default function App() {
   const rageLabelRef = useRef<HTMLSpanElement>(null);
   const ammoRef = useRef<HTMLDivElement>(null);
   const ammoTxtRef = useRef<HTMLSpanElement>(null);
+  const restRef = useRef<HTMLDivElement>(null);
+  const restLabelRef = useRef<HTMLSpanElement>(null);
+  const gripRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLDivElement>(null);
   const controlsTimer = useRef<number>(0);
 
@@ -132,7 +136,7 @@ export default function App() {
       setText('combo', comboRef.current, h.combo >= 3 ? `КОМБО ×${h.combo}${h.mult > 1 ? `  (очки ×${h.mult})` : ''}` : '');
       if (stamRef.current) {
         stamRef.current.style.width = `${(h.stam * 100).toFixed(1)}%`;
-        stamRef.current.style.background = h.stam < 0.25 ? '#8a8a8a' : '#f2f2f2';
+        stamRef.current.style.background = h.buff ? '#ffd45a' : h.stam < 0.25 ? '#8a8a8a' : '#f2f2f2';
       }
       if (rageRef.current) {
         rageRef.current.style.width = `${(h.rage * 100).toFixed(1)}%`;
@@ -143,6 +147,9 @@ export default function App() {
       if (ammoRef.current) ammoRef.current.style.width = `${(h.ammo / 25) * 100}%`;
       setText('ammo', ammoTxtRef.current, `${Math.floor(h.ammo)}/25`);
       setText('hint', hintRef.current, h.hint);
+      if (restRef.current) restRef.current.style.width = `${(h.buff ? 1 : h.rest) * 100}%`;
+      setText('restL', restLabelRef.current, h.buff ? 'ПРИЛИВ СИЛ' : 'ОТДЫХ [G]');
+      setText('grip', gripRef.current, `${h.twoHand ? 'ДВУРУЧНЫЙ' : 'ОДНОРУЧНЫЙ'} ХВАТ [Q]${h.blocking ? ' · БЛОК' : ''}`);
     };
     game.onAnnounce = (text, big) => setAnn({ text, big, id: performance.now() });
     game.onDead = (s) => {
@@ -172,10 +179,13 @@ export default function App() {
       game.updateMouse(e.clientX * scaleX, e.clientY * scaleY, cv.width, cv.height);
     };
     const onMouseDown = (e: MouseEvent) => {
-      if (e.button === 0 && screenRef.current === 'play') game.mouseDown = true;
+      if (screenRef.current !== 'play') return;
+      if (e.button === 0) game.mouseDown = true;
+      if (e.button === 2) game.rmbDown = true;
     };
     const onMouseUp = (e: MouseEvent) => {
       if (e.button === 0) game.mouseDown = false;
+      if (e.button === 2) game.rmbDown = false;
     };
     const onContextMenu = (e: MouseEvent) => e.preventDefault();
 
@@ -279,6 +289,7 @@ export default function App() {
               <span ref={killsRef}>0</span> убито · <span ref={timeRef}>0:00</span>
             </div>
             <div ref={comboRef} className="text-base font-black text-[#ff2a4a]" />
+            <div ref={gripRef} className="mt-2 text-[11px] tracking-[0.25em] text-zinc-400" />
           </div>
 
           <div className="pointer-events-none absolute bottom-4 left-4 w-64 space-y-2.5">
@@ -297,8 +308,16 @@ export default function App() {
               </div>
             </div>
             <div>
+              <div className="mb-0.5 text-[10px] tracking-[0.3em] text-[#ffd45a]">
+                <span ref={restLabelRef}>ОТДЫХ [G]</span>
+              </div>
+              <div className="h-1.5 border border-[#6b5a22] bg-zinc-950/80">
+                <div ref={restRef} className="h-full bg-[#ffd45a]" style={{ width: '0%' }} />
+              </div>
+            </div>
+            <div>
               <div className="mb-0.5 flex justify-between text-[10px] tracking-[0.3em] text-zinc-400">
-                <span>АРБАЛЕТ [X]</span>
+                <span>АРБАЛЕТ [ЛКМ]</span>
                 <span ref={ammoTxtRef}>25/25</span>
               </div>
               <div className="h-1.5 border border-zinc-600 bg-zinc-950/80">
@@ -326,7 +345,7 @@ export default function App() {
 
           {showControls && (
             <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded bg-black/55 px-4 py-1.5 text-center text-[11px] tracking-wider text-zinc-300">
-              WASD — ход · ПРОБЕЛ (держи) — замах, отпусти — удар · SHIFT — рывок · X — арбалет · ESC — пауза
+              WASD — ход · ПРОБЕЛ (держи) — замах, отпусти — удар · тап ПРОБЕЛА + шаг назад — меч на плечо · Q — двуручный · ПКМ — блок · SHIFT — рывок · ЛКМ — арбалет · G — отдых · ESC — пауза
             </div>
           )}
 
@@ -357,7 +376,11 @@ export default function App() {
               <Row k="ПРОБЕЛ во время полёта" v="тормозить меч (держать)" />
               <Row k="меч застрял" v="жми ПРОБЕЛ много раз" />
               <Row k="SHIFT" v="рывок. Удар в рывке — мега-мощный" />
-              <Row k="X / J (держать)" v="арбалет, автоприцел, 2 болта/сек" />
+              <Row k="Q" v="двуручный хват: ×1.5 сила, медленнее. Арбалет занят" />
+              <Row k="ПКМ (держать)" v="блок клинком; в первый миг — парирование. В двуручном замахе — удар плашмя" />
+              <Row k="тап ПРОБЕЛА, шаг назад" v="закинуть меч на плечо (удар с плеча — сверху или косой). Тап на плече — сбросить" />
+              <Row k="G" v="воткнуть меч и отдыхать: лечит, копит выносливость и «прилив сил»" />
+              <Row k="ЛКМ (держать)" v="арбалет из левой руки, болты вылетают из дула, ~7 выстрелов/сек" />
               <Row k="ПОЛОСА ЯРОСТИ" v="заполнена — 15 с берсерка: меч в руках, комбо спамом пробела" />
               <Row k="красный круг" v="сужается: 50 м → 10 м за 10 минут" />
             </div>
@@ -480,7 +503,8 @@ function Slider(props: { label: string; value: number; min: number; max: number;
   );
 }
 
-=== C:\Users\DSIML\Desktop\WRD\src\main.tsx ===
+
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\main.tsx ===
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
@@ -492,7 +516,7 @@ createRoot(document.getElementById("root")!).render(
   </StrictMode>
 );
 
-=== C:\Users\DSIML\Desktop\WRD\src\index.css ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\index.css ===
 @import "tailwindcss";
 
 html,
@@ -558,7 +582,188 @@ input[type='range'] {
     0 0 2px #fff;
 }
 
-=== C:\Users\DSIML\Desktop\WRD\src\game\audio.ts ===
+
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\attacks.ts ===
+// =====================================================================================
+//  ТРАЕКТОРИИ АТАК (метры). План удара = кривая направления клинка d(τ), τ∈[0..1].
+//  Мышцы ведут меч по кривой с ограниченной силой, поэтому реальный меч отстаёт,
+//  а после τ=1 мышцы отпускают — и дальше всё решает инерция.
+// =====================================================================================
+
+import { CFG } from './config';
+import { V3, angleDiff, clamp, cross3, dirAE, lerp, sat, sign, smoothstep, sub3, mul3, len3, PI } from './math';
+
+export type AttackType = 'thrust' | 'overhead' | 'slash';
+
+export interface AttackPlan {
+  type: AttackType;
+  label: string;
+  T: number;
+  sample(tau: number): V3;
+  omegaAt(tau: number): V3;
+  gz(tau: number): number;
+  lunge: number; // импульс шага (м/с)
+  yawKick: number;
+  md: number;
+  sweep: number;
+}
+
+export interface PlanInput {
+  az0: number;
+  E0: number;
+  md: number;
+  yaw: number;
+  sf: number;
+  power: number;
+  fromShoulder: boolean;
+  lastSide: number;
+  gz0: number;
+}
+
+const easeOut = (u: number) => 1 - (1 - u) * (1 - u);
+const easeInOut = (u: number) => (u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
+
+export function classify(az0: number, md: number, fromShoulder: boolean, hasMove: boolean, yaw: number): AttackType {
+  if (fromShoulder) {
+    if (!hasMove) return 'overhead';
+    const rel = Math.abs(angleDiff(yaw, md));
+    return rel > 0.9 && rel < 2.3 ? 'slash' : 'overhead';
+  }
+  const beta = Math.abs(angleDiff(az0, md));
+  if (beta < 0.75) return 'thrust';
+  if (beta > 2.3) return 'overhead';
+  return 'slash';
+}
+
+function finish(
+  type: AttackType,
+  label: string,
+  T: number,
+  sample: (tau: number) => V3,
+  gz: (tau: number) => number,
+  extra: { lunge: number; yawKick: number; md: number; sweep: number },
+): AttackPlan {
+  const omegaAt = (tau: number) => {
+    const e = 0.012;
+    const t1 = clamp(tau, 0, 1 - e);
+    const a = sample(t1);
+    const b = sample(t1 + e);
+    const dd = mul3(sub3(b, a), 1 / (e * T));
+    return cross3(a, dd);
+  };
+  return { type, label, T, sample, omegaAt, gz, ...extra };
+}
+
+const K = 0.016369; // px → м (прототип был в пикселях)
+
+export function buildPlan(type: AttackType, p: PlanInput): AttackPlan {
+  const A = CFG.attack.baseT;
+  const sf = p.sf;
+  switch (type) {
+    case 'thrust': {
+      const T = A.thrust / sf;
+      const dA = angleDiff(p.az0, p.md);
+      return finish(
+        'thrust',
+        'КОЛЮЩИЙ',
+        T,
+        (tau) => {
+          const e = easeOut(sat(tau * 1.5));
+          const az = p.az0 + dA * e;
+          const E = lerp(p.E0, 0.05, smoothstep(0, 0.6, tau));
+          return dirAE(az, E);
+        },
+        () => 1.05,
+        { lunge: (230 + 340 * clamp(p.power, 0, 2.5)) * K, yawKick: 0, md: p.md, sweep: dA },
+      );
+    }
+    case 'overhead': {
+      const shoulder = p.fromShoulder;
+      const T = (shoulder ? A.shoulderChop : A.overhead) / sf;
+      const Etop = 1.5;
+      const Eend = -0.68;
+      const up = shoulder ? 0.34 : 0.42;
+      const gzTop = 2.0;
+      return finish(
+        'overhead',
+        shoulder ? 'УДАР С ПЛЕЧА ВНИЗ' : 'РАССЕКАЮЩИЙ СВЕРХУ',
+        T,
+        (tau) => {
+          if (tau < up) return dirAE(p.az0, lerp(p.E0, Etop, easeOut(tau / up)));
+          const u = (tau - up) / (1 - up);
+          return dirAE(p.md, lerp(Etop, Eend, u * u));
+        },
+        (tau) => {
+          if (tau < up) return lerp(p.gz0, gzTop, easeOut(tau / up));
+          const u = (tau - up) / (1 - up);
+          return lerp(gzTop, 0.92, smoothstep(0, 0.9, u));
+        },
+        { lunge: (120 + 170 * clamp(p.power, 0, 2.5)) * K, yawKick: 0, md: p.md, sweep: 0 },
+      );
+    }
+    default: {
+      const shoulder = p.fromShoulder;
+      const T = (shoulder ? A.shoulderSlash : A.slash) / sf;
+      const delta = angleDiff(p.md, p.az0);
+      let sweep: number;
+      if (shoulder) {
+        sweep = angleDiff(p.az0, p.md);
+        if (Math.abs(sweep) < 0.35) sweep = 2.0 * p.lastSide;
+        sweep += 0.4 * sign(sweep);
+        sweep = clamp(sweep, -3.4, 3.4);
+      } else {
+        sweep = -2 * delta;
+        const sg = Math.abs(delta) < 0.05 ? p.lastSide : sign(-delta);
+        if (Math.abs(sweep) < 1.9) sweep = 1.9 * sg;
+        sweep = clamp(sweep, -4.4, 4.4);
+      }
+      const Emid = -0.1;
+      const Eend = -0.34 - 0.2 * clamp(p.power, 0, 2);
+      return finish(
+        'slash',
+        shoulder ? 'ВЗМАХ С ПЛЕЧА' : 'БОКОВОЙ РУБЯЩИЙ',
+        T,
+        (tau) => {
+          const e = Math.pow(tau, shoulder ? 1.4 : 1.6);
+          const az = p.az0 + sweep * e;
+          let E: number;
+          if (shoulder) E = lerp(p.E0, Eend, Math.pow(tau, 1.1));
+          else if (tau < 0.7) E = lerp(p.E0, Emid, smoothstep(0, 0.4, tau));
+          else E = lerp(Emid, Eend, (tau - 0.7) / 0.3);
+          return dirAE(az, E);
+        },
+        (tau) => (shoulder ? lerp(p.gz0, 1.08, tau) : lerp(p.gz0, 1.18, smoothstep(0, 0.4, tau))),
+        { lunge: (40 + 60 * clamp(p.power, 0, 2.5)) * K, yawKick: sign(sweep) * (2.2 + 1.6 * clamp(p.power, 0, 2)), md: p.md, sweep },
+      );
+    }
+  }
+}
+
+/** Сдвиг меча на тап пробела: переносит меч на другую сторону (стойка слева/справа) по земле. */
+export function buildShift(az0: number, yaw: number, lastSide: number): AttackPlan {
+  const psi0 = angleDiff(yaw, az0);
+  let psi1 = -psi0;
+  if (Math.abs(Math.abs(psi0) - PI) < 0.3 || Math.abs(psi0) < 1.2) psi1 = -lastSide * 2.3;
+  const az1 = yaw + psi1;
+  const sweep = angleDiff(az0, az1);
+  const T = CFG.attack.baseT.shift;
+  const E = -0.45;
+  return finish(
+    'slash',
+    'СДВИГ МЕЧА',
+    T,
+    (tau) => dirAE(az0 + sweep * easeInOut(tau), E),
+    () => 1.08,
+    { lunge: 0, yawKick: sign(sweep) * 1.3, md: yaw, sweep },
+  );
+}
+
+export function planEndSpeed(plan: AttackPlan, L: number): number {
+  const w = plan.omegaAt(0.97);
+  return len3(w) * L * 0.85;
+}
+.
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\audio.ts ===
 /** Синтезированные звуки (WebAudio), без внешних файлов */
 export class AudioFx {
   ctx: AudioContext | null = null;
@@ -717,7 +922,7 @@ export class AudioFx {
   }
 }
 .
-=== C:\Users\DSIML\Desktop\WRD\src\game\config.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\config.ts ===
 // ===== Мировые константы (1 единица = 1 метр) =====
 export const VIEW_W = 50; 
 export const SWORD_LEN = 2.75; // +10% к 2.5
@@ -728,7 +933,7 @@ export const ARENA_R1 = 10;
 export const ARENA_TIME = 600; 
 export const CELL = 0.5; 
 export const WORLD_R = 78; 
-export const GROUND_PPM = 7; 
+export const GROUND_PPM = 10; 
 export const GRID_N = Math.ceil((WORLD_R * 2) / CELL);
 
 export type EnemyKind = 'goblin' | 'thrower' | 'hound' | 'zombie' | 'orc' | 'rider';
@@ -751,45 +956,80 @@ export const BLOOD_BRIGHT = '#d4102e';
 export const BLOOD_DARK = '#5a0310';
 export const DMG_K = 0.045; 
 
-// ===== Новые константы из П2 (для мышц и двуручного хвата) =====
+// ===== Настройки персонажа (метры, секунды). Всё про тело и меч — здесь. =====
 export const CFG = {
   body: {
-    radius: 0.405, // Игрок уменьшен на 10% (было 0.45)
-    shoulderW: 0.35, // Плечи чуть уже
-    armU: 0.4,
-    armF: 0.4,
-    reach: 0.8,
+    radius: 0.405, // коллайдер (пропорции как в первой версии)
+    shoulderW: 0.475, // половина ширины плеч
+    shoulderBack: 0.035, // плечи чуть позади центра торса
+    armU: 0.37, // плечо
+    armF: 0.356, // предплечье
+    reach: 0.72, // макс. вылет руки от плеча
+    armSectorMin: -1.45, // правая рука: сектор поворота от «вперёд» (+ вправо). Дальше — не машет
+    armSectorMax: 2.35,
   },
   move: {
+    walk: 6.4,
+    rageWalk: 7.6,
+    accel: 40, // разгон жёсткий: тело не «плывёт»
+    decel: 46,
+    dashSpeed: 23,
+    dashTime: 0.2,
+    dashCooldown: 0.55,
+    dashBonusTime: 0.5,
     twoHandSlow: 0.85,
-    dashBonusTime: 0.5, 
+    buffMul: 1.25,
   },
+  tapTime: 0.16,
+  liftWindow: 0.9,
   stamina: {
     twoHandCostDiv: 1.5,
+    shoulderCarry: 3.5,
+    block: 5,
+    blockHit: 11,
+    pullTap: 6,
   },
   charge: {
     fullTime: 1.0,
-    twoHandMul: 1.5, 
+    twoHandMul: 1.5,
+    rageMul: 3,
   },
   attack: {
     twoHandPower: 1.5,
     dashPower: 1.5,
+    buffPower: 1.25,
+    ragePower: 1.15,
+    baseT: { thrust: 0.34, overhead: 0.56, slash: 0.42, shoulderChop: 0.5, shoulderSlash: 0.38, shift: 0.55 },
+  },
+  rest: {
+    hpRegen: 7,
+    staminaRegen: 40,
+    stamina2Regen: 14,
+    rageRegen: 3,
+    buffTime: 22,
   },
   sword: {
-    gravity: 12.5, 
-    muAxial: 0.3, 
-    muLateral: 0.95,
-    slipEps: 30,
-    restitution: 0.04,
-    airDamp: 0.22,
-    maxOmega: 30,
-    stickSpeed: 27, // Из П1 (EMBED_V)
-    playerMass: 1.5,
+    length: SWORD_LEN,
+    comFrac: 0.52, // центр масс от хвата
+    inertiaFrac: 0.3333,
+    gripHeight: 1.08, // высота руки над землёй при волочении
+    // Тяжёлый и жёсткий металл: сильная гравитация, нулевой отскок, цепкое трение о землю
+    gravity: 22,
+    muAxial: 0.34,
+    muLateral: 1.0,
+    slipEps: 0.45,
+    restitution: 0,
+    airDamp: 0.3,
+    maxOmega: 28,
+    stickSpeed: 27,
+    stickMax: 52,
     reactionGain: 0.9,
-    bladeHeightSolid: 0.8,
-  }
-};.
-=== C:\Users\DSIML\Desktop\WRD\src\game\effects.ts ===
+    playerMass: 1.0, // меньше = меч сильнее тащит тело
+    bladeHeightSolid: 0.72,
+  },
+};
+.
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\effects.ts ===
 import { BLOOD, BLOOD_BRIGHT, CELL, DEFS, GRID_N, GROUND_PPM, WORLD_R, type EnemyKind } from './config';
 import { TAU, clamp, rnd } from './util';
 
@@ -1462,7 +1702,7 @@ export class Effects {
   }
 }
 .
-=== C:\Users\DSIML\Desktop\WRD\src\game\enemies.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\enemies.ts ===
 import { DEFS, type EnemyDef, type EnemyKind } from './config';
 import type { Effects } from './effects';
 import { TAU, chance, clamp, rnd, wrapAngle } from './util';
@@ -1954,33 +2194,124 @@ export function alertStrike(list: Enemy[], px: number, py: number, reach: number
   }
 }
 .
-=== C:\Users\DSIML\Desktop\WRD\src\game\game.ts ===
-import { ARENA_R0, ARENA_R1, ARENA_TIME, DEFS, DMG_K, SPAWN_R, SWORD_LEN as L, VIEW_W, type EnemyKind, CFG } from './config';
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\furrow.ts ===
+// =====================================================================================
+//  СЛЕД МЕЧА на земле (из прототипа физики). Рисуется прямо на постоянный слой земли (координаты — метры).
+//  Ширина: ходьба (тонкий) → поворот / боковое скольжение / удар (шире).
+//  Глубина (непрозрачность): удар о землю → глубокая тёмная борозда.
+//  Цвет: чем грязнее меч от крови, тем краснее след.
+// =====================================================================================
+
+import { smoothstep } from './math';
+
+export class Furrow {
+  private lx = 0;
+  private ly = 0;
+  private lw = 0.05;
+  private active = false;
+
+  private color(dirt: number, a: number) {
+    const t = smoothstep(0.2, 0.75, dirt);
+    const r = Math.round(10 + 120 * t);
+    const g = Math.round(8 - 4 * t);
+    const b = Math.round(8 - 2 * t);
+    return `rgba(${r},${g},${b},${a})`;
+  }
+
+  breakLine() {
+    this.active = false;
+  }
+
+  segment(c: CanvasRenderingContext2D, x: number, y: number, width: number, alpha: number, dirt: number, dusty: boolean) {
+    if (!this.active) {
+      this.lx = x;
+      this.ly = y;
+      this.lw = width;
+      this.active = true;
+      return;
+    }
+    const dx = x - this.lx;
+    const dy = y - this.ly;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 3) {
+      this.lx = x;
+      this.ly = y;
+      this.lw = width;
+      return;
+    }
+    if (dist < 0.02) return;
+    const nx = -dy / dist;
+    const ny = dx / dist;
+    const w0 = this.lw / 2;
+    const w1 = width / 2;
+    const ex = (dx / dist) * 0.03; // небольшое перекрытие, чтобы не было швов
+    const ey = (dy / dist) * 0.03;
+    // рыхлая кромка (отвал земли по бокам борозды)
+    c.fillStyle = `rgba(88,82,76,${alpha * 0.2})`;
+    c.beginPath();
+    c.moveTo(this.lx + nx * w0 * 2.0, this.ly + ny * w0 * 2.0);
+    c.lineTo(x + ex + nx * w1 * 2.0, y + ey + ny * w1 * 2.0);
+    c.lineTo(x + ex - nx * w1 * 2.0, y + ey - ny * w1 * 2.0);
+    c.lineTo(this.lx - nx * w0 * 2.0, this.ly - ny * w0 * 2.0);
+    c.closePath();
+    c.fill();
+    // борозда
+    c.fillStyle = this.color(dirt, alpha);
+    c.beginPath();
+    c.moveTo(this.lx + nx * w0, this.ly + ny * w0);
+    c.lineTo(x + ex + nx * w1, y + ey + ny * w1);
+    c.lineTo(x + ex - nx * w1, y + ey - ny * w1);
+    c.lineTo(this.lx - nx * w0, this.ly - ny * w0);
+    c.closePath();
+    c.fill();
+    if (dusty && Math.random() < 0.5) {
+      c.fillStyle = 'rgba(120,112,104,0.35)';
+      const s = (Math.random() - 0.5) * w1 * 3.4;
+      c.fillRect(x + nx * s, y + ny * s, 0.05, 0.05);
+    }
+    this.lx = x;
+    this.ly = y;
+    this.lw = width;
+  }
+
+  crater(c: CanvasRenderingContext2D, x: number, y: number, size: number, dirt: number) {
+    const g = c.createRadialGradient(x, y, 0, x, y, size);
+    g.addColorStop(0, this.color(dirt, 0.85));
+    g.addColorStop(0.6, this.color(dirt, 0.4));
+    g.addColorStop(1, this.color(dirt, 0));
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(x, y, size, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = this.color(dirt, 0.55);
+    c.lineWidth = 0.05;
+    for (let i = 0; i < 7; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r1 = size * 0.5;
+      const r2 = size * (1 + Math.random() * 0.9);
+      c.beginPath();
+      c.moveTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1);
+      c.lineTo(x + Math.cos(a) * r2, y + Math.sin(a) * r2);
+      c.stroke();
+    }
+  }
+}
+.
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\game.ts ===
+import { ARENA_R0, ARENA_R1, ARENA_TIME, DEFS, DMG_K, SPAWN_R, VIEW_W, type EnemyKind, CFG } from './config';
 import { Effects } from './effects';
 import { alertStrike, makeEnemy, resetEnemy, updateEnemy, type Enemy, type EnemyWorld, type Rock } from './enemies';
-import { Sword, type Control, type Pivot, type StepEvents, makeMuscle, type Muscle } from './sword';
-import { TAU, chance, clamp, lerp, rnd, wrapAngle } from './math';
+import { Hero, type Btn, type HeroInput } from './hero';
+import type { Sword } from './sword';
+import { Furrow } from './furrow';
+import { TAU, angleDiff, chance, clamp, mul3, rnd, sat, wrapAngle } from './math';
 
-export interface Player {
-  torsoAng: number;
-  stance: 'oneHand' | 'twoHand';
-  hip: number;
-  yaw: number;
-  hipVel: number;
-  twoHand: boolean;
-  muscle: Muscle;
-  
-  x: number; y: number; vx: number; vy: number; ex: number; ey: number; fx: number; fy: number; faceAng: number; r: number;
-  hp: number; maxHp: number; stamina: number; stamDelay: number; rage: number; rageT: number;
-  dashT: number; dashCD: number; dashX: number; dashY: number; sinceDash: number; invuln: number; hurtT: number;
-  lastHurt: number; ammo: number; fireCD: number; blood: number; lungeT: number; ax: number; ay: number;
-  pvx: number; pvy: number; turn: number; turnS: number; prevAng: number; step: number; braking: boolean; burn: number;
-}
 export interface Bolt { x: number; y: number; px: number; py: number; vx: number; vy: number; life: number; alive: boolean; }
 export interface Obstacle { x: number; y: number; hw: number; ang: number; }
 export interface HudState {
   score: number; kills: number; time: number; combo: number; mult: number;
   stam: number; rage: number; rageOn: boolean; ammo: number; hint: string; state: GameState;
+  buff: boolean; rest: number; twoHand: boolean; blocking: boolean;
 }
 export type GameState = 'menu' | 'play' | 'dead';
 
@@ -2015,12 +2346,14 @@ class Hash {
   }
 }
 
+
 const OBS_T = [1, 0.75, 0.5];
+const nb = (): Btn => ({ down: false, pressed: false, released: false });
 
 export class Game {
   fx = new Effects();
-  sword = new Sword();
-  p!: Player;
+  furrow = new Furrow();
+  p = new Hero();
   enemies: Enemy[] = [];
   rocks: Rock[] = [];
   bolts: Bolt[] = [];
@@ -2033,17 +2366,12 @@ export class Game {
   crowdCap = 800; trainingMode = false; perfT = 0; perfN = 0; perfSum = 0; spawnAcc = 0;
   arenaR = ARENA_R0; trauma = 0; shakeScale = 1; camX = 0; camY = 0; zoomKick = 0; hitStop = 0;
   halfW = VIEW_W / 2; halfH = 14; redFlash = 0; healGlow = 0; deadT = 0; frame = 0; hint = '';
-  obstCD = 0; announced = 0; prevMode = 'drag'; ltx = 0; lty = 0; tipValid = false; autoRelease = false;
+  obstCD = 0; announced = 0; ltx = 0; lty = 0; tipValid = false; prevLive = false;
   ghosts: { x: number; y: number; t: number }[] = [];
   hash = new Hash(); tmpA: Enemy[] = []; tmpB: Enemy[] = [];
-  ev: StepEvents = { slam: 0, wristLock: 0, slamX: 0, slamY: 0, embed: false };
-  piv: Pivot = { x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, shX: 0, shY: 0, torsoAng: 0 };
-  ctl: Control = { ux: 0, uy: 0, fx: 1, fy: 0, brake: 0 };
-  handX = 0; handY = 0; shRel = 2.15; elbRel = 0.2;
-  dragFCurrent = 1; idleBoostCurrent = 1; wasDragging = false;
   keys = new Set<string>();
-  spaceDown = false; spaceUp = false; spaceHeld = false; dashEdge = false; qPressed = false;
-  mouseX = 0; mouseY = 0; mouseDown = false; aimAng = 0;
+  pressedK = new Set<string>(); releasedK = new Set<string>();
+  mouseX = 0; mouseY = 0; mouseDown = false; rmbDown = false; aimAng = 0; aimX = 0; aimY = 0; viewW = 800; viewH = 600;
   onHud: (h: HudState) => void = () => {};
   onAnnounce: (t: string, big: boolean) => void = () => {};
   onDead: (s: { score: number; kills: number; time: number }) => void = () => {};
@@ -2052,11 +2380,12 @@ export class Game {
 
   constructor() {
     this.ew = this as unknown as EnemyWorld;
-    this.resetPlayer();
+    this.p.reset(0, 0);
   }
 
+  get sword(): Sword { return this.p.sword; }
   get player() {
-    return { x: this.p.x, y: this.p.y, vx: this.p.vx + this.p.ex, vy: this.p.vy + this.p.ey, r: this.p.r };
+    return { x: this.p.x, y: this.p.y, vx: this.p.vx, vy: this.p.vy, r: this.p.r };
   }
   throwRock(x: number, y: number, vx: number, vy: number) { this.rocks.push({ x, y, vx, vy, t: 0, spin: rnd(-8, 8), alive: true }); }
   slowAt(x: number, y: number) { const c = this.fx.ground.bodyCount(x, y); return c <= 0 ? 1 : Math.max(0.25, 1 - 0.15 * c); }
@@ -2064,67 +2393,87 @@ export class Game {
   nearby(x: number, y: number, r: number, out: Enemy[]) { return this.hash.query(x - r, y - r, x + r, y + r, out); }
 
   resetPlayer() {
-    this.p = {
-      x: 0, y: 0, vx: 0, vy: 0, ex: 0, ey: 0, fx: 1, fy: 0, faceAng: 0, r: CFG.body.radius,
-      hp: 100, maxHp: 100, stamina: 100, stamDelay: 0, rage: 0, rageT: 0,
-      dashT: 0, dashCD: 0, dashX: 1, dashY: 0, sinceDash: 9, invuln: 0, hurtT: 0, lastHurt: -9,
-      ammo: 25, fireCD: 0, blood: 0, lungeT: 0, ax: 0, ay: 0, pvx: 0, pvy: 0, turn: 0, turnS: 0, prevAng: 0,
-      step: 0, braking: false, burn: 0,
-      torsoAng: 0, stance: 'oneHand', hip: 0, yaw: 0, hipVel: 0, twoHand: false,
-      muscle: makeMuscle(),
-    };
+    const p = this.p;
+    p.reset(0, 0);
+    p.hp = 100; p.maxHp = 100; p.rage = 0; p.rageT = 0; p.rageOn = false; p.invuln = 0; p.hurtT = 0; p.lastHurt = -9;
+    p.ammo = 25; p.fireCD = 0; p.blood = 0; p.burn = 0; p.stamina = 100; p.stamDelay = 0; p.queued = false;
   }
 
   start(training = false) {
     this.trainingMode = training;
-    this.fx.reset(); this.sword.reset(); this.resetPlayer();
+    this.fx.reset(); this.resetPlayer();
     this.enemies.length = 0; this.rocks.length = 0; this.bolts.length = 0; this.obstacles.length = 0;
     this.rider = null; this.riderTimer = 40; this.time = 0; this.score = 0; this.kills = 0; this.combo = 0;
     this.comboT = 0; this.mult = 1; this.heat = 0; this.spawnAcc = 0; this.arenaR = ARENA_R0;
     this.trauma = 0; this.hitStop = 0; this.redFlash = 0; this.healGlow = 0; this.deadT = 0; this.camX = 0; this.camY = 0;
-    this.announced = 0; this.ghosts.length = 0; this.tipValid = false;
-    this.spaceDown = this.spaceUp = this.spaceHeld = this.dashEdge = this.qPressed = false;
+    this.announced = 0; this.ghosts.length = 0; this.tipValid = false; this.prevLive = false;
+    this.furrow.breakLine();
+    this.pressedK.clear(); this.releasedK.clear();
     this.state = 'play';
     if (!this.trainingMode) { for (let i = 0; i < 7; i++) this.spawnOne('goblin'); }
   }
 
   resize(w: number, h: number) {
+    this.viewW = w; this.viewH = h;
     this.halfW = VIEW_W / 2;
     this.halfH = (VIEW_W / 2) * (h / w);
   }
 
   keyDown(e: KeyboardEvent) {
     const c = e.code;
-    if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault();
+    if (c === 'Space' || c.startsWith('Arrow') || c === 'Tab') e.preventDefault();
     if (e.repeat) return;
+    if (!this.keys.has(c)) this.pressedK.add(c);
     this.keys.add(c);
-    if (c === 'Space') { this.spaceDown = true; this.spaceHeld = true; }
-    else if (c === 'ShiftLeft' || c === 'ShiftRight') this.dashEdge = true;
-    else if (c === 'KeyQ') this.qPressed = true;
   }
   keyUp(e: KeyboardEvent) {
-    const c = e.code; this.keys.delete(c);
-    if (c === 'Space') { this.spaceUp = true; this.spaceHeld = false; }
+    const c = e.code;
+    if (this.keys.has(c)) this.releasedK.add(c);
+    this.keys.delete(c);
   }
-  blur() { this.keys.clear(); if (this.spaceHeld) this.spaceUp = true; this.spaceHeld = false; }
+  blur() {
+    for (const k of this.keys) this.releasedK.add(k);
+    this.keys.clear(); this.mouseDown = false; this.rmbDown = false;
+  }
   updateMouse(mx: number, my: number, W: number, H: number) {
-    this.mouseX = mx; this.mouseY = my;
+    this.mouseX = mx; this.mouseY = my; this.viewW = W; this.viewH = H;
+    this.recomputeAim();
+  }
+  recomputeAim() {
+    const W = this.viewW; const H = this.viewH;
     const s = (W / VIEW_W) * (1 + this.zoomKick);
-    const wx = this.camX + (mx - W / 2) / s;
-    const wy = this.camY + (my - H / 2) / s;
-    this.aimAng = Math.atan2(wy - this.p.y, wx - this.p.x);
+    this.aimX = this.camX + (this.mouseX - W / 2) / s;
+    this.aimY = this.camY + (this.mouseY - H / 2) / s;
+    this.aimAng = Math.atan2(this.aimY - this.p.y, this.aimX - this.p.x);
   }
 
-  useStamina(a: number) { if (this.p.rageT > 0) return; this.p.stamina = Math.max(0, this.p.stamina - a); this.p.stamDelay = 0.7; }
+  useStamina(a: number) { this.p.use(a); }
   addRage(v: number) { if (this.p.rageT > 0 || this.state !== 'play') return; this.p.rage = Math.min(100, this.p.rage + v); }
   announce(t: string, big = false) { this.onAnnounce(t, big); }
 
   hurtPlayer(dmg: number, dx: number, dy: number, kick: number) {
     const p = this.p;
     if (p.invuln > 0 || this.state !== 'play') return false;
+    // блок (ПКМ): удар спереди гасится клинком, в самом начале — парирование
+    if (p.blocking && Math.abs(angleDiff(p.aimAz, Math.atan2(-dy, -dx))) < 1.7) {
+      const bx = p.x - dx * 0.9; const by = p.y - dy * 0.9;
+      if (p.blockT < 0.28) {
+        this.useStamina(5); p.invuln = 0.15;
+        this.fx.sparks(bx, by, 0.8, 12, 9); this.fx.ring(bx, by, 0.4, 7, 0.3, 0.15); this.shake(0.1); this.sfx('clang', 1);
+        this.announce('ПАРИРОВАНИЕ', false);
+        return true;
+      }
+      this.useStamina(CFG.stamina.blockHit);
+      dmg *= 0.12; kick *= 0.3;
+      p.vx += dx * kick; p.vy += dy * kick;
+      this.fx.sparks(bx, by, 0.8, 7, 7); this.shake(0.08); this.sfx('clang', 0.7);
+      p.hp -= dmg; p.invuln = 0.2; p.lastHurt = this.time;
+      if (p.hp <= 0) this.die();
+      return true;
+    }
     if (p.rageT > 0) dmg *= 0.55;
     p.hp -= dmg; p.hurtT = 1; p.lastHurt = this.time; p.invuln = 0.26;
-    p.ex += dx * kick; p.ey += dy * kick;
+    p.vx += dx * kick; p.vy += dy * kick;
     p.blood = Math.min(1, p.blood + 0.04);
     this.fx.blood(p.x, p.y, 0.6, -dx, -dy, 6 + Math.floor(dmg * 0.5), 5 + dmg * 0.15, 1.2);
     this.shake(0.16 + dmg * 0.01); this.redFlash = Math.min(1, this.redFlash + 0.25 + dmg / 40);
@@ -2143,7 +2492,7 @@ export class Game {
 
   update(rdt: number) {
     if (this.state === 'menu' || this.paused) {
-      this.spaceDown = this.spaceUp = this.dashEdge = this.qPressed = false;
+      this.pressedK.clear(); this.releasedK.clear();
       return;
     }
     const real = Math.min(rdt, 0.05);
@@ -2165,10 +2514,9 @@ export class Game {
       if (this.state === 'play') this.time += dt;
       this.arenaR = ARENA_R0 + (ARENA_R1 - ARENA_R0) * clamp(this.time / ARENA_TIME, 0, 1);
       this.hash.build(this.enemies);
+      this.recomputeAim();
       if (this.state === 'play') this.updatePlayer(dt);
-      else { this.spaceDown = this.spaceUp = this.dashEdge = this.qPressed = false; this.p.invuln = 99; }
-      
-      this.updateSword(dt);
+      else { this.pressedK.clear(); this.releasedK.clear(); this.p.invuln = 99; this.updateHeroOnly(dt); }
       this.updateEnemies(dt);
       this.updateProjectiles(dt);
       this.fx.update(dt);
@@ -2178,8 +2526,8 @@ export class Game {
       this.heat *= Math.exp(-dt / 5);
     }
     const p = this.p;
-    const tx = p.x + (p.vx + p.ex) * 0.12;
-    const ty = p.y + (p.vy + p.ey) * 0.12;
+    const tx = p.x + p.vx * 0.12;
+    const ty = p.y + p.vy * 0.12;
     const k = Math.min(1, 7 * real);
     this.camX += (tx - this.camX) * k;
     this.camY += (ty - this.camY) * k;
@@ -2199,43 +2547,53 @@ export class Game {
     this.onHud({
       score: Math.floor(this.score), kills: this.kills, time: this.time,
       combo: this.combo, mult: this.mult, stam: p.stamina / 100, rage: p.rage / 100,
-      rageOn: p.rageT > 0, ammo: p.ammo, hint: this.hint, state: this.state,
+      rageOn: p.rageT > 0, ammo: p.ammo, hint: this.hint || p.hint, state: this.state,
+      buff: p.buffT > 0, rest: p.buffT > 0 ? 0 : p.stamina2 / 100, twoHand: p.twoHand, blocking: p.blocking,
     });
+  }
+
+  btn(...codes: string[]): Btn {
+    const b = nb();
+    for (const c of codes) {
+      if (this.keys.has(c)) b.down = true;
+      if (this.pressedK.has(c)) b.pressed = true;
+      if (this.releasedK.has(c)) b.released = true;
+    }
+    return b;
+  }
+
+  buildInput(): HeroInput {
+    const k = this.keys;
+    const mx = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
+    const my = (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0);
+    const fire = nb(); fire.down = this.mouseDown;
+    const block = nb(); block.down = this.rmbDown;
+    return {
+      mx, my, aimX: this.aimX, aimY: this.aimY,
+      space: this.btn('Space'), dash: this.btn('ShiftLeft', 'ShiftRight'), block, fire,
+      rest: this.btn('KeyG'), twoToggle: this.pressedK.has('KeyQ'),
+      slow: this.slowAt(this.p.x, this.p.y),
+    };
+  }
+
+  /** Ночь закончилась: герой просто стоит, физика меча продолжает жить */
+  updateHeroOnly(dt: number) {
+    const inp = this.buildInput();
+    inp.mx = 0; inp.my = 0; inp.space = nb(); inp.dash = nb(); inp.fire = nb(); inp.block = nb(); inp.rest = nb(); inp.twoToggle = false;
+    this.p.update(dt, inp, this.onSub);
+    this.afterHero();
   }
 
   updatePlayer(dt: number) {
     const p = this.p;
-    const sw = this.sword;
-    const k = this.keys;
-    
-    if (this.qPressed) {
-      this.qPressed = false;
-      if (sw.mode === 'drag' || sw.mode === 'charge') {
-        p.stance = p.stance === 'oneHand' ? 'twoHand' : 'oneHand';
-        p.twoHand = p.stance === 'twoHand';
-        this.announce(p.twoHand ? 'ДВУРУЧНЫЙ ХВАТ' : 'ОДНОРУЧНЫЙ ХВАТ', false);
-        this.sfx('pull', 0.5);
-      }
-    }
-    const isTwoHand = p.stance === 'twoHand';
-
     const rageOn = p.rageT > 0;
-    let mx = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
-    let my = (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0);
-    const ml = Math.hypot(mx, my);
-    const has = ml > 0;
-    if (has) { mx /= ml; my /= ml; }
+    p.rageOn = rageOn;
 
-    p.invuln = Math.max(0, p.invuln - dt); p.dashCD -= dt; p.sinceDash += dt; p.lungeT -= dt; p.fireCD -= dt; p.burn = Math.max(0, p.burn - dt);
-
+    p.invuln = Math.max(0, p.invuln - dt); p.burn = Math.max(0, p.burn - dt);
     if (rageOn) {
       p.rageT -= dt; p.rage = (100 * Math.max(0, p.rageT)) / 15; p.stamina = 100;
       if (p.rageT <= 0) this.endRage();
     } else if (p.rage >= 100) this.startRage();
-
-    if (p.stamDelay > 0) p.stamDelay -= dt;
-    else if (sw.mode !== 'charge' && !p.braking) p.stamina = Math.min(100, p.stamina + (12 + 16 * (p.stamina / 100)) * dt);
-    const stam01 = p.stamina / 100;
 
     const calm = this.time - p.lastHurt > 3;
     const regen = 1.6 + (calm ? 3.4 : 0);
@@ -2243,231 +2601,130 @@ export class Game {
     const glowT = p.hp < p.maxHp - 0.5 ? 0.13 + 0.17 * (1 - p.hp / p.maxHp) : 0;
     this.healGlow += (glowT - this.healGlow) * Math.min(1, 3 * dt);
 
-    if (this.dashEdge) {
-      this.dashEdge = false;
-      if (p.dashT <= 0 && p.dashCD <= 0 && sw.mode !== 'stuck' && (rageOn || p.stamina >= 8)) {
-        const dx = has ? mx : p.fx; const dy = has ? my : p.fy;
-        p.dashT = rageOn ? 0.27 : 0.2; p.dashX = dx; p.dashY = dy;
-        p.dashCD = rageOn ? 0.3 : 0.55; p.invuln = Math.max(p.invuln, p.dashT + 0.12);
-        this.useStamina(18); this.fx.dust(p.x, p.y, 8, 0.8, 4); this.fx.ring(p.x, p.y, 0.4, 7, 0.3, 0.12); this.sfx('dash', 0.8);
+    // автонаводка в ярости: ближайший враг перед героем
+    p.assistAz = null;
+    if (p.rageOn) {
+      let bd = 1e9;
+      const base = p.hasMove ? p.moveAz : p.hip;
+      for (const e of this.enemies) {
+        if (!e.alive) continue;
+        const dx = e.x - p.x; const dy = e.y - p.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 6 || d < 0.1) continue;
+        const da = Math.abs(wrapAngle(Math.atan2(dy, dx) - base));
+        if (da > 1.2) continue;
+        const sc = d + da * 2;
+        if (sc < bd) { bd = sc; p.assistAz = Math.atan2(dy, dx); }
       }
     }
-    const dashing = p.dashT > 0;
-    if (dashing) {
-      p.dashT -= dt;
-      if (p.dashT <= 0) p.sinceDash = 0;
-      this.ghosts.push({ x: p.x, y: p.y, t: this.time });
-      if (this.ghosts.length > 10) this.ghosts.shift();
-    }
 
-    const base = rageOn ? 7.6 : 6.4;
-    const staminaF = 0.5 + 0.5 * Math.pow(stam01, 0.6);
-    
-    let targetDragF = 1; let targetIdleBoost = 1; let isDragging = false;
-    
-    if (!rageOn && sw.mode === 'drag') {
-      const ch = sw.ch;
-      const hx = sw.dx / ch; const hy = sw.dy / ch;
-      if (has) {
-        const dot = Math.abs(mx * hx + my * hy);
-        if (dot > 0.4) { isDragging = true; targetDragF = 1 - 0.25 * clamp((dot - 0.4) / 0.6, 0, 1); }
-        else { targetIdleBoost = 1.4; }
-      } else { targetIdleBoost = 1.4; }
-    }
-    if (isDragging && !this.wasDragging) { p.ex += mx * 2.5; p.ey += my * 2.5; }
-    this.wasDragging = isDragging;
+    const inp = this.buildInput();
+    this.p.update(dt, inp, this.onSub);
+    this.pressedK.clear(); this.releasedK.clear();
+    this.afterHero();
 
-    this.dragFCurrent = lerp(this.dragFCurrent, targetDragF, Math.min(1, 6 * dt));
-    this.idleBoostCurrent = lerp(this.idleBoostCurrent, targetIdleBoost, Math.min(1, 6 * dt));
-    
-    const modeF = rageOn ? 1 : sw.mode === 'charge' ? 0.8 : sw.mode === 'swing' ? 0.9 : sw.mode === 'stuck' ? 0.6 : 1;
-    const slow = this.slowAt(p.x, p.y);
-    const vmax = base * staminaF * this.dragFCurrent * modeF * slow * this.idleBoostCurrent * (isTwoHand ? CFG.move.twoHandSlow : 1);
+    // арбалет: левая рука, болты вылетают из дула
+    if (this.mouseDown && !p.twoGrip && !p.isRest) this.fireBolt();
 
-    if (dashing) {
-      const sp = (rageOn ? 31 : 23) * (0.5 + 0.5 * (p.dashT / (rageOn ? 0.27 : 0.2)));
-      p.vx = p.dashX * sp; p.vy = p.dashY * sp;
-    } else {
-      const tvx = has ? mx * vmax : 0;
-      const tvy = has ? my * vmax : 0;
-      const dvx = tvx - p.vx; const dvy = tvy - p.vy;
-      const dl = Math.hypot(dvx, dvy);
-      const stepV = (has ? 32 : 28) * dt;
-      if (dl <= stepV) { p.vx = tvx; p.vy = tvy; }
-      else { p.vx += (dvx / dl) * stepV; p.vy += (dvy / dl) * stepV; }
-    }
-    
-    const ed = Math.exp(-(p.lungeT > 0 ? 3.6 : 3.2) * dt);
-    p.ex *= ed; p.ey *= ed;
-
-    const locked = rageOn && (sw.rAtk >= 0 || sw.rWind);
-    if (has && !locked && !dashing) { p.fx = mx; p.fy = my; }
-    p.faceAng += wrapAngle(Math.atan2(p.fy, p.fx) - p.faceAng) * Math.min(1, 18 * dt);
-
-    const tvx2 = p.vx + p.ex; const tvy2 = p.vy + p.ey;
-    const spd = Math.hypot(tvx2, tvy2);
-
-    const moveAng = has ? Math.atan2(my, mx) : p.faceAng;
-    p.hip += wrapAngle(moveAng - p.hip) * Math.min(1, 6.5 * dt);
-
-    // Вектор от игрока к центру тяжести меча (клинок + вылет руки)
-    const swordMassX = (sw.tipX + sw.handX) * 0.5 - p.x;
-    const swordMassY = (sw.tipY + sw.handY) * 0.5 - p.y;
-    const swordMassAng = Math.atan2(swordMassY, swordMassX);
-    const swordPullDiff = wrapAngle(swordMassAng - p.hip);
-
-    // Усиленная тяга плеч за тяжестью меча
-    const pullWeight = (sw.mode === 'swing' || sw.mode === 'charge' || sw.mode === 'rage') ? 0.55 : 0.35;
-    const targetTorsoAng = p.hip + swordPullDiff * pullWeight;
-
-    p.yaw += wrapAngle(targetTorsoAng - p.yaw) * Math.min(1, 9 * dt);
-    p.torsoAng = p.yaw;
-
-
-    if (spd > 2) {
-      const a = Math.atan2(tvy2, tvx2);
-      const dsg = wrapAngle(a - p.prevAng) / Math.max(dt, 0.004);
-      const da = Math.abs(dsg);
-      p.turn += (Math.min(da, 8) - p.turn) * Math.min(1, 6 * dt);
-      p.turnS += (clamp(dsg, -8, 8) - p.turnS) * Math.min(1, 6 * dt);
-      p.prevAng = a;
-    } else {
-      p.turn *= Math.exp(-4 * dt); p.turnS *= Math.exp(-4 * dt);
-    }
-
-    p.x += tvx2 * dt; p.y += tvy2 * dt;
-    this.collidePlayer();
-
-    if (dt > 0.003) {
-      let rax = (tvx2 - p.pvx) / dt; let ray = (tvy2 - p.pvy) / dt;
-      const rl = Math.hypot(rax, ray);
-      if (rl > 90) { rax *= 90 / rl; ray *= 90 / rl; }
-      const kk = Math.min(1, 14 * dt);
-      p.ax += (rax - p.ax) * kk; p.ay += (ray - p.ay) * kk;
-      p.pvx = tvx2; p.pvy = tvy2;
-    }
-
-    const ctl = this.ctl;
-    ctl.ux = has ? mx : 0; ctl.uy = has ? my : 0;
-    ctl.fx = p.fx; ctl.fy = p.fy; ctl.brake = 0;
-    this.hint = '';
-    if (rageOn) {
-      if (this.spaceDown) sw.rageDown();
-      if (this.spaceUp) { const idx = sw.rageUp(); if (idx >= 0) this.onRageLaunch(); }
-      if (sw.rLaunched >= 0) this.onRageLaunch();
-    } else {
-      if (this.spaceDown) {
-        if (sw.mode === 'stuck') {
-          this.useStamina(6);
-          if (sw.tap()) {
-            sw.pullOut(); this.fx.dust(sw.anchorX, sw.anchorY, 18, 1.4, 6); this.fx.sparks(sw.anchorX, sw.anchorY, 0.2, 14, 9);
-            this.fx.ring(sw.anchorX, sw.anchorY, 0.4, 9, 0.35, 0.18); this.shake(0.3); this.sfx('pull', 1);
-          } else {
-            this.fx.dust(sw.anchorX, sw.anchorY, 4, 0.6, 3); this.fx.sparks(sw.anchorX, sw.anchorY, 0.1, 4, 5); this.shake(0.07); this.sfx('tug', 0.5);
-          }
-        } else if (sw.mode === 'drag') {
-          sw.startCharge();
-          if (dashing || p.sinceDash < 0.15) { sw.charge = 0.3; this.autoRelease = true; }
-        } else if (sw.mode === 'swing') {
-          if (sw.swingT > 0.25 && sw.tipSpeedRel() < 5) sw.startCharge();
-          else p.braking = true;
-        }
-      }
-      if (sw.mode === 'charge') {
-        this.useStamina((7 * dt) / (isTwoHand ? CFG.stamina.twoHandCostDiv : 1));
-        if (sw.charge > 1.2) this.shake(0.004);
-      }
-      if (sw.mode === 'stuck') this.hint = `Жми ПРОБЕЛ! (${sw.stuckNeed - sw.stuckTaps})`;
-      if ((this.spaceUp || this.autoRelease) && sw.mode === 'charge' && (this.spaceUp || sw.charge > 0.3)) {
-        this.autoRelease = false;
-        this.doRelease(dashing || p.sinceDash < 0.18, stam01);
-      }
-      if (this.spaceUp) p.braking = false;
-      if (sw.mode !== 'swing') p.braking = false;
-      if (p.braking && this.spaceHeld && sw.mode === 'swing') {
-        ctl.brake = p.stamina > 1 ? 1 : 0.35; this.useStamina(20 * dt);
-      }
-    }
-    this.spaceDown = this.spaceUp = false;
-
-    if (sw.mode === 'swing' || sw.mode === 'rage') {
-      p.muscle.active = true;
-      p.muscle.target = sw.d;
-      p.muscle.targetOmega = sw.omega;
-      p.muscle.kv = 16;
-      p.muscle.kd = 28;
-      p.muscle.maxAlpha = 95 * (isTwoHand ? 1.4 : 1);
-      p.muscle.gravityComp = 1;
-      p.muscle.frictionScale = 0.7;
-      p.muscle.canStick = true;
-    } else {
-      p.muscle.active = false;
-      p.muscle.brake = 0;
-    }
-
-    if (this.mouseDown && !isTwoHand) this.fireBolt();
-
-    if (p.blood > 0.25 && spd > 1) {
-      p.step += spd * dt;
-      if (p.step > 0.7) { p.step = 0; this.fx.ground.drop(p.x + rnd(-0.15, 0.15), p.y + rnd(-0.15, 0.15), 0.07, 0, 0); }
+    if (p.blood > 0.25 && Math.hypot(p.vx, p.vy) > 1) {
+      p.stepAcc += Math.hypot(p.vx, p.vy) * dt;
+      if (p.stepAcc > 0.7) { p.stepAcc = 0; this.fx.ground.drop(p.x + rnd(-0.15, 0.15), p.y + rnd(-0.15, 0.15), 0.07, 0, 0); }
     }
     if (p.burn > 0) {
       p.hp -= 14 * dt; p.lastHurt = this.time; this.redFlash = Math.min(1, this.redFlash + dt);
       if (p.hp <= 0) this.die();
     }
     p.blood = Math.max(Math.min(0.55, this.kills / 500), p.blood - dt * 0.004);
+    if (p.dashT > 0) {
+      this.ghosts.push({ x: p.x, y: p.y, t: this.time });
+      if (this.ghosts.length > 10) this.ghosts.shift();
+    }
   }
 
-  doRelease(dash: boolean, stam01: number) {
+  /** После шага героя: коллизии, события (звук/эффекты), след на земле, росчерк */
+  afterHero() {
     const p = this.p;
-    const sw = this.sword;
-    const pspd = Math.hypot(p.vx + p.ex, p.vy + p.ey);
-    const res = sw.release(stam01, dash, p.turn, p.turnS, pspd, this.ctl);
-    const isTwoHand = p.stance === 'twoHand';
-    this.useStamina((10 + 22 * res.q) / (isTwoHand ? CFG.stamina.twoHandCostDiv : 1)); 
-    p.ex += res.lux * res.lunge + res.rux; p.ey += res.luy * res.lunge + res.ruy;
-    if (res.lunge > 0) p.lungeT = 0.5;
-    this.shake(0.05 + res.S * 0.12); this.zoomKick += res.S * 0.012;
-    if (dash) { this.announce('УДАР В РЫВКЕ', false); this.fx.ring(p.x, p.y, 0.6, 14, 0.4, 0.2, true); this.hitStop = Math.max(this.hitStop, 0.04); }
-    const reach = res.type === 'thrust' ? 10 : 7.5;
-    alertStrike(this.enemies, p.x, p.y, reach);
-    this.sfx('swing', clamp(res.S * (isTwoHand ? 1.2 : 1), 0.2, 1));
+    const sw = p.sword;
+    this.collidePlayer();
+    for (const e of p.events) this.onHeroEvent(e);
+
+    if (p.live) {
+      const g = p.grip; const v = sw.pointVel(1, g);
+      const spd = Math.hypot(v.x, v.y, v.z);
+      if (spd > 7) p.pushTrail(this.time, spd);
+    }
+    this.updateFurrow();
+    if (this.prevLive && !p.live) this.endSwing();
+    this.prevLive = p.live;
   }
 
-  onRageLaunch() {
+  onHeroEvent(e: Hero['events'][number]) {
     const p = this.p;
-    const sw = this.sword;
-    sw.rLaunched = -1;
-    let best: Enemy | null = null;
-    let bd = 1e9;
-    const base = Math.atan2(p.fy, p.fx);
-    for (const e of this.enemies) {
-      if (!e.alive) continue;
-      const dx = e.x - p.x; const dy = e.y - p.y;
-      const d = Math.hypot(dx, dy);
-      if (d > 6 || d < 0.1) continue;
-      const da = Math.abs(wrapAngle(Math.atan2(dy, dx) - base));
-      if (da > 1.2) continue;
-      const sc = d + da * 2;
-      if (sc < bd) { bd = sc; best = e; }
+    switch (e.type) {
+      case 'swing': {
+        const P = e.power;
+        this.shake(0.05 + clamp(P, 0, 1.6) * 0.07); this.zoomKick += clamp(P, 0, 1.6) * 0.008;
+        if (e.label && e.label.includes('РЫВОК')) { this.announce('УДАР В РЫВКЕ', false); this.fx.ring(p.x, p.y, 0.6, 14, 0.4, 0.2, true); this.hitStop = Math.max(this.hitStop, 0.04); }
+        alertStrike(this.enemies, p.x, p.y, 7.5);
+        this.sfx('swing', clamp(P * 0.8, 0.2, 1));
+        break;
+      }
+      case 'dash':
+        this.fx.dust(p.x, p.y, 8, 0.8, 4); this.fx.ring(p.x, p.y, 0.4, 7, 0.3, 0.12); this.sfx('dash', 0.8);
+        break;
+      case 'impact': {
+        const v = e.power;
+        if (v <= 8) break;
+        this.shake(clamp(0.06 + v * 0.016, 0, 0.8));
+        this.zoomKick += clamp(v * 0.0008, 0, 0.03);
+        this.fx.sparks(e.x, e.y, 0.1, Math.min(30, 4 + v * 0.7), 6 + v * 0.4);
+        this.fx.dust(e.x, e.y, Math.min(14, 3 + v * 0.3), 0.9, 2 + v * 0.1);
+        if (v > 14) {
+          this.fx.ring(e.x, e.y, 0.3, 6 + v * 0.4, 0.4, 0.15 + v * 0.004);
+          for (let i = 0; i < 4; i++) {
+            const a = rnd(TAU);
+            this.fx.ground.line(e.x, e.y, e.x + Math.cos(a) * rnd(0.8, 2.2), e.y + Math.sin(a) * rnd(0.8, 2.2), 0.06, 'rgba(0,0,0,0.7)');
+          }
+          this.hitStop = Math.max(this.hitStop, 0.02 + clamp(v * 0.0015, 0, 0.05));
+        }
+        if (p.sword.blood > 0.2) this.fx.blood(e.x, e.y, 0.2, 0, 0, Math.floor(p.sword.blood * 10), 3 + v * 0.2);
+        this.sfx('slam', clamp(v / 35, 0.2, 1));
+        break;
+      }
+      case 'stuck':
+        this.shake(0.7); this.hitStop = Math.max(this.hitStop, 0.1);
+        this.fx.ring(e.x, e.y, 0.3, 14, 0.5, 0.3);
+        this.fx.dust(e.x, e.y, 24, 1.6, 6);
+        this.announce('МЕЧ ЗАСТРЯЛ!', false); this.sfx('embed', 1);
+        break;
+      case 'pull':
+        this.fx.dust(e.x, e.y, 4, 0.6, 3); this.fx.sparks(e.x, e.y, 0.1, 4, 5); this.shake(0.07); this.sfx('tug', 0.5);
+        break;
+      case 'free':
+        this.fx.dust(e.x, e.y, 18, 1.4, 6); this.fx.sparks(e.x, e.y, 0.2, 14, 9);
+        this.fx.ring(e.x, e.y, 0.4, 9, 0.35, 0.18); this.shake(0.3); this.sfx('pull', 1);
+        break;
+      case 'grip':
+        this.announce(e.label ?? '', false); this.sfx('pull', 0.5);
+        break;
+      case 'lift':
+        this.announce('МЕЧ НА ПЛЕЧО', false); this.sfx('pull', 0.4);
+        break;
+      case 'rest':
+        if (e.label) { this.announce(e.label, true); this.sfx('rage', 0.4); this.fx.ring(p.x, p.y, 0.5, 14, 0.5, 0.25); }
+        else { this.fx.dust(e.x, e.y, 10, 1, 4); this.sfx('thud', 0.6); this.announce('ОТДЫХ', false); }
+        break;
+      case 'standup':
+        this.sfx('pull', 0.4);
+        break;
     }
-    if (best) {
-      const dx = best.x - p.x; const dy = best.y - p.y;
-      const l = Math.hypot(dx, dy) || 1;
-      p.fx = dx / l; p.fy = dy / l;
-    }
-    p.ex += p.fx * sw.rLunge; p.ey += p.fy * sw.rLunge;
-    if (sw.rLunge > 8) p.lungeT = 0.3;
-    this.shake(0.05 + 0.03 * sw.rPower);
-    alertStrike(this.enemies, p.x, p.y, 6);
-    this.sfx('swing', clamp(0.4 + 0.3 * sw.rPower, 0.3, 1));
   }
 
   startRage() {
     const p = this.p;
-    p.rage = 100; p.rageT = 15; p.stamina = 100;
+    p.rage = 100; p.rageT = 15; p.stamina = 100; p.rageOn = true;
     p.hp = Math.min(p.maxHp, p.hp + 25);
-    this.sword.enterRage(); this.autoRelease = false; p.braking = false;
+    p.onRage();
     this.shake(0.9); this.hitStop = 0.14;
     this.fx.ring(p.x, p.y, 0.5, 30, 0.7, 0.4, true);
     this.fx.ring(p.x, p.y, 0.3, 18, 0.6, 0.25);
@@ -2477,8 +2734,7 @@ export class Game {
 
   endRage() {
     const p = this.p;
-    p.rageT = 0; p.rage = 0;
-    this.sword.endRage();
+    p.rageT = 0; p.rage = 0; p.rageOn = false; p.queued = false;
     this.shake(0.3);
     this.fx.dust(p.x, p.y, 10, 1.2, 4); this.sfx('thud', 0.6);
   }
@@ -2486,28 +2742,19 @@ export class Game {
   fireBolt() {
     const p = this.p;
     if (p.fireCD > 0 || p.ammo < 1 || this.state !== 'play') return;
-    const ax = Math.cos(this.aimAng); const ay = Math.sin(this.aimAng);
-    p.fx = ax; p.fy = ay;
-    p.ammo -= 1; p.fireCD = 0.13;
+    const xb = p.pose.xb;
+    if (!xb.show) return;
+    // болт вылетает прямо из дула арбалета вдоль левой руки
+    const ax = Math.cos(xb.ang); const ay = Math.sin(xb.ang);
+    p.ammo -= 1; p.fireCD = 0.13; p.recoil = 1;
     this.useStamina(0.8);
-    this.bolts.push({ x: p.x + ax * 0.6, y: p.y + ay * 0.6, px: p.x, py: p.y, vx: ax * 48 + p.vx * 0.3, vy: ay * 48 + p.vy * 0.3, life: 0.8, alive: true });
-    this.fx.sparks(p.x + ax * 0.7, p.y + ay * 0.7, 0.9, 2, 5, ax, ay);
+    this.bolts.push({ x: xb.mx, y: xb.my, px: xb.mx - ax * 0.3, py: xb.my - ay * 0.3, vx: ax * 48 + p.vx * 0.3, vy: ay * 48 + p.vy * 0.3, life: 0.8, alive: true });
+    this.fx.sparks(xb.mx + ax * 0.1, xb.my + ay * 0.1, 0.9, 2, 5, ax, ay);
     this.shake(0.012); this.sfx('bolt', 0.4);
   }
 
   collidePlayer() {
     const p = this.p;
-    const sw = this.sword;
-    if (sw.mode === 'stuck') {
-      const dx = p.x - sw.anchorX; const dy = p.y - sw.anchorY;
-      const d = Math.hypot(dx, dy) || 1;
-      const nx = dx / d; const ny = dy / d;
-      p.x = sw.anchorX + nx * sw.stuckR; p.y = sw.anchorY + ny * sw.stuckR;
-      const vn = p.vx * nx + p.vy * ny;
-      p.vx -= vn * nx; p.vy -= vn * ny;
-      const en = p.ex * nx + p.ey * ny;
-      p.ex -= en * nx; p.ey -= en * ny;
-    }
     for (const o of this.obstacles) this.pushOut(o, p, p.r);
     const rr = Math.hypot(p.x, p.y);
     const maxR = this.arenaR - p.r - 0.2;
@@ -2516,8 +2763,6 @@ export class Game {
       p.x = nx * maxR; p.y = ny * maxR;
       const vo = p.vx * nx + p.vy * ny;
       if (vo > 0) { p.vx -= vo * nx; p.vy -= vo * ny; }
-      const eo = p.ex * nx + p.ey * ny;
-      if (eo > 0) { p.ex -= eo * nx; p.ey -= eo * ny; }
     }
   }
 
@@ -2538,89 +2783,31 @@ export class Game {
     c.x += dx * (r - d); c.y += dy * (r - d);
   }
 
-  updateSword(dt: number) {
-    const p = this.p;
-    const sw = this.sword;
-    const n = Math.max(1, Math.ceil(dt / 0.0055));
-    const h = dt / n;
-    const piv = this.piv;
-    const ev = this.ev;
-    ev.slam = 0; ev.embed = false;
-    const rageOn = p.rageT > 0;
-    
-    const s = 1.3 / 64;
-    const shoulderOff = 24 * s;
 
-    for (let i = 0; i < n; i++) {
-      piv.x = p.x; piv.y = p.y;
-      piv.vx = p.vx + p.ex; piv.vy = p.vy + p.ey;
-      piv.ax = p.ax; piv.ay = p.ay;
-      
-      piv.shX = p.x + Math.cos(p.torsoAng + Math.PI / 2) * shoulderOff;
-      piv.shY = p.y + Math.sin(p.torsoAng + Math.PI / 2) * shoulderOff;
-      piv.torsoAng = p.torsoAng;
-
-      // Передаем p.muscle в физику
-      sw.step(h, piv, this.ctl, p.muscle, ev);
-      
-      if (ev.wristLock > 0) {
-        p.vx *= Math.pow(0.88, h * 60);
-        p.vy *= Math.pow(0.88, h * 60);
-      }
-
-      if (this.ctl.ux !== 0 || this.ctl.uy !== 0) {
-        const moveAng = Math.atan2(this.ctl.uy, this.ctl.ux);
-        const diffFromMove = wrapAngle(p.torsoAng - moveAng);
-        if (Math.abs(diffFromMove) > 0.95) {
-          p.torsoAng = wrapAngle(moveAng + Math.sign(diffFromMove) * 0.95);
-        }
-      }
-      
-      if (sw.mode === 'swing' && !rageOn) {
-        const w2 = sw.wx * sw.wx + sw.wy * sw.wy + sw.wz * sw.wz;
-        const a = Math.min(40, 0.15 * w2 * (L / 2));
-        p.ex += sw.dx * a * h; p.ey += sw.dy * a * h;
-        const tvx = L * (sw.wy * sw.dz - sw.wz * sw.dy) + sw.slideV * sw.dx;
-        const tvy = L * (sw.wz * sw.dx - sw.wx * sw.dz) + sw.slideV * sw.dy;
-        p.ex += tvx * 1.0 * h; p.ey += tvy * 1.0 * h;
-        const el = Math.hypot(p.ex, p.ey);
-        if (el > 20) { p.ex *= 20 / el; p.ey *= 20 / el; }
-      }
-      this.combat(h);
+  // ======================================================================== след меча на земле (борозда из прототипа)
+  updateFurrow() {
+    const p = this.p; const sw = p.sword; const g = this.fx.ground;
+    if (sw.pinned || !sw.onGround) { this.furrow.breakLine(); this.tipValid = false; return; }
+    const K = 0.016369; // единицы прототипа (px) → метры
+    const tip = sw.tip;
+    const moved = this.tipValid ? Math.hypot(tip.x - this.ltx, tip.y - this.lty) : 0;
+    this.ltx = tip.x; this.lty = tip.y; this.tipValid = true;
+    const lat = Math.abs(sw.slipLat);
+    const impact = sat(sw.impactSpeed / 29);
+    const swinging = p.live;
+    const width = 1.5 * (3.6 * K + Math.min(lat, 14.7) * 0.011 + Math.abs(p.hipVel) * 0.6 * K + (swinging ? 1.6 * K * sat(sw.omegaMag / 8) : 0) + impact * 8 * K);
+    const alpha = clamp(0.3 + 0.28 * sat(lat / 8.2) + 0.5 * impact + (swinging ? 0.1 : 0), 0.15, 0.95);
+    if (moved > 0.003 || impact > 0.05) this.furrow.segment(g.ctx, tip.x, tip.y, width, alpha, sw.blood, lat > 2.6);
+    if (sw.impactSpeed > 4.3) this.furrow.crater(g.ctx, tip.x, tip.y, (5 + 12 * impact) * K * 1.6, sw.blood);
+    if (moved > 0.01 && sw.blood > 0.04) {
+      g.addWet(tip.x, tip.y, 3); sw.blood = Math.max(0, sw.blood - moved * 0.03);
     }
-    if (ev.slam > 8) {
-      const v = ev.slam;
-      this.shake(clamp(0.06 + v * 0.016, 0, 0.8));
-      this.zoomKick += clamp(v * 0.0008, 0, 0.03);
-      this.fx.sparks(ev.slamX, ev.slamY, 0.1, Math.min(30, 4 + v * 0.7), 6 + v * 0.4);
-      this.fx.dust(ev.slamX, ev.slamY, Math.min(14, 3 + v * 0.3), 0.9, 2 + v * 0.1);
-      if (v > 14) {
-        this.fx.ring(ev.slamX, ev.slamY, 0.3, 6 + v * 0.4, 0.4, 0.15 + v * 0.004);
-        for (let i = 0; i < 4; i++) {
-          const a = rnd(TAU);
-          this.fx.ground.line(ev.slamX, ev.slamY, ev.slamX + Math.cos(a) * rnd(0.8, 2.2), ev.slamY + Math.sin(a) * rnd(0.8, 2.2), 0.06, 'rgba(0,0,0,0.7)');
-        }
-        this.hitStop = Math.max(this.hitStop, 0.02 + clamp(v * 0.0015, 0, 0.05));
-      }
-      if (sw.blood > 0.2) this.fx.blood(ev.slamX, ev.slamY, 0.2, 0, 0, Math.floor(sw.blood * 10), 3 + v * 0.2);
-      this.sfx('slam', clamp(v / 35, 0.2, 1));
-    }
-    if (ev.embed) {
-      this.shake(0.7); this.hitStop = Math.max(this.hitStop, 0.1);
-      this.fx.ring(sw.anchorX, sw.anchorY, 0.3, 14, 0.5, 0.3);
-      this.fx.dust(sw.anchorX, sw.anchorY, 24, 1.6, 6);
-      this.announce('МЕЧ ЗАСТРЯЛ!', false); this.sfx('embed', 1);
-    }
-    if ((sw.mode === 'swing' || (sw.mode === 'rage' && sw.canHit())) && sw.tipSpeedRel() > 7) sw.pushTrail(p.x, p.y, this.time, sw.tipSpeedRel());
-    this.groundTrail();
-    if (this.prevMode === 'swing' && sw.mode !== 'swing' && sw.mode !== 'stuck') this.endSwing();
-    if (this.prevMode === 'rage' && sw.mode !== 'rage') sw.swingKills = 0;
-    this.prevMode = sw.mode === 'stuck' ? 'swing' : sw.mode;
+    if (g.wetAt(tip.x, tip.y) > 30) { sw.blood = Math.min(1, sw.blood + 0.3); g.takeWet(tip.x, tip.y, 30); }
+    if (moved > 0.01 && Math.hypot(sw.slipAx, sw.slipLat) > 12) this.fx.sparks(tip.x, tip.y, 0.05, 1, 4);
   }
 
   endSwing() {
-    const sw = this.sword;
-    const n = sw.swingKills;
+    const n = this.p.swingKills;
     if (n >= 4) {
       const bonus = n * n * 6 * this.mult;
       this.score += bonus;
@@ -2628,54 +2815,38 @@ export class Game {
       this.announce(`${txt} ×${n}`, n >= 9);
       this.fx.popup(this.p.x, this.p.y - 1.5, `+${bonus}`, 1.4);
     }
-    sw.swingKills = 0;
+    this.p.swingKills = 0;
   }
 
-  groundTrail() {
-    const sw = this.sword;
-    const g = this.fx.ground;
-    if (sw.onGround && sw.mode !== 'charge' && sw.mode !== 'stuck') {
-      const tx = sw.tipX; const ty = sw.tipY;
-      if (this.tipValid) {
-        const d = Math.hypot(tx - this.ltx, ty - this.lty);
-        if (d > 0.12 && d < 8) {
-          if (sw.blood > 0.04) {
-            g.line(this.ltx, this.lty, tx, ty, 0.1 + 0.14 * sw.blood, `rgba(150,6,28,${0.3 + 0.6 * sw.blood})`);
-            g.addWet(tx, ty, 3); sw.blood = Math.max(0, sw.blood - d * 0.03);
-          } else g.line(this.ltx, this.lty, tx, ty, 0.07, 'rgba(0,0,0,0.3)');
-          if (sw.tipSpeedRel() > 12) this.fx.sparks(tx, ty, 0.05, 1, 4);
-          this.ltx = tx; this.lty = ty;
-        }
-      } else { this.ltx = tx; this.lty = ty; this.tipValid = true; }
-      if (g.wetAt(tx, ty) > 30) { sw.blood = Math.min(1, sw.blood + 0.3); g.takeWet(tx, ty, 30); }
-    } else this.tipValid = false;
-  }
+  // ======================================================================== бой: вызывается после каждого подшага физики меча
+  onSub = (sw: Sword, h: number) => this.combat(sw, h);
 
-  combat(h: number) {
-    const sw = this.sword;
-    if (!sw.canHit()) return;
+  combat(sw: Sword, h: number) {
     const p = this.p;
-    const rageOn = sw.mode === 'rage';
-    const ax = p.x + sw.slide * sw.dx; const ay = p.y + sw.slide * sw.dy;
-    const bx = p.x + (sw.slide + L) * sw.dx; const by = p.y + (sw.slide + L) * sw.dy;
+    const L = sw.L;
+    const g = p.grip;
+    const rageOn = p.rageOn;
+    const flat = p.attack?.flat ?? false;
+    const tv = sw.pointVel(1, g);
+    const tipSp = Math.hypot(tv.x, tv.y, tv.z);
+    const ax = sw.gx + sw.d.x * L * 0.25; const ay = sw.gy + sw.d.y * L * 0.25;
+    const bx = sw.gx + sw.d.x * L; const by = sw.gy + sw.d.y * L;
     const abx = bx - ax; const aby = by - ay;
     const len2 = abx * abx + aby * aby;
-    const wdx = sw.wy * sw.dz - sw.wz * sw.dy; const wdy = sw.wz * sw.dx - sw.wx * sw.dz;
-    const wdz = sw.wx * sw.dy - sw.wy * sw.dx;
-    const pvx = p.vx + p.ex; const pvy = p.vy + p.ey;
-    const wmag = Math.hypot(sw.wx, sw.wy, sw.wz);
+    const wmag = sw.omegaMag;
 
     for (const o of this.obstacles) {
       if (Math.hypot(o.x - p.x, o.y - p.y) > 6.5) continue;
       for (let ti = 0; ti < 3; ti++) {
         const t = OBS_T[ti];
         const qx = ax + abx * t; const qy = ay + aby * t;
+        const qz = sw.gz + (0.25 + 0.75 * t) * L * sw.d.z;
+        if (qz > 1.3) continue;
         if (Math.abs(qx - o.x) < o.hw + 0.15 && Math.abs(qy - o.y) < o.hw + 0.15) {
-          if (this.obstCD <= 0 && sw.tipSpeedRel() > 5) {
+          if (this.obstCD <= 0 && tipSp > 5) {
             this.obstCD = 0.2;
-            const sp = sw.tipSpeedRel();
-            sw.wx *= -0.15; sw.wy *= -0.15; sw.wz *= -0.15; sw.slideV *= -0.1;
-            this.fx.sparks(qx, qy, 1, 14, 9); this.shake(0.15 + sp * 0.006); this.sfx('clang', clamp(sp / 30, 0.3, 1));
+            sw.omega = mul3(sw.omega, -0.15);
+            this.fx.sparks(qx, qy, 1, 14, 9); this.shake(0.15 + tipSp * 0.006); this.sfx('clang', clamp(tipSp / 30, 0.3, 1));
           }
           break;
         }
@@ -2685,7 +2856,7 @@ export class Game {
       if (!r.alive) continue;
       const rx = r.x - ax; const ry = r.y - ay;
       const t = len2 > 1e-6 ? clamp((rx * abx + ry * aby) / len2, 0, 1) : 0;
-      if (Math.hypot(r.x - (ax + abx * t), r.y - (ay + aby * t)) < 0.7 && sw.tipSpeedRel() > 6) {
+      if (Math.hypot(r.x - (ax + abx * t), r.y - (ay + aby * t)) < 0.7 && tipSp > 6) {
         r.alive = false; this.fx.sparks(r.x, r.y, 0.6, 8, 8); this.sfx('clang', 0.4);
       }
     }
@@ -2699,22 +2870,20 @@ export class Game {
       const ddx = e.x - cx; const ddy = e.y - cy;
       const dd = Math.hypot(ddx, ddy);
       if (dd > e.r + 0.3) continue;
-      const rho = sw.slide + t * L;
-      const pz = sw.hz + rho * sw.dz;
+      const tt = 0.25 + 0.75 * t;
+      const rho = tt * L;
+      const pz = sw.gz + rho * sw.d.z;
       if (pz > e.h + e.z + 0.35 || pz < -0.5) continue;
       if (e.kind === 'zombie' || e.kind === 'orc') {
         const rate = e.kind === 'zombie' ? 2.4 : 5;
-        const s = Math.exp(-rate * h);
-        if (!rageOn) { sw.wx *= s; sw.wy *= s; sw.wz *= s; }
-        else { sw.wx *= Math.exp(-rate * 0.4 * h); sw.wy *= Math.exp(-rate * 0.4 * h); sw.wz *= Math.exp(-rate * 0.4 * h); }
-        sw.slideV *= s;
+        const s = Math.exp(-rate * (rageOn ? 0.4 : 1) * h);
+        sw.omega = mul3(sw.omega, s);
       }
       if (e.hitCD > 0) continue;
-      const bvx = pvx + sw.slideV * sw.dx + rho * wdx; const bvy = pvy + sw.slideV * sw.dy + rho * wdy;
-      const bvz = sw.slideV * sw.dz + rho * wdz;
-      const rvx = bvx - e.vx; const rvy = bvy - e.vy;
+      const v = sw.pointVel(tt, g);
+      const rvx = v.x - e.vx; const rvy = v.y - e.vy;
       const rvh = Math.hypot(rvx, rvy);
-      const down = Math.max(0, -bvz);
+      const down = Math.max(0, -v.z);
       const speed = Math.hypot(rvh, down);
       if (speed < 4.2) continue;
       const appr = dd > 0.02 ? (rvx * ddx + rvy * ddy) / dd : rvh;
@@ -2726,20 +2895,19 @@ export class Game {
       } else { dirx = dd > 0.02 ? ddx / dd : 1; diry = dd > 0.02 ? ddy / dd : 0; }
       const dl = Math.hypot(dirx, diry) || 1; dirx /= dl; diry /= dl;
       const edge = 0.8 + 0.35 * t;
-      const rm = rageOn ? 1.15 * sw.rPower : 1;
+      const rm = (rageOn ? 1.15 : 1) * (flat ? 0.15 : 1);
       const dmg = DMG_K * speed * speed * edge * rm;
       const killed = dmg >= e.hp;
-      sw.blood = Math.min(1, sw.blood + 0.1 + (killed ? 0.06 : 0));
-      p.blood = Math.min(1, p.blood + 0.012);
+      if (!flat) sw.blood = Math.min(1, sw.blood + 0.1 + (killed ? 0.06 : 0));
+      if (!flat) p.blood = Math.min(1, p.blood + 0.012);
       const ratio = killed ? clamp(0.02 + 0.0045 * e.hp0, 0.02, 0.45) : e.def.stop;
       const share = clamp((rho * wmag) / (speed + 0.1), 0, 1);
       const kr = 1 - clamp(ratio * share, -0.2, 1.15);
-      sw.wx *= kr; sw.wy *= kr; sw.wz *= kr;
-      sw.slideV *= 1 - clamp(ratio, 0, 1);
-      if (p.lungeT > 0) { const lk = 1 - ratio * 0.5; p.ex *= lk; p.ey *= lk; }
+      sw.omega = mul3(sw.omega, kr);
       this.damageEnemy(e, dmg, dirx, diry, speed, -1, true);
+      if (flat && e.alive) { e.vx += dirx * 6; e.vy += diry * 6; e.stun = Math.max(e.stun, 0.9); }
       this.addRage(0.9 + (killed ? 0.5 : 0));
-      if (killed) { sw.swingKills++; }
+      if (killed) p.swingKills++;
       else if (e.kind === 'orc') { this.hitStop = Math.max(this.hitStop, 0.05); this.shake(0.25); this.sfx('clang', 0.8); }
     }
   }
@@ -2805,7 +2973,7 @@ export class Game {
     }
     const p = this.p;
     if (Math.hypot(p.x - e.x, p.y - e.y) < 3.5) p.blood = Math.min(1, p.blood + 0.03);
-    if (this.sword.mode === 'swing' && overkill > 2.5 && def.score >= 40) this.hitStop = Math.max(this.hitStop, 0.03);
+    if (this.p.live && overkill > 2.5 && def.score >= 40) this.hitStop = Math.max(this.hitStop, 0.03);
   }
 
   updateEnemies(dt: number) {
@@ -2834,8 +3002,6 @@ export class Game {
             e.x -= nx * ov * (1 - wP); e.y -= ny * ov * (1 - wP);
             const vn = p.vx * nx + p.vy * ny;
             if (vn < 0) { p.vx -= vn * nx * wP; p.vy -= vn * ny * wP; }
-            const en = p.ex * nx + p.ey * ny;
-            if (en < 0) { p.ex -= en * nx * wP; p.ey -= en * ny * wP; }
           }
         }
       }
@@ -2958,8 +3124,1641 @@ export class Game {
     for (const [k, v] of w) { r -= v; if (r <= 0) return k; }
     return 'goblin';
   }
-}echo ..
-=== C:\Users\DSIML\Desktop\WRD\src\game\math.ts ===
+}
+..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\hero.ts ===
+// =====================================================================================
+//  ГЕРОЙ (метры, секунды; без DOM — можно гонять в node)
+//  Тело + хват + меч + поза для отрисовки. Враги, кровь, звук — в game.ts (через events и onSub).
+//
+//  Управление (см. App/Game): WASD ход · мышь прицел · ЛКМ арбалет · ПРОБЕЛ меч (тап / зажать / отпустить)
+//  SHIFT рывок · Q двуручный хват · ПКМ блок (при замахе в двуручном — удар плашмя) · G отдых (воткнуть меч)
+// =====================================================================================
+
+import { CFG } from './config';
+import { Sword, makeMuscle, type Muscle, type Grip } from './sword';
+import { type AttackPlan, type AttackType, buildPlan, buildShift, classify, planEndSpeed } from './attacks';
+import { PI, TAU, type V2, angleDiff, clamp, damp, dirAE, lerp, lerpAngle, sat, sign, smoothstep, v3, wrapAngle } from './math';
+
+export interface Btn {
+  down: boolean;
+  pressed: boolean;
+  released: boolean;
+}
+export interface HeroInput {
+  mx: number;
+  my: number;
+  aimX: number;
+  aimY: number;
+  space: Btn;
+  dash: Btn;
+  block: Btn;
+  fire: Btn;
+  rest: Btn;
+  twoToggle: boolean;
+  slow: number; // замедление от трупов (1 = нет)
+}
+
+export type Phase = 'idle' | 'charge' | 'swing' | 'follow' | 'lift' | 'drop' | 'stuck' | 'plant' | 'rest';
+
+export interface HeroEvent {
+  type: 'impact' | 'stuck' | 'free' | 'swing' | 'lift' | 'pull' | 'dash' | 'grip' | 'rest' | 'standup';
+  x: number;
+  y: number;
+  power: number;
+  label?: string;
+}
+
+export interface Preview {
+  type: AttackType;
+  label: string;
+  pts: { x: number; y: number; z: number }[];
+  power: number;
+  charge: number;
+  risk: boolean;
+  dash: boolean;
+  twoHand: boolean;
+  flat: boolean;
+}
+
+export interface Pose {
+  bx: number;
+  by: number;
+  yaw: number;
+  headX: number;
+  headY: number;
+  headYaw: number;
+  sR: V2;
+  eR: V2;
+  hR: V2;
+  sL: V2;
+  eL: V2;
+  hL: V2;
+  /** арбалет на левой руке: ang — мировое направление, (mx,my) — дуло */
+  xb: { show: boolean; ang: number; mx: number; my: number };
+  rightOverBody: boolean; // правая рука идёт поперёк тела — рисуем поверх торса
+}
+
+interface ActiveAttack {
+  plan: AttackPlan;
+  tau: number;
+  id: number;
+  power: number;
+  flat: boolean;
+  dash: boolean;
+}
+
+// ---- Рука правая: где «дом» кисти (вперёд, вправо; метры от центра торса) для азимута меча ψ относительно корпуса
+//      (0 = вперёд, + вправо, ±π = строго назад). Три основные позы волочения на земле — это колодцы ψ = +2.3 / π / −2.3:
+//        справа-сзади (рука отведена вправо), строго сзади (рука назад), слева-сзади (рука поперёк тела, перед животом).
+const HAND_TABLE: [number, number, number][] = [
+  [-PI, -0.42, 0.8],
+  [-2.8, -0.2, 0.55],
+  [-2.3, 0.2, -0.05],
+  [-PI / 2, 0.35, -0.1],
+  [0, 0.6, 0.75],
+  [PI / 2, 0.1, 0.95],
+  [2.3, -0.12, 0.93],
+  [PI, -0.42, 0.8],
+];
+function handHome(psi: number): [number, number] {
+  for (let i = 0; i < HAND_TABLE.length - 1; i++) {
+    const a = HAND_TABLE[i];
+    const b = HAND_TABLE[i + 1];
+    if (psi >= a[0] && psi <= b[0]) {
+      const t = smoothstep(a[0], b[0], psi);
+      return [lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+    }
+  }
+  return [-0.42, 0.8];
+}
+
+function ik(sx: number, sy: number, tx: number, ty: number, l1: number, l2: number, px: number, py: number) {
+  let dx = tx - sx;
+  let dy = ty - sy;
+  const d0 = Math.hypot(dx, dy);
+  if (d0 < 1e-6) {
+    dx = 1;
+    dy = 0;
+  }
+  const d = Math.max(d0, 1e-6);
+  const maxd = l1 + l2 - 0.004;
+  const mind = Math.abs(l1 - l2) + 0.03;
+  const dd = clamp(d, mind, maxd);
+  const ux = dx / d;
+  const uy = dy / d;
+  const a = (l1 * l1 - l2 * l2 + dd * dd) / (2 * dd);
+  const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  const e1 = { x: sx + ux * a - uy * h, y: sy + uy * a + ux * h };
+  const e2 = { x: sx + ux * a + uy * h, y: sy + uy * a - ux * h };
+  const s1 = (e1.x - sx) * px + (e1.y - sy) * py;
+  const s2 = (e2.x - sx) * px + (e2.y - sy) * py;
+  return { e: s1 >= s2 ? e1 : e2, h: { x: sx + ux * dd, y: sy + uy * dd } };
+}
+
+const ZERO = v3();
+const D2R = Math.PI / 180;
+const XBOW_LEN = 0.56; // от локтя до дула вдоль предплечья
+const TRAIL_N = 28;
+
+export class Hero {
+  // ---- тело
+  x = 0;
+  y = 0;
+  vx = 0;
+  vy = 0;
+  r = CFG.body.radius;
+  hip = -PI / 2;
+  hipVel = 0;
+  twist = 0;
+  coil = 0;
+  yaw = -PI / 2;
+  headYaw = -PI / 2;
+  armAimRel = 0; // сглаженный угол прицела левой руки (от торса)
+  stride = 0;
+  strideAmt = 0;
+  sit = 0;
+  recoil = 0;
+
+  // ---- ресурсы / игровые поля
+  hp = 100;
+  maxHp = 100;
+  stamina = 100;
+  stamDelay = 0;
+  stamina2 = 0;
+  buffT = 0;
+  rage = 0;
+  rageT = 0;
+  exhaustT = 0;
+  invuln = 0;
+  hurtT = 0;
+  lastHurt = -9;
+  burn = 0;
+  blood = 0;
+  ammo = 25;
+  fireCD = 0;
+  stepAcc = 0;
+  rageOn = false;
+  assistAz: number | null = null; // автонаводка в ярости
+
+  // ---- состояние
+  phase: Phase = 'idle';
+  phaseT = 0;
+  carry: 'ground' | 'shoulder' = 'ground';
+  shoulderSide = 1;
+  lastSide = 1;
+  twoHand = false;
+  blocking = false;
+  blockT = 0;
+  flat = false;
+  charge = 0;
+  chargeT = 0;
+  chargeAz = 0;
+  brakeLatched = false;
+  braking = false;
+  liftArm = 0;
+  dashT = 0;
+  dashCd = 0;
+  dashBonusT = 0;
+  dashDx = 0;
+  dashDy = 1;
+  queued = false;
+  attack: ActiveAttack | null = null;
+  swingId = 0;
+  swingKills = 0;
+  stuck: { kind: 'stuck' | 'rest'; need: number; taps: number; level: number } | null = null;
+  hint = '';
+
+  // ---- рука/хват
+  hx = 0;
+  hy = 0;
+  hvx = 0;
+  hvy = 0;
+  gzCur = CFG.sword.gripHeight;
+  gzTarget = CFG.sword.gripHeight;
+  private pgz = CFG.sword.gripHeight;
+  private pgvz = 0;
+  private phx = 0;
+  private phy = 0;
+  private gripInit = false;
+  armTh = 0.5;
+  armRho = 0.5;
+  armThV = 0;
+  armRhoV = 0;
+  rFx = 0;
+  rFy = 0;
+  aGx = 0;
+  aGy = 0;
+  private vPrevX = 0;
+  private vPrevY = 0;
+  grip!: Grip;
+
+  sword = new Sword();
+  mu: Muscle = makeMuscle();
+  events: HeroEvent[] = [];
+  preview: Preview | null = null;
+  pose!: Pose;
+  t = 0;
+
+  // ввод кадра
+  ix = 0;
+  iy = 0;
+  hasInput = false;
+  hasMove = false;
+  aimAz = 0;
+  moveAz = 0;
+  private fireHeld = false;
+  private liftT = 0;
+  private lastPlanSweep = 0;
+
+  // след взмаха (полупрозрачный росчерк)
+  trAx = new Float32Array(TRAIL_N);
+  trAy = new Float32Array(TRAIL_N);
+  trBx = new Float32Array(TRAIL_N);
+  trBy = new Float32Array(TRAIL_N);
+  trT = new Float32Array(TRAIL_N);
+  trS = new Float32Array(TRAIL_N);
+  trBl = new Float32Array(TRAIL_N);
+  trHead = 0;
+
+  constructor() {
+    this.reset(0, 0);
+  }
+
+  reset(x: number, y: number) {
+    this.x = x;
+    this.y = y;
+    this.vx = this.vy = 0;
+    this.hip = this.yaw = this.headYaw = -PI / 2;
+    this.hipVel = this.twist = this.coil = 0;
+    this.phase = 'idle';
+    this.phaseT = 0;
+    this.carry = 'ground';
+    this.twoHand = false;
+    this.blocking = false;
+    this.attack = null;
+    this.stuck = null;
+    this.charge = 0;
+    this.dashT = this.dashCd = this.dashBonusT = 0;
+    this.queued = false;
+    this.hx = this.phx = x;
+    this.hy = this.phy = y;
+    this.hvx = this.hvy = 0;
+    this.gzCur = this.gzTarget = CFG.sword.gripHeight;
+    this.gripInit = false;
+    this.lastSide = 1;
+    this.sword.reset(x, y, dirAE(this.hip + 2.3, -0.4));
+    this.sword.gx = x;
+    this.sword.gy = y;
+    this.trT.fill(-9);
+    this.mu = makeMuscle();
+    this.stamina = 100;
+    this.exhaustT = 0;
+    this.buffT = 0;
+    this.stamina2 = 0;
+    this.rFx = this.rFy = 0;
+    this.armAimRel = 0;
+    {
+      const sR = this.shoulderPos(1);
+      const [hf, hr] = handHome(2.3);
+      this.hx = this.phx = this.x + Math.cos(this.yaw) * hf - Math.sin(this.yaw) * hr;
+      this.hy = this.phy = this.y + Math.sin(this.yaw) * hf + Math.cos(this.yaw) * hr;
+      this.syncArm(sR, Math.cos(this.yaw), Math.sin(this.yaw));
+    }
+    this.sword.gx = this.hx;
+    this.sword.gy = this.hy;
+    this.computePose();
+  }
+
+  // ======================================================================== helpers
+  get isRest() {
+    return this.phase === 'rest' || this.phase === 'plant';
+  }
+  get live() {
+    return this.phase === 'swing' || this.phase === 'follow';
+  }
+  get tired() {
+    return this.stamina <= 0.5;
+  }
+  /** обе руки на мече (тумблер Q или блок) */
+  get twoGrip() {
+    return this.twoHand || this.blocking;
+  }
+  shoulderPos(side: number, yaw = this.yaw, bx = this.x, by = this.y): V2 {
+    const f = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    const w = CFG.body.shoulderW * side;
+    const b = CFG.body.shoulderBack;
+    return { x: bx - f * b - s * w, y: by - s * b + f * w };
+  }
+  use(amount: number) {
+    if (this.rageOn) return;
+    this.stamina -= amount;
+    this.stamDelay = 0.7;
+    if (this.stamina <= 0) {
+      this.stamina = 0;
+      this.exhaustT = 1;
+    }
+  }
+  power(charge: number) {
+    let P = 0.25 + 0.75 * charge;
+    if (this.twoHand) P *= CFG.attack.twoHandPower;
+    if (this.dashBonusT > 0) P *= CFG.attack.dashPower;
+    if (this.buffT > 0) P *= CFG.attack.buffPower;
+    if (this.rageOn) P *= CFG.attack.ragePower;
+    P *= 0.38 + 0.62 * (this.stamina / 100);
+    return P;
+  }
+  private ev(type: HeroEvent['type'], x: number, y: number, power = 1, label?: string) {
+    this.events.push({ type, x, y, power, label });
+  }
+
+  // ======================================================================== main update
+  update(dt: number, inp: HeroInput, onSub?: (s: Sword, h: number) => void) {
+    this.events.length = 0;
+    this.hint = '';
+    this.t += dt;
+    this.phaseT += dt;
+    this.vPrevX = this.vx;
+    this.vPrevY = this.vy;
+
+    this.liftArm = Math.max(0, this.liftArm - dt);
+    this.dashCd = Math.max(0, this.dashCd - dt);
+    this.dashBonusT = Math.max(0, this.dashBonusT - dt);
+    this.exhaustT = Math.max(0, this.exhaustT - dt);
+    this.stamDelay = Math.max(0, this.stamDelay - dt);
+    this.recoil = Math.max(0, this.recoil - dt * 7);
+    this.fireCD -= dt;
+
+    const il = Math.hypot(inp.mx, inp.my);
+    this.ix = il > 0.01 ? inp.mx / il : 0;
+    this.iy = il > 0.01 ? inp.my / il : 0;
+    this.hasInput = il > 0.1;
+    this.aimAz = Math.atan2(inp.aimY - this.y, inp.aimX - this.x);
+    const spd = Math.hypot(this.vx, this.vy);
+    this.moveAz = this.hasInput ? Math.atan2(this.iy, this.ix) : spd > 0.8 ? Math.atan2(this.vy, this.vx) : this.hip;
+    this.hasMove = this.hasInput || spd > 0.8;
+    this.fireHeld = inp.fire.down && !this.twoGrip && !this.isRest && this.phase !== 'lift';
+
+    // Q — двуручный хват (меняется только когда меч не в замахе)
+    if (inp.twoToggle && (this.phase === 'idle' || this.phase === 'charge' || this.phase === 'follow') && !this.isRest) {
+      this.twoHand = !this.twoHand;
+      this.ev('grip', this.x, this.y, this.twoHand ? 1 : 0, this.twoHand ? 'ДВУРУЧНЫЙ ХВАТ' : 'ОДНОРУЧНЫЙ ХВАТ');
+    }
+    if (inp.dash.pressed) this.tryDash();
+
+    // ПКМ: блок (стоя с мечом) / плашмя (двуручный замах)
+    const rmb = inp.block.down;
+    this.flat = this.twoHand && rmb && (this.phase === 'charge' || this.phase === 'swing' || this.phase === 'follow');
+    this.blocking = rmb && this.phase === 'idle' && this.dashT <= 0;
+    if (this.blocking) {
+      if (this.blockT === 0) {
+        this.vx -= Math.cos(this.aimAz) * 2.4; // быстрый шаг «за лезвие»
+        this.vy -= Math.sin(this.aimAz) * 2.4;
+      }
+      this.blockT += dt;
+    } else this.blockT = 0;
+
+    if (inp.rest.pressed) this.toggleRest();
+    if (this.phase === 'rest' && (this.hasInput || inp.dash.pressed)) this.standUp();
+
+    this.handleSpace(dt, inp);
+    this.stepPhase(dt);
+    this.movement(dt, inp);
+    this.yawUpdate(dt);
+    this.updateAim(dt);
+    this.handUpdate(dt);
+    this.swordStep(dt, onSub);
+    this.afterSword(dt);
+    this.resources(dt);
+
+    this.computePose();
+    this.computePreview();
+  }
+
+  // ======================================================================== рывок
+  private tryDash() {
+    if (this.dashT > 0 || this.dashCd > 0 || this.isRest || this.phase === 'stuck') return;
+    if (!this.rageOn && this.stamina < 8) return;
+    let dx = this.ix;
+    let dy = this.iy;
+    if (!this.hasInput) {
+      dx = Math.cos(this.hip);
+      dy = Math.sin(this.hip);
+    }
+    this.dashDx = dx;
+    this.dashDy = dy;
+    this.dashT = this.rageOn ? 0.27 : CFG.move.dashTime;
+    this.dashCd = this.rageOn ? 0.3 : CFG.move.dashCooldown;
+    this.dashBonusT = CFG.move.dashBonusTime;
+    this.invuln = Math.max(this.invuln, this.dashT + 0.12);
+    this.use(18);
+    this.ev('dash', this.x, this.y, 1);
+  }
+
+  // ======================================================================== пробел
+  private handleSpace(dt: number, inp: HeroInput) {
+    const sp = inp.space;
+    if (sp.pressed) this.onSpacePress();
+    if (sp.released) this.onSpaceRelease();
+    this.braking = sp.down && this.brakeLatched && (this.phase === 'swing' || this.phase === 'follow');
+    if (this.braking) this.use(20 * dt);
+    if (!sp.down) this.brakeLatched = false;
+    if (this.phase === 'stuck' && this.stuck) this.hint = `Жми ПРОБЕЛ! (${Math.max(0, this.stuck.need - this.stuck.taps)})`;
+  }
+
+  private onSpacePress() {
+    switch (this.phase) {
+      case 'rest':
+        this.standUp();
+        return;
+      case 'stuck':
+        this.pullTap();
+        return;
+      case 'swing':
+        if (this.rageOn) this.queued = true;
+        else this.brakeLatched = true;
+        return;
+      case 'follow':
+        if (this.rageOn) {
+          this.queued = true;
+          return;
+        }
+        if (this.sword.omegaMag > 2.5) {
+          this.brakeLatched = true;
+          return;
+        }
+        this.phase = 'idle';
+        this.startCharge();
+        return;
+      case 'idle':
+        if (this.exhaustT > 0 && this.stamina < 5 && !this.rageOn) return;
+        this.startCharge();
+        return;
+      default:
+        return;
+    }
+  }
+
+  private onSpaceRelease() {
+    this.brakeLatched = false;
+    if (this.phase === 'charge') {
+      if (this.chargeT < CFG.tapTime && !this.rageOn) this.doTap();
+      else this.releaseAttack();
+    }
+  }
+
+  private startCharge() {
+    this.phase = 'charge';
+    this.phaseT = 0;
+    this.chargeT = 0;
+    this.charge = this.rageOn ? 0.3 : 0;
+    this.chargeAz = this.sword.azimuth;
+  }
+
+  private doTap() {
+    this.phase = 'idle';
+    this.phaseT = 0;
+    if (this.carry === 'shoulder') {
+      this.carry = 'ground';
+      this.phase = 'drop';
+      return;
+    }
+    this.liftArm = CFG.liftWindow;
+    this.use(2);
+    const sw = this.sword;
+    // идём на меч или от него — тап лишь «взводит» закидывание на плечо, без взмаха
+    const rel = this.hasMove ? Math.abs(angleDiff(sw.azimuth, this.moveAz)) : 1.5;
+    const intendLift = this.hasMove && (rel < 1.1 || rel > 2.3);
+    if (!intendLift) {
+      const plan = buildShift(sw.azimuth, this.hip, this.lastSide);
+      this.attack = { plan, tau: 0, id: ++this.swingId, power: 0.25, flat: false, dash: false };
+      this.phase = 'swing';
+      this.phaseT = 0;
+      this.hipVel += plan.yawKick;
+      this.ev('swing', this.x, this.y, 0.2);
+    }
+  }
+
+  private planAttack(charge: number): { plan: AttackPlan; P: number } {
+    const sw = this.sword;
+    const fromShoulder = this.carry === 'shoulder';
+    let md = this.hasMove ? this.moveAz : this.hip;
+    if (this.rageOn && this.assistAz !== null) md = this.assistAz;
+    const P = this.power(charge);
+    const sf = clamp(0.5 + 0.5 * P, 0.62, 1.8) * (this.rageOn ? 1.25 : 1);
+    const az0 = sw.azimuth;
+    const type = classify(az0, md, fromShoulder, this.hasMove || (this.rageOn && this.assistAz !== null), this.hip);
+    const plan = buildPlan(type, {
+      az0,
+      E0: sw.elevation,
+      md,
+      yaw: this.hip,
+      sf,
+      power: P,
+      fromShoulder,
+      lastSide: this.lastSide,
+      gz0: this.gzCur,
+    });
+    return { plan, P };
+  }
+
+  private releaseAttack() {
+    const { plan, P } = this.planAttack(this.charge);
+    const shoulder = this.carry === 'shoulder';
+    this.use((10 + 22 * this.charge) / (this.twoHand ? CFG.stamina.twoHandCostDiv : 1));
+    this.attack = { plan, tau: 0, id: ++this.swingId, power: P, flat: this.flat, dash: this.dashBonusT > 0 };
+    this.phase = 'swing';
+    this.phaseT = 0;
+    this.swingKills = 0;
+    this.hipVel += plan.yawKick;
+    const dx = Math.cos(plan.md);
+    const dy = Math.sin(plan.md);
+    const lunge = plan.lunge * (plan.type === 'thrust' ? 1 : 0.8);
+    this.vx += dx * lunge;
+    this.vy += dy * lunge;
+    if (shoulder) this.carry = 'ground';
+    if (plan.type === 'slash') this.lastSide = sign(-plan.sweep);
+    const label = plan.label + (this.attack.dash ? ' + РЫВОК' : '') + (this.flat ? ' (ПЛАШМЯ)' : '');
+    this.ev('swing', this.x, this.y, P, label);
+  }
+
+  // ======================================================================== застрял / вытаскивание
+  private enterStuck(vn: number) {
+    const sw = this.sword;
+    const level = sat((vn - CFG.sword.stickSpeed) / (CFG.sword.stickMax - CFG.sword.stickSpeed));
+    const tip = sw.tip;
+    sw.pin(tip.x, tip.y, -(0.75 + 0.45 * level));
+    this.stuck = { kind: 'stuck', need: 3 + Math.round(level * 7), taps: 0, level };
+    this.phase = 'stuck';
+    this.phaseT = 0;
+    this.attack = null;
+    this.vx *= 0.2;
+    this.vy *= 0.2;
+    this.hipVel *= 0.3;
+    this.ev('stuck', tip.x, tip.y, level);
+  }
+
+  private pullTap() {
+    if (!this.stuck) return;
+    this.stuck.taps++;
+    this.sword.wobble = 1;
+    this.use(CFG.stamina.pullTap);
+    const tip = this.sword.tip;
+    this.vx -= Math.cos(this.hip) * 0.5;
+    this.vy -= Math.sin(this.hip) * 0.5;
+    if (this.stuck.taps >= this.stuck.need) this.freeSword();
+    else this.ev('pull', tip.x, tip.y, 0.3);
+  }
+
+  freeSword() {
+    const sw = this.sword;
+    const tip = sw.tip;
+    sw.unpin();
+    sw.d = dirAE(sw.azimuth, Math.min(0.5, sw.elevation + 0.7));
+    const k = sign(Math.sin(this.t * 7));
+    sw.omega = { x: 0, y: 0, z: 4.5 * k };
+    this.stuck = null;
+    this.phase = 'follow';
+    this.phaseT = 0;
+    this.ev('free', tip.x, tip.y, 1);
+  }
+
+  // ======================================================================== отдых (G)
+  private toggleRest() {
+    if (this.phase === 'rest') {
+      this.standUp();
+      return;
+    }
+    if (this.phase === 'idle' || this.phase === 'follow') {
+      this.phase = 'plant';
+      this.phaseT = 0;
+      this.carry = 'ground';
+      this.attack = null;
+      this.liftArm = 0;
+      this.blocking = false;
+    }
+  }
+
+  standUp() {
+    const was = this.phase === 'rest' || this.phase === 'plant';
+    this.sword.unpin();
+    this.stuck = null;
+    this.phase = 'follow';
+    this.phaseT = 0;
+    this.sword.omega = v3();
+    if (was) this.ev('standup', this.x, this.y, 1);
+  }
+
+  /** Вызывается при входе в ярость: меч в руки, никаких отдыхов и плеч. */
+  onRage() {
+    if (this.phase === 'rest' || this.phase === 'plant') this.standUp();
+    else if (this.phase === 'stuck') this.freeSword();
+    if (this.carry === 'shoulder') {
+      this.carry = 'ground';
+      this.phase = 'drop';
+      this.phaseT = 0;
+    }
+    this.queued = false;
+  }
+
+  // ======================================================================== фазы: команды мышцам
+  private setMuscle(az: number, E: number, kv: number, kd: number, maxA: number, gcomp: number, fric = 1, brake = 0, canStick = false) {
+    const m = this.mu;
+    m.active = true;
+    m.target = dirAE(az, E);
+    m.targetOmega = ZERO;
+    m.kv = kv;
+    m.kd = kd;
+    m.maxAlpha = maxA;
+    m.gravityComp = gcomp;
+    m.frictionScale = fric;
+    m.brake = brake;
+    m.canStick = canStick;
+  }
+
+  /**
+   * Три основные стойки меча на земле: справа-сзади (ψ=+2.3), строго сзади (ψ=π), слева-сзади (ψ=−2.3).
+   * Это не состояния и не привязка: слабая «упругость запястья» с тремя неглубокими ямами по углу;
+   * меч держится в ближайшей и спокойно переходит в другую, когда его уводят поворотом/сдвигом.
+   */
+  private stanceTarget(): number {
+    const psi = angleDiff(this.hip, this.sword.azimuth);
+    const a = Math.abs(psi);
+    if (a > 2.95) return PI;
+    const sd = a < 0.15 ? this.lastSide : sign(psi);
+    this.lastSide = sd;
+    return sd * 2.3;
+  }
+
+  private stepPhase(dt: number) {
+    const sw = this.sword;
+    const mu = this.mu;
+    mu.active = false;
+    mu.brake = 0;
+    mu.frictionScale = 1;
+    mu.canStick = false;
+    mu.targetOmega = ZERO;
+    const base = CFG.sword.gripHeight;
+    this.gzTarget = base;
+
+    switch (this.phase) {
+      case 'idle': {
+        if (this.blocking) {
+          this.use(CFG.stamina.block * dt);
+          if (this.carry === 'ground') {
+            const side = sign(angleDiff(this.aimAz, sw.azimuth));
+            this.setMuscle(this.aimAz + (side * PI) / 2, 0.22, 20, 30, 130, 1);
+            this.gzTarget = 1.0;
+          } else {
+            this.setMuscle(this.aimAz, 1.15, 20, 30, 130, 1);
+            this.gzTarget = 1.3;
+          }
+        } else if (this.carry === 'shoulder') {
+          this.use(CFG.stamina.shoulderCarry * dt);
+          const sway = Math.sin(this.t * 6.5) * 0.025 * this.strideAmt;
+          this.setMuscle(this.hip + this.shoulderSide * 2.55 + sway, 0.66, 14, 24, 85, 1);
+          this.gzTarget = 1.02;
+        } else if (this.rageOn) {
+          // ярость: меч в руках, готов к удару
+          this.setMuscle(this.hip + 0.55, 0.5, 12, 22, 80, 1);
+          this.gzTarget = 1.15;
+        } else {
+          const psi = this.stanceTarget();
+          this.setMuscle(this.hip + psi, -0.42, 8, 12, 28, 0, 0.85);
+        }
+        break;
+      }
+      case 'charge': {
+        const rate = (1 / CFG.charge.fullTime) * (this.twoHand ? CFG.charge.twoHandMul : 1) * (this.buffT > 0 ? CFG.move.buffMul : 1) * (this.rageOn ? CFG.charge.rageMul : 1);
+        this.chargeT += dt;
+        this.charge = sat(this.charge + dt * rate * (this.chargeT > 0.06 ? 1 : 0));
+        this.use(((7 + 6 * this.charge) * dt) / (this.twoHand ? CFG.stamina.twoHandCostDiv : 1));
+        if (this.stamina <= 0 && this.chargeT > 0.25 && !this.rageOn) {
+          this.releaseAttack();
+          break;
+        }
+        const c = this.charge;
+        const sh = this.carry === 'shoulder';
+        const E = sh ? 0.66 + 0.5 * c : -0.42 + 0.62 * c;
+        this.setMuscle(this.chargeAz, E, 8 + 8 * c, 14 + 14 * c, (30 + 90 * c) * (this.twoHand ? 1.4 : 1), c > 0.1 ? 1 : 0.4, 1 - 0.8 * c);
+        this.gzTarget = (sh ? 1.02 : base) + (sh ? 0.16 : 0.23) * c;
+        break;
+      }
+      case 'swing': {
+        const a = this.attack;
+        if (!a) {
+          this.phase = 'follow';
+          this.phaseT = 0;
+          break;
+        }
+        const br = this.braking ? 0.33 : 1;
+        a.tau += (dt * br) / a.plan.T;
+        const tau = Math.min(a.tau, 1);
+        mu.active = true;
+        mu.target = a.plan.sample(tau);
+        const w = a.plan.omegaAt(tau);
+        mu.targetOmega = { x: w.x * br, y: w.y * br, z: w.z * br };
+        mu.kv = 16;
+        mu.kd = 28;
+        mu.maxAlpha = 95 * (0.7 + 0.3 * clamp(a.power, 0, 2.5)) * (this.twoHand ? 1.15 : 1);
+        mu.gravityComp = 1;
+        mu.frictionScale = 0.7;
+        mu.canStick = true;
+        this.gzTarget = a.plan.gz(tau);
+        if (a.tau >= 1) {
+          this.phase = 'follow';
+          this.phaseT = 0;
+        }
+        break;
+      }
+      case 'follow': {
+        if (this.rageOn && this.queued && this.phaseT > 0.05) {
+          this.queued = false;
+          this.startCharge();
+          this.charge = 0.5;
+          this.releaseAttack();
+          break;
+        }
+        const rec = sat(this.phaseT / 0.55);
+        if (this.rageOn) this.setMuscle(this.hip + 0.55, 0.5, 8, 14, 20 + 60 * rec, 0.6, 1, this.braking ? 1 : 0, this.phaseT < 0.4);
+        else {
+          const psi = this.stanceTarget();
+          this.setMuscle(this.hip + psi, -0.42, 5, 9, 10 + 34 * rec, 0.35, 1, this.braking ? 1 : 0, this.phaseT < 0.6);
+        }
+        const done = this.rageOn ? this.phaseT > 0.28 : (sw.omegaMag < 1.4 && this.phaseT > 0.3) || this.phaseT > 2.2;
+        if (done) {
+          this.phase = 'idle';
+          this.phaseT = 0;
+          this.attack = null;
+        }
+        break;
+      }
+      case 'lift': {
+        this.setMuscle(this.hip + this.shoulderSide * 2.55, 0.66, 14, 24, 85, 1);
+        this.gzTarget = 1.02;
+        if (this.phaseT > 0.45) {
+          this.carry = 'shoulder';
+          this.phase = 'idle';
+          this.phaseT = 0;
+        }
+        break;
+      }
+      case 'drop': {
+        this.gzTarget = base;
+        if (this.phaseT > 0.6) {
+          this.phase = 'idle';
+          this.phaseT = 0;
+        }
+        break;
+      }
+      case 'plant': {
+        this.setMuscle(this.yaw, -1.15, 10, 18, 90, 1);
+        this.gzTarget = sw.L * Math.sin(1.15);
+        this.vx *= Math.exp(-8 * dt);
+        this.vy *= Math.exp(-8 * dt);
+        if (this.phaseT > 0.55) {
+          const tip = sw.tip;
+          sw.pin(tip.x, tip.y);
+          this.stuck = { kind: 'rest', need: 0, taps: 0, level: 0 };
+          this.phase = 'rest';
+          this.phaseT = 0;
+          this.ev('rest', tip.x, tip.y, 1);
+        }
+        break;
+      }
+      case 'rest': {
+        this.vx *= Math.exp(-10 * dt);
+        this.vy *= Math.exp(-10 * dt);
+        this.hint = 'ОТДЫХ · любое движение — встать';
+        break;
+      }
+      case 'stuck':
+        break;
+    }
+    this.sit += ((this.isRest ? 1 : 0) - this.sit) * damp(7, dt);
+  }
+
+  // ======================================================================== движение
+  private movement(dt: number, inp: HeroInput) {
+    const sw = this.sword;
+    let m = 1;
+    const ph = this.phase;
+    if (this.twoHand) m *= CFG.move.twoHandSlow;
+    if (ph === 'charge') m *= 1 - 0.3 * this.charge;
+    else if (ph === 'swing') m *= 0.7;
+    else if (ph === 'follow' && sw.omegaMag > 4) m *= 0.85;
+    else if (ph === 'stuck') m *= 0.5;
+    else if (ph === 'rest' || ph === 'plant') m = 0;
+    if (this.carry === 'shoulder') m *= 0.95;
+    else if ((ph === 'idle' || ph === 'charge') && !this.rageOn) m *= 0.95; // волочит меч
+    if (this.blocking) m *= 0.45;
+    if (this.buffT > 0) m *= CFG.move.buffMul;
+    const stamF = this.rageOn ? 1 : 0.5 + 0.5 * Math.pow(this.stamina / 100, 0.6);
+    const maxSp = (this.rageOn ? CFG.move.rageWalk : CFG.move.walk) * m * stamF * inp.slow;
+
+    if (this.dashT > 0) {
+      const f = this.dashT / (this.rageOn ? 0.27 : CFG.move.dashTime);
+      const sp = (this.rageOn ? 31 : CFG.move.dashSpeed) * (0.5 + 0.5 * f);
+      let dx = this.dashDx * sp - this.vx;
+      let dy = this.dashDy * sp - this.vy;
+      const l = Math.hypot(dx, dy);
+      const lim = 260 * dt;
+      if (l > lim) {
+        dx *= lim / l;
+        dy *= lim / l;
+      }
+      this.vx += dx;
+      this.vy += dy;
+      this.dashT -= dt;
+      this.hip = lerpAngle(this.hip, Math.atan2(this.dashDy, this.dashDx), damp(12, dt));
+    } else {
+      const tx = this.ix * maxSp;
+      const ty = this.iy * maxSp;
+      let dx = tx - this.vx;
+      let dy = ty - this.vy;
+      const l = Math.hypot(dx, dy);
+      const acc = Math.hypot(tx, ty) > Math.hypot(this.vx, this.vy) ? CFG.move.accel : CFG.move.decel;
+      // пока меч раскручен и не заторможен — контроль над телом слабый: инерция меча уносит персонажа
+      const wild = ph === 'swing' || ph === 'follow' ? sat((sw.omegaMag - 2) / 8) : 0;
+      const lim = acc * dt * (1 - 0.8 * wild);
+      if (l > lim) {
+        dx *= lim / l;
+        dy *= lim / l;
+      }
+      this.vx += dx;
+      this.vy += dy;
+    }
+    this.aGx = clamp((this.vx - this.vPrevX) / dt, -150, 150);
+    this.aGy = clamp((this.vy - this.vPrevY) / dt, -150, 150);
+
+    const spd = Math.hypot(this.vx, this.vy);
+    this.strideAmt += (clamp(spd / 6.4, 0, 1.4) - this.strideAmt) * damp(8, dt);
+    this.stride += spd * dt * 1.3;
+  }
+
+  private yawUpdate(dt: number) {
+    const ph = this.phase;
+    let target: number | null = null;
+    let kp = 60;
+    if (ph === 'rest' || ph === 'plant') target = null;
+    else if (this.blocking) {
+      target = this.aimAz;
+      kp = 80;
+    } else if (ph === 'swing') target = null;
+    else if (this.liftArm > 0 && this.carry === 'ground') target = null;
+    else if (this.hasMove && this.dashT <= 0) target = this.moveAz;
+    else if (this.rageOn && this.assistAz !== null) target = this.assistAz;
+
+    // критическое демпфирование: корпус поворачивается тяжело и без раскачки
+    const cd = 2 * Math.sqrt(kp) * 1.0;
+    let acc = -(target !== null ? cd : 8) * this.hipVel;
+    if (target !== null) acc += kp * angleDiff(this.hip, target);
+    // момент от силы меча на руке: тяжёлый меч закручивает корпус
+    const lx = this.hx - this.x;
+    const ly = this.hy - this.y;
+    const torque = lx * this.rFy - ly * this.rFx;
+    let tq = torque * 0.8;
+    if (target === null && (ph === 'idle' || ph === 'follow')) tq = Math.sign(tq) * Math.max(0, Math.abs(tq) - 5); // трение ног о землю: на месте корпус не уводит
+    acc += clamp(tq, -40, 40);
+    this.hipVel = clamp(this.hipVel + acc * dt, -10, 10);
+    this.hip += this.hipVel * dt;
+
+    // корпус доворачивается так, чтобы правое плечо шло за рукой/мечом:
+    // меч справа-сзади — плечо назад; меч слева — плечо вперёд, и рука ложится поперёк груди, не упираясь в тело
+    let twistT = 0;
+    let coilT = 0;
+    if (this.carry === 'ground' && !this.isRest && ph !== 'stuck') {
+      const delta = angleDiff(this.hip + PI, this.sword.azimuth);
+      twistT = clamp(-delta * 0.5, -0.7, 0.7);
+    }
+    if (ph === 'charge' && this.preview) coilT = -sign(this.lastPlanSweep) * 0.5 * this.charge;
+    // стрельба: торс довернётся, чтобы арбалетная рука достала цель
+    if (this.fireHeld) {
+      const raw = angleDiff(this.yaw, this.aimAz);
+      const ex = raw - clamp(raw, -1.85, 1.6);
+      twistT += clamp(ex, -1.1, 1.1);
+    }
+    this.twist += (twistT - this.twist) * damp(9, dt);
+    this.coil += (coilT - this.coil) * damp(ph === 'charge' ? 8 : 22, dt);
+    const sway = Math.sin(this.stride) * 0.035 * this.strideAmt;
+    this.yaw = this.hip + this.twist + this.coil + sway;
+  }
+
+  private updateAim(dt: number) {
+    // левая (арбалетная) рука и голова — как в первой версии
+    const raw = wrapAngle(this.aimAz - this.yaw);
+    this.armAimRel += (raw - this.armAimRel) * damp(30, dt);
+    let ht = this.aimAz;
+    if (this.twoGrip || this.isRest) {
+      if (this.phase === 'charge' || this.phase === 'swing') ht = this.attack ? this.attack.plan.md : this.moveAz;
+      else ht = this.hasMove ? this.moveAz : this.hip;
+    }
+    const r = clamp(angleDiff(this.yaw, ht), -PI / 2, PI / 2);
+    this.headYaw = lerpAngle(this.headYaw, this.yaw + r, damp(18, dt));
+  }
+
+  // ======================================================================== рука / хват
+  private handUpdate(dt: number) {
+    const sw = this.sword;
+    const L = sw.L;
+    const f = Math.cos(this.yaw);
+    const s = Math.sin(this.yaw);
+    const rx = -s;
+    const ry = f;
+    const sR = this.shoulderPos(1);
+
+    if (sw.pinned) {
+      this.gzCur = -sw.d.z * L;
+      const k = damp(26, dt);
+      this.hx += (sw.pinned.x - sw.d.x * L - this.hx) * k;
+      this.hy += (sw.pinned.y - sw.d.y * L - this.hy) * k;
+      this.hvx = 0;
+      this.hvy = 0;
+      this.syncArm(sR, f, s);
+      return;
+    }
+    const rate = this.phase === 'swing' ? 30 : this.phase === 'plant' ? 9 : 13;
+    this.gzCur += (this.gzTarget - this.gzCur) * damp(rate, dt);
+
+    let hf: number;
+    let hr: number;
+    if (this.blocking) {
+      hf = 0.55;
+      hr = 0.3;
+    } else if (this.carry === 'shoulder' && this.phase !== 'swing') {
+      hf = 0.26 + (this.phase === 'charge' ? 0.06 : 0);
+      [hf, hr] = this.shoulderSide > 0 ? [hf, 0.4] : [hf - 0.04, -0.05];
+    } else if (this.phase === 'lift') {
+      [hf, hr] = this.shoulderSide > 0 ? [0.26, 0.4] : [0.22, -0.05];
+    } else if (this.phase === 'plant') {
+      hf = 0.62;
+      hr = 0.38;
+    } else if (this.rageOn && this.phase === 'idle') {
+      hf = 0.62;
+      hr = 0.7;
+    } else {
+      const psi = angleDiff(this.yaw, sw.azimuth);
+      [hf, hr] = handHome(psi);
+      if (this.phase === 'charge') {
+        hr *= 1 - 0.22 * this.charge;
+        hf *= 1 - 0.12 * this.charge;
+      }
+    }
+    // сила меча растягивает руку (плавно: слежение пружиной ниже)
+    const fm = Math.hypot(this.rFx, this.rFy);
+    const stretch = 0.33 * Math.tanh(fm / 40);
+    const sx = fm > 0.02 ? (this.rFx / fm) * stretch : 0;
+    const sy = fm > 0.02 ? (this.rFy / fm) * stretch : 0;
+    const tx = this.x + f * hf + rx * hr + sx;
+    const ty = this.y + s * hf + ry * hr + sy;
+
+    // Рука — шарнирный механизм вокруг плеча (полярные координаты θ — угол от «вперёд» вправо, ρ — вылет).
+    // θ ограничен сектором, поэтому рука физически не может ни пройти сквозь спину, ни сделать полный оборот:
+    // из стойки «справа» в стойку «слева» она переходит только через перед корпуса.
+    const tdx = tx - sR.x;
+    const tdy = ty - sR.y;
+    let thT = Math.atan2(tdx * rx + tdy * ry, tdx * f + tdy * s);
+    const mid = (CFG.body.armSectorMax + CFG.body.armSectorMin + TAU) / 2; // середина запретной дуги
+    if (thT > CFG.body.armSectorMax || thT < CFG.body.armSectorMin) {
+      const alt = thT < 0 ? thT + TAU : thT;
+      thT = alt > mid ? CFG.body.armSectorMin : CFG.body.armSectorMax;
+    }
+    const rhoT = clamp(Math.hypot(tdx, tdy), 0.18, CFG.body.reach);
+    const w = this.phase === 'swing' ? 32 : 24;
+    this.armThV += ((thT - this.armTh) * w * w - 2 * w * this.armThV) * dt;
+    this.armRhoV += ((rhoT - this.armRho) * w * w - 2 * w * this.armRhoV) * dt;
+    this.armTh = clamp(this.armTh + this.armThV * dt, CFG.body.armSectorMin, CFG.body.armSectorMax);
+    this.armRho = clamp(this.armRho + this.armRhoV * dt, 0.18, CFG.body.reach);
+    const hfw = Math.cos(this.armTh) * this.armRho;
+    const hrt = Math.sin(this.armTh) * this.armRho;
+    const nx = sR.x + f * hfw + rx * hrt;
+    const ny = sR.y + s * hfw + ry * hrt;
+    this.hvx = (nx - this.hx) / dt;
+    this.hvy = (ny - this.hy) / dt;
+    this.hx = nx;
+    this.hy = ny;
+  }
+
+  /** Привести полярное состояние руки к текущему положению кисти (после воткнутого меча / сброса). */
+  private syncArm(sR: V2, f: number, s: number) {
+    const dx = this.hx - sR.x;
+    const dy = this.hy - sR.y;
+    this.armTh = clamp(Math.atan2(dx * -s + dy * f, dx * f + dy * s), CFG.body.armSectorMin, CFG.body.armSectorMax);
+    this.armRho = clamp(Math.hypot(dx, dy), 0.18, CFG.body.reach);
+    this.armThV = this.armRhoV = 0;
+  }
+
+  private makeGrip(dt: number): Grip {
+    if (!this.gripInit) {
+      this.phx = this.hx;
+      this.phy = this.hy;
+      this.pgz = this.gzCur;
+      this.gripInit = true;
+    }
+    let vx = (this.hx - this.phx) / dt;
+    let vy = (this.hy - this.phy) / dt;
+    const vl = Math.hypot(vx, vy);
+    if (vl > 42) {
+      vx *= 42 / vl;
+      vy *= 42 / vl;
+    }
+    const vz = clamp((this.gzCur - this.pgz) / dt, -25, 25);
+    const az = clamp((vz - this.pgvz) / dt, -100, 100);
+    this.phx = this.hx;
+    this.phy = this.hy;
+    this.pgz = this.gzCur;
+    this.pgvz = vz;
+    return { x: this.hx, y: this.hy, z: this.gzCur, vx, vy, vz, ax: this.aGx, ay: this.aGy, az };
+  }
+
+  private swordStep(dt: number, onSub?: (s: Sword, h: number) => void) {
+    this.grip = this.makeGrip(dt);
+    this.sword.step(dt, this.grip, this.mu, this.live ? onSub : undefined);
+  }
+
+  // ======================================================================== после шага меча
+  private afterSword(dt: number) {
+    const sw = this.sword;
+
+    // реакция меча на тело: тянет, утаскивает
+    if (!sw.pinned) {
+      const k = CFG.sword.reactionGain / CFG.sword.playerMass;
+      let dvx = sw.reactX * k;
+      let dvy = sw.reactY * k;
+      const l = Math.hypot(dvx, dvy);
+      if (l > 0.46) {
+        dvx *= 0.46 / l;
+        dvy *= 0.46 / l;
+      }
+      this.vx += dvx;
+      this.vy += dvy;
+      const fx = sw.reactX / dt;
+      const fy = sw.reactY / dt;
+      this.rFx += (fx - this.rFx) * damp(18, dt);
+      this.rFy += (fy - this.rFy) * damp(18, dt);
+    } else {
+      this.rFx *= Math.exp(-10 * dt);
+      this.rFy *= Math.exp(-10 * dt);
+    }
+
+    if (sw.impactSpeed > 4.3) {
+      const tip = sw.tip;
+      this.ev('impact', tip.x, tip.y, sw.impactSpeed);
+    }
+    if (sw.stickVn > 0 && !sw.pinned && this.live) this.enterStuck(sw.stickVn);
+
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+
+    if (sw.pinned) {
+      // воткнутый меч держит руку: подтягиваем тело к рукояти
+      const sR = this.shoulderPos(1);
+      const dx = this.hx - sR.x;
+      const dy = this.hy - sR.y;
+      const dist = Math.hypot(dx, dy);
+      const lim = CFG.body.reach - 0.07;
+      if (dist > lim) {
+        const k = Math.min(1, 12 * dt);
+        this.x += (dx / dist) * (dist - lim) * k;
+        this.y += (dy / dist) * (dist - lim) * k;
+        const vr = (this.vx * dx + this.vy * dy) / dist;
+        if (vr < 0) {
+          this.vx -= (dx / dist) * vr;
+          this.vy -= (dy / dist) * vr;
+        }
+      }
+    } else {
+      this.checkLift(dt);
+      this.bladeCollide();
+    }
+  }
+
+  /** Закинуть на плечо: тап пробела «взводит» окно, затем отступить назад к мечу (двигаться вдоль клинка в его сторону). */
+  private checkLift(dt: number) {
+    const sw = this.sword;
+    const ok = this.liftArm > 0 && this.carry === 'ground' && (this.phase === 'idle' || this.phase === 'follow') && !sw.pinned && !this.rageOn;
+    if (!ok) {
+      this.liftT = Math.max(0, this.liftT - dt * 2);
+      return;
+    }
+    const toward = this.vx * sw.d.x + this.vy * sw.d.y;
+    const behind = Math.abs(angleDiff(this.hip, sw.azimuth)) > 1.6;
+    if (toward > 0.65 && behind) this.liftT += dt;
+    else this.liftT = Math.max(0, this.liftT - dt);
+    if (this.liftT > 0.12) {
+      const psi = angleDiff(this.yaw, sw.azimuth);
+      this.shoulderSide = Math.abs(psi) > 3.0 ? this.lastSide : sign(psi);
+      this.phase = 'lift';
+      this.phaseT = 0;
+      this.liftArm = 0;
+      this.liftT = 0;
+      this.use(6);
+      this.ev('lift', this.x, this.y, 1);
+    }
+  }
+
+  /** Через меч пройти нельзя: тело выталкивается, меч отодвигается (тяжело — только часть коррекции). */
+  private bladeCollide() {
+    const sw = this.sword;
+    if (this.phase === 'lift') return;
+    const L = sw.L;
+    const g = this.grip;
+    const ax = g.x + sw.d.x * L * 0.3;
+    const ay = g.y + sw.d.y * L * 0.3;
+    const bx = g.x + sw.d.x * L;
+    const by = g.y + sw.d.y * L;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const l2 = dx * dx + dy * dy;
+    if (l2 < 0.01) return;
+    const t = clamp(((this.x - ax) * dx + (this.y - ay) * dy) / l2, 0, 1);
+    const cx = ax + dx * t;
+    const cy = ay + dy * t;
+    const tt = 0.3 + 0.7 * t;
+    const z = g.z + sw.d.z * L * tt;
+    if (z > CFG.sword.bladeHeightSolid) return;
+    let ox = this.x - cx;
+    let oy = this.y - cy;
+    const dist = Math.hypot(ox, oy);
+    const need = CFG.body.radius + 0.12;
+    if (dist >= need) return;
+    if (dist < 1e-3) {
+      ox = -Math.sin(this.yaw);
+      oy = Math.cos(this.yaw);
+    }
+    const dd = Math.max(dist, 1e-3);
+    const nx = ox / dd;
+    const ny = oy / dd;
+    const pen = need - dist;
+    this.x += nx * pen * 0.55;
+    this.y += ny * pen * 0.55;
+    const vn = this.vx * nx + this.vy * ny;
+    if (vn < 0) {
+      this.vx -= nx * vn * 0.9;
+      this.vy -= ny * vn * 0.9;
+    }
+    const rxp = cx - g.x;
+    const ryp = cy - g.y;
+    const sg = Math.sign(ryp * nx - rxp * ny) || 1;
+    const rad = Math.max(0.5, tt * L);
+    const ang = clamp((pen * 0.45) / rad, 0, 0.12);
+    sw.rotZ(ang * sg);
+  }
+
+  // ======================================================================== ресурсы
+  private resources(dt: number) {
+    if (this.phase === 'rest') {
+      this.hp = Math.min(this.maxHp, this.hp + CFG.rest.hpRegen * dt);
+      if (!this.rageOn) this.rage = Math.min(100, this.rage + CFG.rest.rageRegen * dt);
+      if (this.stamina < 100) this.stamina = Math.min(100, this.stamina + CFG.rest.staminaRegen * dt);
+      else if (this.buffT <= 0) {
+        this.stamina2 = Math.min(100, this.stamina2 + CFG.rest.stamina2Regen * dt);
+        if (this.stamina2 >= 100) {
+          this.buffT = CFG.rest.buffTime;
+          this.ev('rest', this.x, this.y, 2, 'ПРИЛИВ СИЛ');
+        }
+      }
+    } else {
+      const busy = this.phase === 'charge' || this.phase === 'swing' || this.carry === 'shoulder' || this.blocking || this.braking;
+      if (!busy && this.stamDelay <= 0 && this.phase !== 'stuck') {
+        this.stamina = Math.min(100, this.stamina + (12 + 16 * (this.stamina / 100)) * dt * (this.twoHand ? 0.85 : 1));
+      }
+    }
+    if (this.buffT > 0) {
+      this.buffT -= dt;
+      this.stamina2 = Math.max(0, (this.buffT / CFG.rest.buffTime) * 100);
+      if (this.buffT <= 0) this.stamina2 = 0;
+    }
+  }
+
+  // ======================================================================== росчерк взмаха
+  pushTrail(now: number, spd: number) {
+    const sw = this.sword;
+    const i = this.trHead;
+    this.trHead = (i + 1) % TRAIL_N;
+    const a = sw.point(0.36);
+    const b = sw.tip;
+    this.trAx[i] = a.x;
+    this.trAy[i] = a.y;
+    this.trBx[i] = b.x;
+    this.trBy[i] = b.y;
+    this.trT[i] = now;
+    this.trS[i] = spd;
+    this.trBl[i] = sw.blood;
+  }
+
+  // ======================================================================== поза для отрисовки
+  private computePose() {
+    const f = Math.cos(this.yaw);
+    const s = Math.sin(this.yaw);
+    const rx = -s;
+    const ry = f;
+    const sit = this.sit;
+    // лёгкая «тяжёлая» походка: никакого сквоша, только едва заметное покачивание
+    const bobL = Math.sin(this.stride) * 0.014 * this.strideAmt;
+    const bobF = Math.cos(this.stride * 2) * 0.009 * this.strideAmt;
+    const lean = this.phase === 'charge' ? this.charge * 0.05 : 0;
+    const bx = this.x + rx * bobL + f * (bobF + lean);
+    const by = this.y + ry * bobL + s * (bobF + lean);
+    const head = { x: bx + f * (0.03 + sit * 0.08), y: by + s * (0.03 + sit * 0.08) };
+    const sR = this.shoulderPos(1, this.yaw, bx, by);
+    const sL = this.shoulderPos(-1, this.yaw, bx, by);
+    const { armU, armF } = CFG.body;
+    const sw = this.sword;
+
+    // правая рука держит хват меча
+    const rIk = ik(sR.x, sR.y, this.hx + (bx - this.x), this.hy + (by - this.y), armU, armF, rx - f * 0.3, ry - s * 0.3);
+    // поперёк тела: кисть левее плеча больше чем на ~0.35 м — рука поверх торса
+    const relR = (rIk.h.x - bx) * rx + (rIk.h.y - by) * ry;
+    const rightOverBody = relR < 0.45;
+
+    // левая рука
+    const leftOnSword = this.twoGrip || this.isRest || sw.pinned !== null;
+    let eL: V2;
+    let hL: V2;
+    let xb = { show: false, ang: 0, mx: 0, my: 0 };
+    if (leftOnSword) {
+      const L = sw.L;
+      const cx = bx + f * 0.3 - rx * 0.2;
+      const cy = by + s * 0.3 - ry * 0.2;
+      const tmin = this.blocking ? 0.2 : 0.13;
+      const tmax = this.blocking ? 0.62 : 0.34;
+      let best = tmin;
+      let bd = 1e9;
+      for (let i = 0; i <= 10; i++) {
+        const t = lerp(tmin, tmax, i / 10);
+        const px = this.hx + sw.d.x * L * t;
+        const py = this.hy + sw.d.y * L * t;
+        const d = Math.hypot(px - cx, py - cy);
+        if (d < bd) {
+          bd = d;
+          best = t;
+        }
+      }
+      const tx = this.hx + sw.d.x * L * best + (bx - this.x);
+      const ty = this.hy + sw.d.y * L * best + (by - this.y);
+      const lIk = ik(sL.x, sL.y, tx, ty, armU, armF, -rx - f * 0.3, -ry - s * 0.3);
+      eL = lIk.e;
+      hL = lIk.h;
+    } else {
+      // Арбалетная рука из первой версии: плечо ведёт прицел в секторе −110°…+45°, предплечье дотягивается до +100°
+      const aim = this.armAimRel;
+      const upper = clamp(aim, -110 * D2R, 45 * D2R);
+      const fore = Math.max(upper, clamp(aim, -110 * D2R, 100 * D2R));
+      const ua = this.yaw + upper;
+      const fa = this.yaw + fore;
+      eL = { x: sL.x + Math.cos(ua) * armU, y: sL.y + Math.sin(ua) * armU };
+      const rc = armF - this.recoil * 0.05;
+      hL = { x: eL.x + Math.cos(fa) * rc, y: eL.y + Math.sin(fa) * rc };
+      xb = { show: true, ang: fa, mx: eL.x + Math.cos(fa) * XBOW_LEN, my: eL.y + Math.sin(fa) * XBOW_LEN };
+    }
+
+    this.pose = { bx, by, yaw: this.yaw, headX: head.x, headY: head.y, headYaw: this.headYaw, sR, eR: rIk.e, hR: rIk.h, sL, eL, hL, xb, rightOverBody };
+  }
+
+  // ======================================================================== предпросмотр траектории
+  private computePreview() {
+    if (this.phase !== 'charge') {
+      this.preview = null;
+      return;
+    }
+    const { plan, P } = this.planAttack(this.charge);
+    this.lastPlanSweep = plan.sweep;
+    const pts: { x: number; y: number; z: number }[] = [];
+    const L = this.sword.L;
+    const g = this.grip;
+    const N = 18;
+    for (let i = 0; i <= N; i++) {
+      const d = plan.sample(i / N);
+      pts.push({ x: g.x + d.x * L, y: g.y + d.y * L, z: g.z + d.z * L });
+    }
+    const risk = plan.type !== 'slash' ? planEndSpeed(plan, L) > CFG.sword.stickSpeed * 0.85 : false;
+    this.preview = { type: plan.type, label: plan.label, pts, power: P, charge: this.charge, risk, dash: this.dashBonusT > 0, twoHand: this.twoHand, flat: this.flat };
+  }
+}
+..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\hero_render.ts ===
+// Отрисовка героя: простая «куколка» из примитивов. Если в src/sprites/ лежат спрайты первой версии
+// (torso.png, head.png, shoulder.png, forearm.png, shouldercrossbow.png, forearmcrossbow.png, swordside/left/right/up.png,
+// bloodysword.png) — используются они: те же имена, те же пивоты, те же слои.
+import type { Game } from './game';
+import type { Hero } from './hero';
+import { clamp, wrapAngle, TAU } from './math';
+import { drawSprite, sprites } from './sprites';
+
+const hasSprite = (n: string) => sprites[n]?.status === 'file';
+const SWORD_SX = 1.5;
+const SWORD_SY = 1.5;
+
+type C = CanvasRenderingContext2D;
+interface P2 { x: number; y: number }
+
+function capsule(c: C, a: P2, b: P2, w: number, fill: string, edge: string) {
+  c.lineCap = 'round';
+  c.strokeStyle = edge;
+  c.lineWidth = w + 0.06;
+  c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+  c.strokeStyle = fill;
+  c.lineWidth = w;
+  c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+}
+function disc(c: C, x: number, y: number, r: number, fill: string, edge?: string) {
+  c.beginPath(); c.arc(x, y, r, 0, TAU);
+  c.fillStyle = fill; c.fill();
+  if (edge) { c.strokeStyle = edge; c.lineWidth = 0.05; c.stroke(); }
+}
+
+// ---------- росчерк взмаха ----------
+export function drawTrail(ctx: C, g: Game, t: number) {
+  const p = g.p;
+  const N = p.trT.length;
+  for (let k = 0; k < N - 1; k++) {
+    const i = (p.trHead + k) % N;
+    const j = (i + 1) % N;
+    const ti = p.trT[i];
+    const tj = p.trT[j];
+    if (t - ti > 0.38 || t - tj > 0.38 || tj < ti || tj - ti > 0.12) continue;
+    const a = (1 - (t - ti) / 0.38) * clamp(p.trS[i] / 30, 0.2, 1) * 0.55;
+    const bl = p.trBl[i] > 0.12;
+    ctx.fillStyle = bl ? `rgba(215,18,46,${a})` : `rgba(235,235,235,${a * 0.8})`;
+    ctx.beginPath();
+    ctx.moveTo(p.trAx[i], p.trAy[i]);
+    ctx.lineTo(p.trBx[i], p.trBy[i]);
+    ctx.lineTo(p.trBx[j], p.trBy[j]);
+    ctx.lineTo(p.trAx[j], p.trAy[j]);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+// ---------- меч ----------
+function drawSwordDoll(c: C, p: Hero) {
+  const sw = p.sword;
+  const L = sw.L;
+  const dxy = Math.hypot(sw.d.x, sw.d.y);
+  const az = sw.azimuth;
+  const midZ = sw.gz + sw.d.z * L * 0.5;
+  const persp = 1 + clamp(midZ / 4.6, 0, 0.65);
+  const k = Math.max(dxy, 0.26) * persp;
+  const wob = sw.pinned ? Math.sin(p.t * 55) * sw.wobble * 0.08 : 0;
+  c.save();
+  c.translate(sw.gx, sw.gy);
+  c.rotate(az + wob);
+  c.scale(k, persp);
+  // клинок
+  const bw = 0.3;
+  const x0 = 0.3;
+  const tipX = L;
+  c.beginPath();
+  c.moveTo(x0, -bw / 2);
+  c.lineTo(tipX - 0.55, -bw / 2);
+  c.lineTo(tipX, 0);
+  c.lineTo(tipX - 0.55, bw / 2);
+  c.lineTo(x0, bw / 2);
+  c.closePath();
+  c.fillStyle = '#6f7178';
+  c.fill();
+  c.lineWidth = 0.05;
+  c.strokeStyle = '#17181b';
+  c.stroke();
+  c.fillStyle = '#9a9ca4'; // «дол»
+  c.fillRect(x0 + 0.05, -bw * 0.16, tipX - 0.9, bw * 0.32);
+  if (sw.blood > 0.15) {
+    c.fillStyle = `rgba(150,8,30,${clamp(sw.blood * 0.9, 0, 0.85)})`;
+    c.beginPath();
+    c.moveTo(x0 + 0.5, -bw / 2);
+    c.lineTo(tipX - 0.55, -bw / 2);
+    c.lineTo(tipX, 0);
+    c.lineTo(tipX - 0.55, bw / 2);
+    c.lineTo(x0 + 0.5, bw / 2);
+    c.closePath();
+    c.fill();
+  }
+  // гарда, рукоять, навершие
+  c.fillStyle = '#2a2b30';
+  c.fillRect(0.18, -0.34, 0.14, 0.68);
+  c.fillStyle = '#4a3a2c';
+  c.fillRect(-0.3, -0.055, 0.5, 0.11);
+  disc(c, -0.34, 0, 0.09, '#2a2b30');
+  c.restore();
+}
+
+function drawSwordShadow(c: C, p: Hero) {
+  const sw = p.sword;
+  const tip = sw.tip;
+  c.save();
+  c.strokeStyle = 'rgba(0,0,0,0.28)';
+  c.lineCap = 'round';
+  c.lineWidth = 0.3;
+  c.beginPath();
+  c.moveTo(sw.gx + sw.gz * 0.12, sw.gy + sw.gz * 0.12);
+  c.lineTo(tip.x + Math.max(0, tip.z) * 0.12, tip.y + Math.max(0, tip.z) * 0.12);
+  c.stroke();
+  c.restore();
+}
+
+function drawSwordSprite(c: C, p: Hero) {
+  const sw = p.sword;
+  const swordRel = wrapAngle(sw.azimuth - p.yaw);
+  let name = 'sword_up';
+  if (sw.blood > 0.2) name = 'sword_bloody';
+  else if (Math.abs(swordRel) < 0.7) name = 'sword_side';
+  else if (Math.abs(swordRel) > 2.65) name = 'sword_up';
+  else if (swordRel > 0) name = 'sword_right';
+  else name = 'sword_left';
+  const proj = Math.max(Math.hypot(sw.d.x, sw.d.y), 0.3);
+  drawSprite(c, name, sw.gx, sw.gy, sw.azimuth, { sx: SWORD_SX, sy: SWORD_SY * proj });
+}
+
+// ---------- арбалет ----------
+function drawCrossbow(c: C, p: Hero) {
+  const pose = p.pose;
+  const a = pose.xb.ang;
+  const ex = pose.eL.x; const ey = pose.eL.y;
+  c.save();
+  c.translate(ex, ey);
+  c.rotate(a);
+  c.fillStyle = '#4a3a2c'; // ложе
+  c.fillRect(0.02, -0.06, 0.6, 0.12);
+  c.strokeStyle = '#15110d'; c.lineWidth = 0.04; c.strokeRect(0.02, -0.06, 0.6, 0.12);
+  c.strokeStyle = '#2a2b30'; // дуги
+  c.lineWidth = 0.09; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(0.42, -0.34); c.quadraticCurveTo(0.58, 0, 0.42, 0.34); c.stroke();
+  c.strokeStyle = '#cfcfcf'; c.lineWidth = 0.02; // тетива
+  c.beginPath(); c.moveTo(0.42, -0.34); c.lineTo(p.recoil > 0.3 ? 0.3 : 0.26, 0); c.lineTo(0.42, 0.34); c.stroke();
+  if (p.ammo >= 1 && p.fireCD <= 0) { c.strokeStyle = '#f0f0f0'; c.lineWidth = 0.04; c.beginPath(); c.moveTo(0.26, 0); c.lineTo(0.58, 0); c.stroke(); }
+  c.restore();
+}
+
+// ---------- игрок ----------
+export function drawPlayerAndSword(ctx: C, g: Game, t: number, rageOn: boolean) {
+  const p = g.p;
+  const pose = p.pose;
+  const sw = p.sword;
+
+  for (const gh of g.ghosts) {
+    const a = 1 - (t - gh.t) / 0.25;
+    if (a <= 0) continue;
+    ctx.fillStyle = `rgba(255,255,255,${a * 0.18})`;
+    ctx.beginPath(); ctx.arc(gh.x, gh.y, p.r, 0, TAU); ctx.fill();
+  }
+  if (g.ghosts.length && t - g.ghosts[0].t > 0.4) g.ghosts.shift();
+
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.beginPath(); ctx.ellipse(p.x + 0.1, p.y + 0.14, 0.75, 0.6, 0, 0, TAU); ctx.fill();
+
+  if (rageOn) {
+    const k = 0.5 + 0.5 * Math.sin(t * 12);
+    ctx.fillStyle = `rgba(255,20,50,${0.14 + 0.1 * k})`;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 1.5 + 0.3 * k, 0, TAU); ctx.fill();
+  }
+
+  const useSpr = hasSprite('body');
+  const tip = sw.tip;
+  const high = p.carry === 'shoulder' || p.phase === 'lift' || sw.pinned !== null || tip.z > 0.8 || p.blocking;
+  const leftOnSword = p.twoGrip || p.isRest || sw.pinned !== null;
+
+  const swordDraw = () => {
+    if (useSpr) drawSwordSprite(ctx, p);
+    else drawSwordDoll(ctx, p);
+  };
+
+  // --- детали тела
+  const torso = () => {
+    if (useSpr) { drawSprite(ctx, 'body', pose.bx, pose.by, pose.yaw); return; }
+    ctx.save();
+    ctx.translate(pose.bx, pose.by);
+    ctx.rotate(pose.yaw + Math.PI / 2);
+    // спина/корпус
+    ctx.fillStyle = '#44464e';
+    ctx.strokeStyle = '#15161a';
+    ctx.lineWidth = 0.06;
+    ctx.beginPath();
+    ctx.ellipse(0, 0.02, 0.58, 0.38, 0, 0, TAU);
+    ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(160,162,172,0.35)';
+    ctx.lineWidth = 0.04;
+    ctx.beginPath(); ctx.moveTo(0, -0.3); ctx.lineTo(0, 0.3); ctx.stroke();
+    // наплечники
+    disc(ctx, -0.475, 0.035, 0.22, '#5d6068', '#15161a');
+    disc(ctx, 0.475, 0.035, 0.22, '#5d6068', '#15161a');
+    ctx.restore();
+  };
+  const head = () => {
+    if (useSpr) { drawSprite(ctx, 'head', pose.headX, pose.headY, pose.headYaw); return; }
+    ctx.save();
+    ctx.translate(pose.headX, pose.headY);
+    ctx.rotate(pose.headYaw);
+    disc(ctx, 0, 0, 0.29, '#6a6c75', '#15161a');
+    ctx.fillStyle = '#0c0c0e'; // прорезь шлема смотрит вперёд
+    ctx.fillRect(0.06, -0.15, 0.2, 0.3);
+    ctx.strokeStyle = 'rgba(190,190,200,0.45)'; ctx.lineWidth = 0.04;
+    ctx.beginPath(); ctx.moveTo(-0.22, 0); ctx.lineTo(0.05, 0); ctx.stroke();
+    ctx.restore();
+  };
+  const seg = (a: P2, b: P2, sprite: string, w: number, fill: string) => {
+    if (hasSprite(sprite)) drawSprite(ctx, sprite, a.x, a.y, Math.atan2(b.y - a.y, b.x - a.x));
+    else capsule(ctx, a, b, w, fill, '#15161a');
+  };
+  const rUpper = () => seg(pose.sR, pose.eR, 'arm_r_upper', 0.22, '#585b63');
+  const rFore = () => {
+    seg(pose.eR, pose.hR, 'arm_r_fore', 0.19, '#6a6d76');
+    if (!useSpr) disc(ctx, pose.hR.x, pose.hR.y, 0.11, '#3a322b', '#15110d');
+  };
+  const lUpper = () => seg(pose.sL, pose.eL, leftOnSword ? 'arm_r_upper' : 'arm_l_upper', 0.22, '#585b63');
+  const lFore = () => {
+    if (hasSprite('arm_l_fore') && !leftOnSword) drawSprite(ctx, 'arm_l_fore', pose.eL.x, pose.eL.y, pose.xb.ang);
+    else {
+      seg(pose.eL, pose.hL, 'arm_r_fore', 0.19, '#6a6d76');
+      if (pose.xb.show) drawCrossbow(ctx, p);
+      if (!useSpr) disc(ctx, pose.hL.x, pose.hL.y, 0.11, '#3a322b', '#15110d');
+    }
+  };
+
+  drawSwordShadow(ctx, p);
+  if (!high) {
+    swordDraw();
+    lUpper();
+    if (!pose.rightOverBody) rUpper();
+    torso();
+    if (pose.rightOverBody) rUpper(); // рука поперёк тела — поверх торса, а не «упирается» в него
+    lFore();
+    rFore();
+    head();
+  } else {
+    torso();
+    if (!leftOnSword) { lUpper(); lFore(); }
+    head();
+    swordDraw();
+    rUpper();
+    rFore();
+    if (leftOnSword) { lUpper(); lFore(); }
+  }
+
+  // заряд: кольцо вокруг персонажа
+  if (p.phase === 'charge' && p.charge > 0.02) {
+    ctx.save();
+    ctx.lineWidth = 0.12;
+    ctx.strokeStyle = p.charge >= 0.98 ? 'rgba(255,230,120,0.95)' : 'rgba(255,170,80,0.7)';
+    ctx.beginPath(); ctx.arc(p.x, p.y, 1.05, -Math.PI / 2, -Math.PI / 2 + TAU * p.charge); ctx.stroke();
+    ctx.restore();
+  }
+  if (p.blocking) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(200,220,255,0.55)'; ctx.lineWidth = 0.1;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 1.25, p.aimAz - 1.2, p.aimAz + 1.2); ctx.stroke();
+    ctx.restore();
+  }
+  if (p.hurtT > 0.01) {
+    ctx.save();
+    ctx.globalAlpha = clamp(p.hurtT * 0.5, 0, 0.5);
+    ctx.fillStyle = '#ff3030';
+    ctx.beginPath(); ctx.arc(p.x, p.y, 0.8, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+}
+
+// ---------- предпросмотр траектории удара ----------
+export function drawPreview(c: C, g: Game) {
+  const p = g.p;
+  const pv = p.preview;
+  if (!pv || pv.pts.length < 4) return;
+  const col = pv.risk ? '255,70,60' : pv.type === 'overhead' ? '120,220,255' : pv.type === 'thrust' ? '255,235,110' : '255,165,70';
+  const a = 0.18 + 0.5 * pv.charge;
+  c.save();
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.setLineDash([0.4, 0.28]);
+  c.lineDashOffset = -p.t * 1.2;
+  c.strokeStyle = `rgba(${col},${a})`;
+  c.lineWidth = 0.07 + 0.12 * pv.charge;
+  c.beginPath();
+  pv.pts.forEach((q, i) => (i === 0 ? c.moveTo(q.x, q.y) : c.lineTo(q.x, q.y)));
+  c.stroke();
+  c.setLineDash([]);
+  const n = pv.pts.length;
+  const e = pv.pts[n - 1];
+  const b = pv.pts[n - 3];
+  const ang = Math.atan2(e.y - b.y, e.x - b.x);
+  c.fillStyle = `rgba(${col},${Math.min(1, a + 0.2)})`;
+  c.beginPath();
+  c.moveTo(e.x + Math.cos(ang) * 0.5, e.y + Math.sin(ang) * 0.5);
+  c.lineTo(e.x + Math.cos(ang + 2.5) * 0.4, e.y + Math.sin(ang + 2.5) * 0.4);
+  c.lineTo(e.x + Math.cos(ang - 2.5) * 0.4, e.y + Math.sin(ang - 2.5) * 0.4);
+  c.closePath();
+  c.fill();
+  c.strokeStyle = `rgba(${col},${a})`;
+  c.lineWidth = 0.07;
+  c.beginPath(); c.arc(e.x, e.y, 0.35 + 0.5 * pv.charge, 0, TAU); c.stroke();
+  c.font = '800 0.5px ui-monospace, monospace';
+  c.textAlign = 'center';
+  c.fillStyle = `rgba(${col},0.95)`;
+  const tag = pv.label + (pv.twoHand ? ' · 2 РУКИ' : '') + (pv.dash ? ' · РЫВОК' : '') + (pv.flat ? ' · ПЛАШМЯ' : '') + (pv.risk ? ' · ЗАСТРЯНЕТ!' : '');
+  c.fillText(tag, e.x, e.y - 0.9);
+  c.restore();
+}
+..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\math.ts ===
 export const PI = Math.PI;
 export const TAU = Math.PI * 2;
 export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
@@ -3010,14 +4809,15 @@ export const dirAE = (az: number, e: number): V3 => ({
 
 export const rnd = (a = 1, b?: number) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
 export const chance = (p: number) => Math.random() < p;
-export const smooth = (u: number) => u * u * (3 - 2 * u);echo ..
-=== C:\Users\DSIML\Desktop\WRD\src\game\render.ts ===
-import { DEFS, LIGHT_R, SWORD_LEN as L, VIEW_W, WORLD_R } from './config';
+export const smooth = (u: number) => u * u * (3 - 2 * u);
+..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\render.ts ===
+import { DEFS, LIGHT_R, VIEW_W, WORLD_R } from './config';
 import { drawChunk } from './effects';
 import type { Enemy } from './enemies';
 import type { Game } from './game';
-import { TAU, clamp, wrapAngle } from './util';
-import { drawSprite, sprites, SPRITE_SCALE, SPRITE_DEFS } from './sprites';
+import { TAU, clamp } from './util';
+import { drawPlayerAndSword, drawPreview, drawTrail } from './hero_render';
 
 
 
@@ -3164,6 +4964,7 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
   // ---- игрок и меч ----
   drawTrail(ctx, g, t);
   drawPlayerAndSword(ctx, g, t, rageOn);
+  drawPreview(ctx, g);
 
   // ---- искры ----
   ctx.strokeStyle = '#ffffff';
@@ -3667,166 +5468,6 @@ function drawOrcCorpse(ctx: CanvasRenderingContext2D, x: number, y: number, ang:
   ctx.restore();
 }
 
-// ---------- игрок и меч ----------
-function drawTrail(ctx: CanvasRenderingContext2D, g: Game, t: number) {
-  const sw = g.sword;
-  const N = sw.trailN;
-  for (let k = 0; k < N - 1; k++) {
-    const i = (sw.trHead + k) % N;
-    const j = (i + 1) % N;
-    const ti = sw.trT[i];
-    const tj = sw.trT[j];
-    if (t - ti > 0.38 || t - tj > 0.38 || tj < ti || tj - ti > 0.12) continue;
-    const a = (1 - (t - ti) / 0.38) * clamp(sw.trS[i] / 30, 0.2, 1) * 0.55;
-    const bl = sw.trBl[i] > 0.12;
-    ctx.fillStyle = bl ? `rgba(215,18,46,${a})` : `rgba(235,235,235,${a * 0.8})`;
-    ctx.beginPath();
-    ctx.moveTo(sw.trAx[i], sw.trAy[i]);
-    ctx.lineTo(sw.trBx[i], sw.trBy[i]);
-    ctx.lineTo(sw.trBx[j], sw.trBy[j]);
-    ctx.lineTo(sw.trAx[j], sw.trAy[j]);
-    ctx.closePath();
-    ctx.fill();
-  }
-}
-
-function drawPlayerAndSword(ctx: CanvasRenderingContext2D, g: Game, t: number, rageOn: boolean) {
-  const p = g.p;
-  const sw = g.sword;
-
-  const SWORD_SX = 1.5;
-  const SWORD_SY = 1.5;
-
-
-  // 1. Тень и призраки
-  for (const gh of g.ghosts) {
-    const a = 1 - (t - gh.t) / 0.25;
-    if (a <= 0) continue;
-    ctx.fillStyle = `rgba(255,255,255,${a * 0.18})`;
-    circ(ctx, gh.x, gh.y, p.r);
-    ctx.fill();
-  }
-  if (g.ghosts.length && t - g.ghosts[0].t > 0.4) g.ghosts.shift();
-
-  ctx.fillStyle = 'rgba(0,0,0,0.4)';
-  ell(ctx, p.x + 0.1, p.y + 0.14, 0.55, 0.5);
-  ctx.fill();
-
-  if (rageOn) {
-    const k = 0.5 + 0.5 * Math.sin(t * 12);
-    ctx.fillStyle = `rgba(255,20,50,${0.14 + 0.1 * k})`;
-    circ(ctx, p.x, p.y, 1.5 + 0.3 * k);
-    ctx.fill();
-  }
-
-  // --- ЛОКАЛЬНАЯ СИСТЕМА КООРДИНАТ (ВПЕРЕД = -Y) ---
-  ctx.save();
-  ctx.translate(p.x, p.y);
-  ctx.rotate(p.torsoAng + Math.PI / 2);
-
-  // Реальные размеры спрайтов 1 к 1 в игровых метрах
-  const bodyImg = sprites['body']?.src as HTMLImageElement | undefined;
-  const armImg = sprites['arm_r_upper']?.src as HTMLImageElement | undefined;
-  const tw = (bodyImg?.naturalWidth || 54) * SPRITE_SCALE;
-  const th = (bodyImg?.naturalHeight || 36) * SPRITE_SCALE;
-  const armH = (armImg?.naturalHeight || 27) * SPRITE_SCALE;
-
-  const aimRel = wrapAngle(g.aimAng - p.torsoAng);
-
-  // Ограничение головы: 180° по бокам (от -90° влево до +90° вправо)
-  const headRel = clamp(aimRel, -Math.PI / 2, Math.PI / 2);
-
-  // Плечо: от -110° влево до +45° вправо
-  // Плечо: от -110° влево до +40° вправо
-  const upperLRel = clamp(aimRel, -110 * Math.PI / 180, 45 * Math.PI / 180);
-
-  // Предплечье: дотягивается до +80° (ход локтя = ровно 40°)
-  const foreLRel = Math.max(upperLRel, clamp(aimRel, -110 * Math.PI / 180, 100 * Math.PI / 180));
-
-
-  // --- 1. РАСЧЁТЫ ЛЕВОЙ РУКИ ---
-  const shLX = (0.14 - 0.5) * tw;
-  const shLY = (0.54 - 0.5) * th;
-  const lenShoulder = 0.56 * armH;
-
-  const elbLX = shLX + Math.sin(upperLRel) * lenShoulder;
-  const elbLY = shLY - Math.cos(upperLRel) * lenShoulder;
-
-  // --- 2. РАСЧЁТЫ ПРАВОЙ РУКИ ---
-  let handWorldX = sw.handX;
-  let handWorldY = sw.handY;
-  if (sw.mode === 'swing' || sw.mode === 'stuck' || sw.mode === 'rage') {
-    handWorldX = p.x + sw.slide * sw.dx;
-    handWorldY = p.y + sw.slide * sw.dy;
-  }
-
-  const dxW = handWorldX - p.x;
-  const dyW = handWorldY - p.y;
-  const rot = -(p.torsoAng + Math.PI / 2);
-  const localHandX = dxW * Math.cos(rot) - dyW * Math.sin(rot);
-  const localHandY = dxW * Math.sin(rot) + dyW * Math.cos(rot);
-
-  const shRX = (0.86 - 0.5) * tw;
-  const shRY = (0.54 - 0.5) * th;
-  const lenForearm = 0.54 * armH;
-
-  const dx = localHandX - shRX;
-  const dy = localHandY - shRY;
-  const rawDist = Math.hypot(dx, dy);
-  const maxReach = lenShoulder + lenForearm - 0.001;
-  const minReach = Math.abs(lenShoulder - lenForearm) + 0.001;
-  const dist = clamp(rawDist, minReach, maxReach);
-
-  const angleToHand = Math.atan2(dy, dx);
-  const cosA = (lenShoulder * lenShoulder + dist * dist - lenForearm * lenForearm) / (2 * lenShoulder * dist);
-  const A = Math.acos(clamp(cosA, -1, 1));
-  const elbowAngle = angleToHand + A;
-
-  const elbRX = shRX + Math.cos(elbowAngle) * lenShoulder;
-  const elbRY = shRY + Math.sin(elbowAngle) * lenShoulder;
-
-  const foreAng = rawDist >= maxReach
-    ? angleToHand
-    : Math.atan2(localHandY - elbRY, localHandX - elbRX);
-
-  const wristX = elbRX + Math.cos(foreAng) * lenForearm;
-  const wristY = elbRY + Math.sin(foreAng) * lenForearm;
-
-  // --- 3. ВЫБОР СПРАЙТА МЕЧА ---
-  const localSwordAng = Math.atan2(sw.dy, sw.dx) - (p.torsoAng + Math.PI / 2);
-  const swordRel = wrapAngle(Math.atan2(sw.dy, sw.dx) - p.torsoAng);
-
-  let swordSprite = 'sword_up';
-  if (sw.blood > 0.2) {
-    swordSprite = 'sword_bloody';
-  } else if (Math.abs(swordRel) < 0.7) {
-    // Меч направлен вперёд (во время выпада/удара)
-    swordSprite = 'sword_side';
-  } else if (Math.abs(swordRel) > 2.65) {
-    // Идём ровно вперёд — меч волочится прямо за спиной (вид сверху)
-    swordSprite = 'sword_up';
-  } else if (swordRel > 0) {
-    // Поворачиваем налево — меч наклоняется вправо
-    swordSprite = 'sword_right';
-  } else {
-    // Поворачиваем направо — меч наклоняется влево
-    swordSprite = 'sword_left';
-  }
-
-  // --- 4. ОТРИСОВКА ПО СЛОЯМ (СНИЗУ ВВЕРХ) ---
-  drawSprite(ctx, swordSprite, wristX, wristY, localSwordAng, { sx: SWORD_SX, sy: SWORD_SY }); // 1. Меч под всем
-  drawSprite(ctx, 'arm_l_upper', shLX, shLY, upperLRel - Math.PI / 2);                        // 2. Левое плечо
-  drawSprite(ctx, 'arm_r_upper', shRX, shRY, elbowAngle);                                     // 3. Правое плечо
-  drawSprite(ctx, 'body', 0, 0, -Math.PI / 2);                                                // 4. Торс
-  drawSprite(ctx, 'arm_l_fore', elbLX, elbLY, foreLRel - Math.PI / 2);                        // 5. Левое предплечье с арбалетом
-  drawSprite(ctx, 'arm_r_fore', elbRX, elbRY, foreAng);                                       // 6. Правое предплечье (кулак поверх рукояти)
-  drawSprite(ctx, 'head', 0, 2.5 * SPRITE_SCALE, headRel - Math.PI / 2);                      // 7. Голова
-
-  ctx.restore();
-}
-
-
-
 function drawRiderLight(
   ctx: CanvasRenderingContext2D,
   e: Enemy,
@@ -3897,8 +5538,9 @@ function drawRiderLight(
     ctx.fill();
     ctx.restore();
   }
-}echo ..
-=== C:\Users\DSIML\Desktop\WRD\src\game\sprites.ts ===
+}
+..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\sprites.ts ===
 export type SpriteStatus = 'file' | 'stub' | 'scaled';
 
 export interface SpriteDef {
@@ -3918,7 +5560,6 @@ export interface SpriteRec {
 }
 
 // Масштаб 1.3 метра = 64 пикселя. (Умножим на 0.9, так как игрок уменьшен)
-const S = 4; 
 export const SPRITE_SCALE = (1.3 / 64) * 1.2;
 
 
@@ -4001,404 +5642,323 @@ export function drawSprite(c: CanvasRenderingContext2D, name: string, x: number,
   c.drawImage(r.src, -w * px, -h * py, w, h);
   c.restore();
 }
-echo ..
-=== C:\Users\DSIML\Desktop\WRD\src\game\sword.ts ===
-import { SWORD_LEN as L, CFG } from './config';
-import { clamp, lerp, sat, smooth, wrapAngle, V3, v3, add3, sub3, mul3, dot3, cross3, len3, norm3, clampLen3 } from './math';
 
-export type SwordMode = 'drag' | 'charge' | 'swing' | 'stuck' | 'rage';
-export type StrikeType = 'chop' | 'sweep' | 'thrust';
+..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\sword.ts ===
+// =====================================================================================
+//  ФИЗИКА МЕЧА (метры, секунды)
+//  Меч — жёсткий стержень (длина L) на шарнире в руке. Состояние: единичный вектор d (от хвата к острию)
+//  и угловая скорость Ω (⟂ d). Вид сверху — проекция 3D-стержня.
+//
+//  Силы/моменты:
+//   • гравитация                         — меч тяжёлый, падает, лежит на земле
+//   • псевдосила от ускорения руки        — меч «отстаёт» при разгоне/торможении/рывке
+//   • мышцы (PD по скорости, лимит ε)     — игрок «вкладывает силу», ограничено maxAlpha => вес и инерция
+//   • трение острия о землю (анизотропное) — вдоль клинка мало, поперёк много => занос, тормоз, след
+//   • удар о землю (импульс + трение)     — энергия уходит в землю, возможна застрялость
+//  Реакция на руку (−F_hand) возвращается телу: тянет, утаскивает, закручивает торс.
+// =====================================================================================
 
-export const G = CFG.sword.gravity;
-export const EMBED_V = CFG.sword.stickSpeed; 
-const D2R = Math.PI / 180;
+import { CFG } from './config';
+import { V3, v3, add3, sub3, mul3, dot3, cross3, len3, norm3, clampLen3, clamp } from './math';
 
-export interface Pivot {
-  x: number; y: number; vx: number; vy: number; ax: number; ay: number;
-  shX: number; shY: number; torsoAng: number;
+export interface GripState {
+  vx: number;
+  vy: number;
+  vz: number;
+  ax: number; // ускорение руки (без реакции меча)
+  ay: number;
+  az: number;
 }
-export interface Control {
-  ux: number; uy: number; fx: number; fy: number; brake: number;
-}
-export interface StepEvents {
-  slam: number; slamX: number; slamY: number; embed: boolean; wristLock: number;
-}
+export type Grip = GripState & { x: number; y: number; z: number };
 
 export interface Muscle {
   active: boolean;
-  target: V3;
-  targetOmega: V3;
+  target: V3; // желаемое направление клинка (единичный)
+  targetOmega: V3; // желаемая угловая скорость (опережение)
   kv: number;
   kd: number;
-  maxAlpha: number;
-  gravityComp: number;
+  maxAlpha: number; // предел углового ускорения — это и есть сила мышц
+  gravityComp: number; // 0..1 доля гравитации, которую гасят мышцы
   brake: number;
   frictionScale: number;
   canStick: boolean;
 }
 
 export const makeMuscle = (): Muscle => ({
-  active: false, target: v3(1, 0, 0), targetOmega: v3(), kv: 6, kd: 10, maxAlpha: 20,
-  gravityComp: 0, brake: 0, frictionScale: 1, canStick: false,
+  active: false,
+  target: v3(1, 0, 0),
+  targetOmega: v3(),
+  kv: 6,
+  kd: 10,
+  maxAlpha: 20,
+  gravityComp: 0,
+  brake: 0,
+  frictionScale: 1,
+  canStick: false,
 });
 
-const ATK: { dur: number; lunge: number; pose: (u: number) => [number, number, number] }[] = [
-  { dur: 0.17, lunge: 3, pose: (u: number) => [lerp(88, -82, smooth(u)) * D2R, -0.14, 0] },
-  { dur: 0.17, lunge: 3, pose: (u: number) => [lerp(-82, 88, smooth(u)) * D2R, -0.14, 0] },
-  { dur: 0.21, lunge: 4, pose: (u: number) => [8 * D2R * (1 - u), lerp(1.25, -0.42, smooth(Math.pow(u, 0.8))), 0] },
-  { dur: 0.18, lunge: 13, pose: (u: number) => [0, -0.1, lerp(-0.7, 1.15, smooth(u))] },
-  { dur: 0.42, lunge: 2, pose: (u: number) => [lerp(95, -265, smooth(u)) * D2R, -0.12, 0] },
-];
-const READY: [number, number, number] = [38 * D2R, 0.5, 0];
-
 export class Sword {
-  d: V3 = v3(-0.93, 0, -0.36);
-  omega: V3 = v3(0, 0, 0);
-  
-  // Геттеры для совместимости со старым кодом (game.ts, render.ts)
-  get dx() { return this.d.x; } set dx(v) { this.d.x = v; }
-  get dy() { return this.d.y; } set dy(v) { this.d.y = v; }
-  get dz() { return this.d.z; } set dz(v) { this.d.z = v; }
-  get wx() { return this.omega.x; } set wx(v) { this.omega.x = v; }
-  get wy() { return this.omega.y; } set wy(v) { this.omega.y = v; }
-  get wz() { return this.omega.z; } set wz(v) { this.omega.z = v; }
+  readonly L = CFG.sword.length;
+  readonly c = CFG.sword.length * CFG.sword.comFrac;
+  readonly I = CFG.sword.length * CFG.sword.length * CFG.sword.inertiaFrac;
 
-  slide = 0; slideV = 0; hz = 0.9;
-  mode: SwordMode = 'drag'; type: StrikeType = 'chop';
-  cc = -1; charge = 0; power = 0; mega = false;
-  swingT = 0; swingKills = 0; driveT = 0;
-  drx = 0; dry = 0; drz = 0;
-  holdT = 0; holdEl = 0; holdKp = 40; holdAz = 0; holdAzOn = false;
-  stuckTaps = 0; stuckNeed = 0; anchorX = 0; anchorY = 0; stuckR = 2.3;
-  wobble = 0; onGround = false; blood = 0; flipSign = 1;
-  rAtk = -1; rT = 0; rSpeed = 1; rNext = 0; rWind = false; rHold = 0; rGap = 9;
-  rPower = 1; rQueued = false; rLunge = 0; rLaunched = -1;
-  
-  // Отдача в тело (П2)
-  reactX = 0; reactY = 0; impactSpeed = 0; stickVn = 0;
+  d: V3 = norm3(v3(-1, 0.1, -0.4));
+  omega: V3 = v3();
 
-  private tax = 0; private tay = 0; private taz = 0;
-  trailN = 28;
-  trAx = new Float32Array(28); trAy = new Float32Array(28);
-  trBx = new Float32Array(28); trBy = new Float32Array(28);
-  trT = new Float32Array(28); trS = new Float32Array(28); trBl = new Float32Array(28);
-  trHead = 0;
+  gx = 0;
+  gy = 0;
+  gz = CFG.sword.gripHeight;
+  private lgx = 0;
+  private lgy = 0;
+  private lgz = CFG.sword.gripHeight;
+  private inited = false;
 
-  handX = 0; handY = 0; handVx = 0; handVy = 0;
-  tipX = 0; tipY = 0; tipVx = 0; tipVy = 0;
+  reactX = 0; // импульс реакции на тело (м/с · масса меча)
+  reactY = 0;
+  onGround = false;
+  load = 0;
+  slipAx = 0;
+  slipLat = 0;
+  impactSpeed = 0;
+  impactImpulse = 0;
+  stickVn = 0;
+  pinned: { x: number; y: number; targetE: number | null } | null = null;
+  wobble = 0;
+  lastAz = Math.PI;
+  blood = 0; // кровь на клинке 0..1
 
-  reset() {
-    this.d = v3(-0.93, 0, -0.36); this.omega = v3();
-    this.slide = this.slideV = 0; this.mode = 'drag'; this.charge = 0; this.blood = 0;
-    this.rAtk = -1; this.rWind = false; this.trT.fill(-9);
-    this.handX = 0; this.handY = 0; this.tipX = this.dx * L; this.tipY = this.dy * L;
-    this.handVx = 0; this.handVy = 0; this.tipVx = 0; this.tipVy = 0;
+  get tip(): V3 {
+    return { x: this.gx + this.d.x * this.L, y: this.gy + this.d.y * this.L, z: this.gz + this.d.z * this.L };
+  }
+  get omegaMag() {
+    return len3(this.omega);
+  }
+  get azimuth() {
+    const h = Math.hypot(this.d.x, this.d.y);
+    if (h > 0.05) this.lastAz = Math.atan2(this.d.y, this.d.x);
+    return this.lastAz;
+  }
+  get elevation() {
+    return Math.asin(clamp(this.d.z, -1, 1));
+  }
+  point(t: number): V3 {
+    return { x: this.gx + this.d.x * this.L * t, y: this.gy + this.d.y * this.L * t, z: this.gz + this.d.z * this.L * t };
+  }
+  pointVel(t: number, g: GripState): V3 {
+    const w = cross3(this.omega, mul3(this.d, this.L * t));
+    return { x: w.x + g.vx, y: w.y + g.vy, z: w.z + g.vz };
   }
 
-  get ch() { return Math.max(0.2, Math.hypot(this.dx, this.dy)); }
-  
-  startCharge() { this.mode = 'charge'; this.charge = 0; }
-  
-  classify(c: Control) {
-    const ch = this.ch; const hx = this.dx / ch; const hy = this.dy / ch;
-    const has = c.ux * c.ux + c.uy * c.uy > 0.01;
-    const mx = has ? c.ux : c.fx; const my = has ? c.uy : c.fy;
-    const cc = mx * hx + my * hy; this.cc = cc; const t = this.type;
-    if (cc < -0.55 || (t === 'chop' && cc < -0.3)) this.type = 'chop';
-    else if (cc > 0.55 || (t === 'thrust' && cc > 0.3)) this.type = 'thrust';
-    else this.type = 'sweep';
-    return { mx, my, hx, hy };
+  reset(x: number, y: number, d: V3) {
+    this.gx = this.lgx = x;
+    this.gy = this.lgy = y;
+    this.d = norm3(d);
+    this.omega = v3();
+    this.inited = true;
+    this.pinned = null;
+    this.blood = 0;
   }
 
-  release(stam01: number, dash: boolean, turn: number, turnS: number, pspd: number, c: Control) {
-    const { mx, my, hx, hy } = this.classify(c);
-    const q = clamp(this.charge / 1.25, 0, 1);
-    const base = 0.2 + 0.8 * Math.pow(q, 0.9);
-    const arc = Math.min(0.9, 0.05 * Math.abs(this.wz) + 0.16 * turn);
-    const speedBonus = clamp(pspd / 15, 0, 0.4);
-    const S = base * (0.38 + 0.62 * stam01) * (1 + arc + speedBonus) * (dash ? 1.8 : 1);
-    this.power = S; this.mega = dash; this.mode = 'swing'; this.swingT = 0;
-    this.swingKills = 0; this.charge = 0; this.holdT = 0; this.holdAzOn = false;
-    let lunge = 0; let lux = 0; let luy = 0; let rux = 0; let ruy = 0;
-    const type = this.type;
-
-    this.omega = v3(); this.slideV = 0;
-
-    if (type === 'chop') {
-      let fx = -hx * 0.6 + mx * 0.4; let fy = -hy * 0.6 + my * 0.4;
-      const fl = Math.hypot(fx, fy); if (fl < 0.05) { fx = -hx; fy = -hy; } else { fx /= fl; fy /= fl; }
-      const ax = -fy; const ay = fx; const m = S * 70;
-      this.drx = ax * m; this.dry = ay * m; this.drz = 0; this.driveT = 0.22;
-      this.omega.x += ax * S * 3; this.omega.y += ay * S * 3;
-      rux = -fx * (1.5 + 3.2 * S); ruy = -fy * (1.5 + 3.2 * S);
-    } else if (type === 'sweep') {
-      const cr = hx * my - hy * mx;
-      let s = Math.abs(this.wz) > 2.5 ? Math.sign(this.wz) : Math.abs(turnS) > 1.5 ? Math.sign(turnS) : Math.sign(cr);
-      if (s === 0) s = this.flipSign;
-      if (Math.sign(turnS) === s) this.omega.z += s * Math.min(6, Math.abs(turnS)) * 0.8;
-      this.drx = 0; this.dry = 0; this.drz = s * S * 75; this.driveT = 0.2;
-      this.omega.z += s * S * 5.5; this.holdT = 0.55; this.holdEl = -0.17; this.holdKp = 45;
-    } else {
-      let fx = mx * 0.7 + hx * 0.3; let fy = my * 0.7 + hy * 0.3;
-      const fl = Math.hypot(fx, fy) || 1; fx /= fl; fy /= fl;
-      lunge = 5 + 25 * S * 0.8; lux = fx; luy = fy;
-      this.slideV = 5 + 9 * S; this.holdAz = Math.atan2(fy, fx); this.holdAzOn = true;
-      this.holdEl = -0.06; this.holdKp = 90; this.holdT = 0.5; this.driveT = 0;
-    }
-    return { S, type, lunge, lux, luy, rux, ruy, q };
+  pin(tx: number, ty: number, targetE: number | null = null) {
+    this.pinned = { x: tx, y: ty, targetE };
+    this.omega = v3();
+    this.wobble = 0;
+  }
+  unpin() {
+    this.pinned = null;
+    this.inited = false;
   }
 
-  tap() { this.stuckTaps++; this.wobble = 1; return this.stuckTaps >= this.stuckNeed; }
-  pullOut() {
-    this.mode = 'swing'; this.swingT = 0; this.power = 0.2; this.mega = false; this.driveT = 0; this.holdT = 0;
-    const ch = this.ch;
-    this.omega = v3((7 * this.dy) / ch, (-7 * this.dx) / ch, (Math.random() - 0.5) * 6);
+  rotZ(a: number) {
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const rot = (v: V3): V3 => ({ x: v.x * c - v.y * s, y: v.x * s + v.y * c, z: v.z });
+    this.d = rot(this.d);
+    this.omega = rot(this.omega);
+  }
+  slow(f: number) {
+    this.omega = mul3(this.omega, f);
   }
 
-  enterRage() { this.mode = 'rage'; this.rAtk = -1; this.rWind = false; this.rGap = 9; this.rNext = 0; this.rQueued = false; this.slideV = 0; }
-  endRage() { this.mode = 'drag'; this.rAtk = -1; this.rWind = false; this.slide = 0; this.slideV = 0; }
-  rageDown() { if (this.rAtk >= 0) { this.rQueued = true; this.rHold = 0; return; } this.rWind = true; this.rHold = 0; }
-  rageUp() { this.rQueued = false; if (!this.rWind) return -1; return this.rageLaunch(clamp(this.rHold / 0.75, 0, 1)); }
-  private rageLaunch(q: number) {
-    let idx = this.rNext; if (this.rGap > 0.75) idx = 0;
-    this.rAtk = idx; this.rT = 0; this.rPower = 1 + 1.3 * q;
-    this.rSpeed = (1 + 0.8 * q) * (this.rHold < 0.12 ? 1.12 : 1);
-    this.rNext = (idx + 1) % ATK.length; this.rWind = false;
-    this.rLunge = ATK[idx].lunge * (0.8 + q); this.rLaunched = idx;
-    return idx;
-  }
+  /** Шаг физики. onSub вызывается после каждого подшага (проверка попаданий). */
+  step(dt: number, grip: Grip, mu: Muscle, onSub?: (s: Sword, h: number) => void) {
+    this.reactX = 0;
+    this.reactY = 0;
+    this.impactSpeed = 0;
+    this.impactImpulse = 0;
+    this.stickVn = 0;
+    this.load = 0;
 
-  canHit() { if (this.mode === 'rage') return this.rAtk >= 0 || this.rGap < 0.1; return this.mode === 'swing'; }
-  tipSpeedRel() { return L * Math.hypot(this.wx, this.wy, this.wz) + Math.abs(this.slideV); }
-
-  private stepStuck(h: number, p: Pivot) {
-    const vx = this.anchorX - p.x; const vy = this.anchorY - p.y;
-    const hl = Math.hypot(vx, vy) || 1e-6; const dz = -this.hz / L;
-    const ch = Math.sqrt(1 - dz * dz);
-    this.d = v3((vx / hl) * ch, (vy / hl) * ch, dz);
-    this.omega = v3(); this.slide = this.slideV = 0;
-    this.wobble = Math.max(0, this.wobble - h * 6);
-    this.tipX = this.anchorX; this.tipY = this.anchorY; this.onGround = true;
-  }
-
-  step(h: number, p: Pivot, c: Control, mu: Muscle, ev: StepEvents) {
-    this.reactX = 0; this.reactY = 0; this.impactSpeed = 0; this.stickVn = 0;
-
-    if (this.mode === 'stuck') { this.stepStuck(h, p); return; }
-
-    if (this.mode === 'drag' || this.mode === 'charge') {
-      this.stepChain(h, p);
+    if (this.pinned) {
+      this.stepPinned(dt);
+      this.inited = false;
       return;
     }
+    if (!this.inited) {
+      this.lgx = grip.x;
+      this.lgy = grip.y;
+      this.lgz = grip.z;
+      this.inited = true;
+    }
+    const n = clamp(Math.ceil(dt / 0.0035), 1, 12);
+    const h = dt / n;
+    const sx = this.lgx;
+    const sy = this.lgy;
+    const sz = this.lgz;
+    for (let i = 1; i <= n; i++) {
+      const f = i / n;
+      this.gx = sx + (grip.x - sx) * f;
+      this.gy = sy + (grip.y - sy) * f;
+      this.gz = sz + (grip.z - sz) * f;
+      this.sub(h, grip, mu);
+      onSub?.(this, h);
+    }
+    this.lgx = grip.x;
+    this.lgy = grip.y;
+    this.lgz = grip.z;
+  }
 
-    // --- ФИЗИКА МЫШЦ П2 (для swing/rage) ---
-    const rage = this.mode === 'rage';
-    this.hz += ((rage ? 1.05 : 0.9) - this.hz) * Math.min(1, 6 * h);
-    this.tax = this.tay = this.taz = 0;
-    const ch = this.ch;
-    
-    // Сила от движения игрока
-    const iS = rage ? 0.15 : 1;
-    const fx = -p.ax * iS; const fy = -p.ay * iS; const fz = rage ? -G * 0.2 : -G;
-    const k = 1.5 / L;
-    this.tax += k * (this.dy * fz - this.dz * fy);
-    this.tay += k * (this.dz * fx - this.dx * fz);
-    this.taz += k * (this.dx * fy - this.dy * fx);
+  private stepPinned(dt: number) {
+    const p = this.pinned!;
+    this.wobble *= Math.exp(-7 * dt);
+    if (p.targetE !== null) {
+      const e = Math.asin(clamp(this.d.z, -1, 1));
+      const ne = e + (p.targetE - e) * (1 - Math.exp(-9 * dt));
+      const hl = Math.hypot(this.d.x, this.d.y) || 1;
+      this.d = { x: (this.d.x / hl) * Math.cos(ne), y: (this.d.y / hl) * Math.cos(ne), z: Math.sin(ne) };
+    }
+    this.gx = p.x - this.d.x * this.L;
+    this.gy = p.y - this.d.y * this.L;
+    this.gz = -this.d.z * this.L;
+    this.onGround = false;
+  }
 
-    const tipZ0 = this.hz + L * this.dz;
-    if (tipZ0 < 0.08) this.friction(p, ch);
+  private sub(h: number, grip: GripState, mu: Muscle) {
+    const { L, c, I } = this;
+    const g = CFG.sword.gravity;
+    const d = this.d;
+    const rc = mul3(d, c);
+    const q0 = cross3(this.omega, rc);
 
-    let damp = 0.3;
-    if (this.mode === 'swing') {
-      this.swingT += h;
-      if (this.driveT > 0) {
-        this.tax += this.drx; this.tay += this.dry; this.taz += this.drz; this.driveT -= h;
-      }
-      if (this.holdT > 0) {
-        this.holdT -= h;
-        this.pdElev(this.holdEl, this.holdKp, 2 * Math.sqrt(this.holdKp) * 0.8, ch);
-        if (this.holdAzOn) this.pdAz(this.holdAz, 320, 36, ch);
-      }
-      damp = 0.09 * Math.hypot(this.wx, this.wy, this.wz) + (this.type === 'sweep' ? 1.25 : 0.9);
-      this.slideV -= this.slideV * 5 * h;
-      if (this.swingT > 0.28) this.slideV += (-this.slide * 50 - this.slideV * 10) * h;
-      this.slide = clamp(this.slide + this.slideV * h, -1.1, 1.2);
-    } else if (rage) {
-      damp = 0.08; this.rageStep(h, c, ch);
+    let tau = v3();
+    const gcomp = mu.active ? mu.gravityComp : 0;
+    tau = add3(tau, mul3(cross3(rc, v3(0, 0, -g)), 1 - gcomp));
+    tau = add3(tau, cross3(rc, v3(-grip.ax, -grip.ay, -grip.az)));
+
+    let fx = 0;
+    let fy = 0;
+    const tipz = this.gz + L * d.z;
+    this.onGround = tipz <= 0.02;
+    if (this.onGround) {
+      const r = mul3(d, L);
+      const vt = add3(v3(grip.vx, grip.vy, grip.vz), cross3(this.omega, r));
+      const hl = Math.hypot(d.x, d.y);
+      const ux = hl > 1e-4 ? d.x / hl : 1;
+      const uy = hl > 1e-4 ? d.y / hl : 0;
+      const wx = -uy;
+      const wy = ux;
+      const va = vt.x * ux + vt.y * uy;
+      const vl = vt.x * wx + vt.y * wy;
+      const N = g * 0.5;
+      const vs = CFG.sword.slipEps;
+      const fa = ((-CFG.sword.muAxial * N * va) / Math.sqrt(va * va + vs * vs)) * mu.frictionScale;
+      const fl = ((-CFG.sword.muLateral * N * vl) / Math.sqrt(vl * vl + vs * vs)) * mu.frictionScale;
+      fx = ux * fa + wx * fl;
+      fy = uy * fa + wy * fl;
+      this.slipAx = va;
+      this.slipLat = vl;
+      this.load = N * mu.frictionScale;
+      tau = add3(tau, cross3(r, v3(fx, fy, 0)));
+    } else {
+      this.slipAx *= 0.9;
+      this.slipLat *= 0.9;
     }
 
-    // Применяем Muscle
+    let al = mul3(tau, 1 / I);
+
     if (mu.active) {
       const t = mu.target;
-      const cr = cross3(this.d, t); const s = len3(cr); const cs = dot3(this.d, t);
+      const cr = cross3(d, t);
+      const s = len3(cr);
+      const cs = dot3(d, t);
       const ang = Math.atan2(s, cs);
       let axis: V3;
       if (s > 1e-5) axis = mul3(cr, 1 / s);
       else if (cs > 0) axis = v3();
-      else axis = norm3(cross3(this.d, Math.abs(this.dz) < 0.9 ? v3(0, 0, 1) : v3(1, 0, 0)));
-      const evDir = mul3(axis, ang);
+      else axis = norm3(cross3(d, Math.abs(d.z) < 0.9 ? v3(0, 0, 1) : v3(1, 0, 0)));
+      const ev = mul3(axis, ang);
       const tw = len3(mu.targetOmega);
       const cap = Math.min(20, Math.sqrt(1.6 * mu.maxAlpha * ang)) + tw;
-      const wcmd = add3(mu.targetOmega, clampLen3(mul3(evDir, mu.kv), cap));
+      const wcmd = add3(mu.targetOmega, clampLen3(mul3(ev, mu.kv), cap));
       const am = clampLen3(mul3(sub3(wcmd, this.omega), mu.kd), mu.maxAlpha);
-      this.tax += am.x; this.tay += am.y; this.taz += am.z;
+      al = add3(al, am);
     }
     if (mu.brake > 0) {
-      this.omega = clampLen3(mul3(this.omega, 1 - 9 * mu.brake * h), 70 * mu.brake);
+      al = add3(al, clampLen3(mul3(this.omega, -9 * mu.brake), 70 * mu.brake));
+    }
+    al = sub3(al, mul3(d, dot3(al, d)));
+
+    let w = add3(this.omega, mul3(al, h));
+    w = sub3(w, mul3(d, dot3(w, d)));
+    w = mul3(w, 1 - CFG.sword.airDamp * h);
+    w = clampLen3(w, CFG.sword.maxOmega);
+    this.omega = w;
+    const wl = len3(w);
+    let jtx = 0;
+    let jty = 0;
+    if (wl > 1e-6) {
+      const k = mul3(w, 1 / wl);
+      const th = wl * h;
+      const kxd = cross3(k, d);
+      this.d = norm3(add3(mul3(d, Math.cos(th)), mul3(kxd, Math.sin(th))));
     }
 
-    this.tax -= damp * this.wx; this.tay -= damp * this.wy; this.taz -= damp * this.wz;
-    this.omega.x += this.tax * h; this.omega.y += this.tay * h; this.omega.z += this.taz * h;
-    
-    const wd = dot3(this.omega, this.d);
-    this.omega = sub3(this.omega, mul3(this.d, wd));
-
-    if (this.mode === 'swing' && c.brake > 0) {
-      const wm = len3(this.omega);
-      if (wm > 1e-4) this.omega = mul3(this.omega, Math.max(0, wm - 15 * c.brake * h) / wm);
-      this.slideV -= Math.sign(this.slideV) * Math.min(Math.abs(this.slideV), 40 * c.brake * h);
-    }
-
-    // Интегрирование поворота (Родригес)
-    const w = len3(this.omega);
-    if (w > 1e-6) {
-      const ang = w * h; const cs = Math.cos(ang); const sn = Math.sin(ang);
-      const kx = this.wx / w; const ky = this.wy / w; const kz = this.wz / w;
-      const cx = ky * this.dz - kz * this.dy; const cy = kz * this.dx - kx * this.dz; const cz = kx * this.dy - ky * this.dx;
-      let nx = this.dx * cs + cx * sn; let ny = this.dy * cs + cy * sn; let nz = this.dz * cs + cz * sn;
-      const nl = Math.hypot(nx, ny, nz) || 1; this.d = v3(nx / nl, ny / nl, nz / nl);
-    }
-
-    // Земля и удары
-    const minDz = -this.hz / L;
-    if (this.dz < minDz) {
-      const vz = L * (this.wx * this.dy - this.wy * this.dx);
-      let vn = 0;
-      if (vz < 0) {
-        const n3 = Math.max(0.05, 1 - this.dz * this.dz);
-        const e = vz < -8 ? 0.06 : 0;
-        const j = (-(1 + e) * vz) / (3 * n3);
-        const f = (3 * j) / L;
-        this.wx += f * this.dy; this.wy += -f * this.dx; vn = -vz;
+    const d2 = this.d;
+    if (this.gz + L * d2.z < 0) {
+      const dz = clamp(-this.gz / L, -0.985, 0.985);
+      const hl = Math.hypot(d2.x, d2.y) || 1e-6;
+      const nh = Math.sqrt(1 - dz * dz);
+      this.d = { x: (d2.x / hl) * nh, y: (d2.y / hl) * nh, z: dz };
+      const dd = this.d;
+      const r = mul3(dd, L);
+      const gv = v3(grip.vx, grip.vy, grip.vz);
+      const vt = add3(gv, cross3(this.omega, r));
+      if (vt.z < 0) {
+        const vn = -vt.z;
+        const jz = ((1 + CFG.sword.restitution) * vn * I) / (L * L * (1 - dz * dz));
+        this.omega = add3(this.omega, mul3(cross3(r, v3(0, 0, jz)), 1 / I));
+        const vt2 = add3(gv, cross3(this.omega, r));
+        const ux = dd.x / (Math.hypot(dd.x, dd.y) || 1);
+        const uy = dd.y / (Math.hypot(dd.x, dd.y) || 1);
+        const wx = -uy;
+        const wy = ux;
+        const va = vt2.x * ux + vt2.y * uy;
+        const vl = vt2.x * wx + vt2.y * wy;
+        const cosE2 = dd.x * dd.x + dd.y * dd.y;
+        const jsA = (Math.abs(va) * I) / (L * L * Math.max(0.05, 1 - cosE2));
+        const jsL = (Math.abs(vl) * I) / (L * L);
+        const ja = Math.min(CFG.sword.muAxial * jz, jsA) * -Math.sign(va);
+        const jl = Math.min(CFG.sword.muLateral * jz, jsL) * -Math.sign(vl);
+        const J = v3(ux * ja + wx * jl, uy * ja + wy * jl, 0);
+        this.omega = add3(this.omega, mul3(cross3(r, J), 1 / I));
+        jtx += J.x;
+        jty += J.y;
+        this.omega = sub3(this.omega, mul3(dd, dot3(this.omega, dd)));
+        this.impactSpeed = Math.max(this.impactSpeed, vn);
+        this.impactImpulse = Math.max(this.impactImpulse, jz);
+        this.load = Math.max(this.load, (jz / Math.max(h, 1e-4)) * 0.02);
+        if (vn > CFG.sword.stickSpeed && mu.canStick) this.stickVn = Math.max(this.stickVn, vn);
       }
-      const hxy = Math.max(1e-6, Math.hypot(this.dx, this.dy));
-      const s = Math.sqrt(1 - minDz * minDz) / hxy;
-      this.d = v3(this.dx * s, this.dy * s, minDz);
-      this.onGround = true;
-      if (vn > 5) {
-        if (vn > ev.slam) { ev.slam = vn; ev.slamX = p.x + (this.slide + L) * this.dx; ev.slamY = p.y + (this.slide + L) * this.dy; }
-        if (this.mode === 'swing' && vn > EMBED_V && mu.canStick) {
-          this.mode = 'stuck'; this.anchorX = p.x + L * this.dx; this.anchorY = p.y + L * this.dy;
-          this.stuckR = Math.hypot(this.anchorX - p.x, this.anchorY - p.y);
-          this.stuckTaps = 0; this.stuckNeed = Math.round(clamp(3 + (vn - EMBED_V) / 2.5, 3, 10));
-          this.wobble = 1; this.omega = v3(); ev.embed = true;
-        }
-      }
-    } else {
-      this.onGround = this.hz + L * this.dz < 0.06;
     }
 
-    this.handX = p.x + this.slide * this.dx; this.handY = p.y + this.slide * this.dy;
-    this.tipX = p.x + (this.slide + L) * this.dx; this.tipY = p.y + (this.slide + L) * this.dy;
-
-    if (this.mode === 'swing' && this.driveT <= 0 && this.holdT <= 0 && this.swingT > 0.35 && (this.tipSpeedRel() < 3.5 || this.swingT > 3.2)) {
-      this.mode = 'drag'; this.flipSign = Math.random() < 0.5 ? -1 : 1;
-      this.handX = p.x + this.slide * this.dx; this.handY = p.y + this.slide * this.dy;
-      this.tipX = p.x + (this.slide + L) * this.dx; this.tipY = p.y + (this.slide + L) * this.dy;
-    }
+    const q1 = cross3(this.omega, mul3(this.d, c));
+    this.reactX += fx * h + jtx - (q1.x - q0.x);
+    this.reactY += fy * h + jty - (q1.y - q0.y);
   }
-
-  private stepChain(h: number, p: Pivot) {
-    const s = (1.3 / 64) * 1.2;
-    const L1 = 52 * s;
-    const L2 = 52 * s;
-    const q = clamp(this.charge / 1.25, 0, 1);
-    const maxArm = (this.mode === 'charge') ? (L1 + L2) * (1 - 0.4 * q) : (L1 + L2);
-
-
-    this.handVx *= 0.82; this.handVy *= 0.82;
-    this.tipVx *= 0.75; this.tipVy *= 0.75;
-    this.handX += this.handVx * h; this.handY += this.handVy * h;
-    this.tipX += this.tipVx * h; this.tipY += this.tipVy * h;
-
-    const dxH = this.handX - p.shX; const dyH = this.handY - p.shY;
-    let distH = Math.hypot(dxH, dyH);
-    if (distH > maxArm) {
-      this.handX = p.shX + (dxH / distH) * maxArm; this.handY = p.shY + (dyH / distH) * maxArm; distH = maxArm;
-      const nx = dxH / distH; const ny = dyH / distH; const vn = this.handVx * nx + this.handVy * ny;
-      if (vn > 0) { this.handVx -= vn * nx; this.handVy -= vn * ny; }
-    } else { this.handVx = 0; this.handVy = 0; }
-
-    const relArmAng = wrapAngle(Math.atan2(this.handY - p.shY, this.handX - p.shX) - p.torsoAng);
-    const clampedRelArmAng = relArmAng >= 0 ? clamp(relArmAng, 0.0, 2.25) : clamp(relArmAng, -0.55, 0.0);
-    if (Math.abs(relArmAng - clampedRelArmAng) > 0.001) {
-      const worldAng = p.torsoAng + clampedRelArmAng;
-      this.handX = p.shX + Math.cos(worldAng) * distH; this.handY = p.shY + Math.sin(worldAng) * distH;
-      this.handVx = 0; this.handVy = 0;
-    }
-
-    const dxT = this.tipX - this.handX; const dyT = this.tipY - this.handY;
-    let distT = Math.hypot(dxT, dyT);
-    if (distT > L) {
-      this.tipX = this.handX + (dxT / distT) * L; this.tipY = this.handY + (dyT / distT) * L; distT = L;
-      const nx = dxT / distT; const ny = dyT / distT; const vn = this.tipVx * nx + this.tipVy * ny;
-      if (vn > 0) { this.tipVx -= vn * nx; this.tipVy -= vn * ny; }
-    } else { this.tipVx = 0; this.tipVy = 0; }
-
-    this.d = v3((this.tipX - this.handX) / L, (this.tipY - this.handY) / L, 0);
-    this.dz = 0; this.hz = 0; this.slide = 0; this.omega = v3(); this.onGround = true;
-    if (this.mode === 'charge') this.charge = Math.min(1.5, this.charge + h);
-  }
-
-  private pdElev(target: number, kp: number, kd: number, ch: number) {
-    const el = Math.asin(clamp(this.dz, -1, 1));
-    const rate = (this.wx * this.dy - this.wy * this.dx) / ch;
-    const acc = clamp(kp * (target - el) - kd * rate, -4000, 4000);
-    this.tax += (acc * this.dy) / ch; this.tay += (-acc * this.dx) / ch;
-  }
-  private pdAz(target: number, kp: number, kd: number, ch: number) {
-    const az = Math.atan2(this.dy, this.dx);
-    const ddx = this.wy * this.dz - this.wz * this.dy; const ddy = this.wz * this.dx - this.wx * this.dz;
-    const rate = (this.dx * ddy - this.dy * ddx) / (ch * ch);
-    const acc = clamp(kp * wrapAngle(target - az) - kd * rate, -4000, 4000);
-    this.taz += acc;
-  }
-  private friction(p: Pivot, ch: number) {
-    const ddx = this.wy * this.dz - this.wz * this.dy; const ddy = this.wz * this.dx - this.wx * this.dz;
-    const tvx = p.vx + L * ddx; const tvy = p.vy + L * ddy;
-    const hx = this.dx / ch; const hy = this.dy / ch;
-    const vl = tvx * hx + tvy * hy; const vn = -tvx * hy + tvy * hx;
-    const N = 0.5 * G; const fl = -0.35 * N * sat(vl / 0.6); const fn = -1.7 * N * sat(vn / 0.5);
-    const Fx = fl * hx + fn * -hy; const Fy = fl * hy + fn * hx;
-    const s = 3 / L;
-    this.tax += s * (-this.dz * Fy); this.tay += s * (this.dz * Fx); this.taz += s * (this.dx * Fy - this.dy * Fx);
-  }
-  private rageStep(h: number, c: Control, ch: number) {
-    const face = Math.atan2(c.fy, c.fx); let pose: [number, number, number] = READY; let kp = 650;
-    if (this.rAtk >= 0) {
-      const a = ATK[this.rAtk]; this.rT += h * this.rSpeed;
-      const u = clamp(this.rT / a.dur, 0, 1); pose = a.pose(u); kp = 650 + 450 * (this.rPower - 1);
-      if (this.rT >= a.dur * 1.12) {
-        this.rAtk = -1; this.rGap = 0;
-        if (this.rQueued) { this.rQueued = false; this.rHold = 0; this.rageLaunch(0); }
-      }
-    } else {
-      this.rGap += h;
-      if (this.rWind) { this.rHold += h; pose = ATK[this.rGap > 0.75 ? 0 : this.rNext].pose(0); kp = 420; }
-    }
-    const kd = 2 * Math.sqrt(kp) * 0.85;
-    this.pdAz(face + pose[0], kp, kd, ch); this.pdElev(pose[1], kp * 0.9, kd * 0.9, ch);
-    const st = pose[2]; this.slideV += ((st - this.slide) * 600 - this.slideV * 40) * h;
-    this.slide = clamp(this.slide + this.slideV * h, -1.1, 1.3);
-  }
-  pushTrail(px: number, py: number, now: number, spd: number) {
-    const i = this.trHead; this.trHead = (i + 1) % this.trailN;
-    this.trAx[i] = px + (this.slide + 1.0) * this.dx; this.trAy[i] = py + (this.slide + 1.0) * this.dy;
-    this.trBx[i] = this.tipX; this.trBy[i] = this.tipY; this.trT[i] = now;
-    this.trS[i] = spd; this.trBl[i] = this.blood;
-  }
-}echo ..
-=== C:\Users\DSIML\Desktop\WRD\src\game\util.ts ===
+}
+..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\util.ts ===
 export const TAU = Math.PI * 2;
 
 export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
@@ -4418,12 +5978,13 @@ export function wrapAngle(a: number) {
 export function expDecay(rate: number, dt: number) {
   return Math.exp(-rate * dt);
 }
-echo ..
-=== C:\Users\DSIML\Desktop\WRD\src\utils\cn.ts ===
+
+..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\utils\cn.ts ===
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
-echo ..
+..
