@@ -1371,7 +1371,7 @@ export function ClassesModal({ classes, ships, onClose, lib }: {
     </Modal>
   );
 }
-.
+..
 === C:\Users\DSIML\Desktop\redd\src\components\Panels.tsx ===
 import { useEffect, useRef, useState } from 'react';
 import { EMB_MAX_POLYS, EMB_MAX_VERTS, Cls, Kind, KIND_COLOR, KIND_RU, MC, Mount, Pt, Sel, ShipDoc, StatKey, ST_COL, ST_KINDS, ST_RU, TYPE_LIST, TYPE_RU, StKind } from '../types';
@@ -1871,7 +1871,7 @@ export function Validation({ issues, ship, setSel, rows, onPick }: { issues: Iss
 }
 
 void autoStats;
-.
+..
 === C:\Users\DSIML\Desktop\redd\src\components\ShipArt.tsx ===
 import { EmblemSlot, Engine, Kind, MC, Mount, ShipDoc, ST_COL } from '../types';
 import { docExt, mountIndex } from '../lib/ship';
@@ -2000,7 +2000,7 @@ export function ShipThumb({ doc, size = 56 }: { doc: ShipDoc; size?: number }) {
     </svg>
   );
 }
-.
+..
 === C:\Users\DSIML\Desktop\redd\src\data\gameRaw.ts ===
 // Исходные чертежи шахтёров из игры (src/game/ships.ts → RAW). Координаты: x — вправо, y — вперёд.
 // Формат точки модуля: [x, y, направление°, полуугол°]
@@ -2024,7 +2024,7 @@ export const GAME_RAW: Record<string, RawShip> = {
   worker4: R([[[-32, -12], [32, -12], [46, -46], [-46, -46]]], [[[-46, 20], [-30, 20], [-30, -28], [-46, -28]], [[-14, 46], [14, 46], [14, -32], [-14, -32]], [[30, 24], [46, 24], [46, -26], [30, -26]]], [[[-45, 23], [-31, 23], [-31, 18], [-45, 18]], [[-12, 49], [12, 49], [12, 43], [-12, 43]], [[31, 27], [45, 27], [45, 22], [31, 22]]], [[-38, -2, 0, 180], [38, -2, 0, 180]], [[0, 6, 0, 180]]),
   worker5: R([[[-48, 42], [48, 42], [54, -50], [-54, -50]]], [[[-14, 48], [-44, 42], [-52, -32], [-14, -20]], [[14, 48], [44, 42], [52, -32], [14, -20]], [[-12, -14], [12, -14], [10, -48], [-10, -48]]], [[[-9, -16], [9, -16], [9, -22], [-9, -22]], [[-4, 50], [4, 50], [4, 46], [-4, 46]]], [[0, 40, 0, 50], [-30, 6, 0, 180]], [[30, 6, 0, 180]]),
 };
-.
+..
 === C:\Users\DSIML\Desktop\redd\src\lib\classes.ts ===
 import { ClassDef, ShipDoc } from '../types';
 
@@ -2528,7 +2528,7 @@ export function fitTemplate(tpl: Pt[], x0: number, y0: number, x1: number, y1: n
 
 export const snapV = (v: number, g: number) => (g > 0 ? Math.round(v / g) * g : v);
 export const r2 = (v: number, d = 2) => { const k = Math.pow(10, d); const r = Math.round(v * k) / k; return Object.is(r, -0) ? 0 : r; };
-...
+..
 === C:\Users\DSIML\Desktop\redd\src\lib\ship.ts ===
 import { ClassDef, Cls, Engine, EmblemSlot, Kind, Mount, Pt, Shape, ShipDoc, StatKey, TYPE_HULL0, TYPE_LIST, TYPE_RU } from '../types';
 import { GAME_RAW, RawShip } from '../data/gameRaw';
@@ -2805,7 +2805,7 @@ function jsonToDoc(j: any): ShipDoc {
   if (KEY_RE.test(key)) { if (key !== autoKey(d)) d.key = key; else delete d.key; }
   return d;
 }
-...
+..
 === C:\Users\DSIML\Desktop\redd\src\lib\station.ts ===
 import { Mount, Pt, Shape, ShipDoc, StKind, ST_KINDS, ST_RU } from '../types';
 import { uid } from './geom';
@@ -2893,7 +2893,7 @@ export function newStationDoc(k: StKind, l: number): ShipDoc {
   };
 }
 export const presetStations = (): ShipDoc[] => ST_KINDS.flatMap(k => [1, 2, 3].map(l => newStationDoc(k, l)));
-...
+..
 === C:\Users\DSIML\Desktop\redd\src\lib\validate.ts ===
 import { EMB_MAX_POLYS, EMB_MAX_VERTS, ShipDoc, ST_RU } from '../types';
 import { docExt, extOf, mountRank, shipKey } from './ship';
@@ -3038,7 +3038,7 @@ export function validateAll(docs: ShipDoc[]): LibRow[] {
     return { doc, issues, errs: issues.filter(i => i.level === 'err').length, warns: issues.filter(i => i.level === 'warn').length };
   });
 }
-...
+..
 === C:\Users\DSIML\Desktop\redd\src\utils\cn.ts ===
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -3046,4 +3046,4 @@ import { twMerge } from "tailwind-merge";
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
-...
+..
