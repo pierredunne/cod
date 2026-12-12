@@ -1,11 +1,11 @@
-=== C:\Users\DSIML\Desktop\redd\src\vite-env.d.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\vite-env.d.ts ===
 /// <reference types="vite/client" />
 
-=== C:\Users\DSIML\Desktop\redd\src\App.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\App.tsx ===
 import Editor from './editor/App';
 export default function App() { return <Editor />; }
 
-=== C:\Users\DSIML\Desktop\redd\src\main.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\main.tsx ===
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
@@ -17,7 +17,7 @@ createRoot(document.getElementById("root")!).render(
   </StrictMode>
 );
 
-=== C:\Users\DSIML\Desktop\redd\src\index.css ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\index.css ===
 @import "tailwindcss";
 
 html, body, #root { height: 100%; margin: 0; background: #060a12; color: #cbd5e1; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
@@ -39,7 +39,7 @@ html, body, #root { height: 100%; margin: 0; background: #060a12; color: #cbd5e1
 details > summary { list-style: none; }
 details > summary::-webkit-details-marker { display: none; }
 
-=== C:\Users\DSIML\Desktop\redd\src\editor\store.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\store.ts ===
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ClassDef, Cls, Obj, Project, ShipDoc, StKind } from './types';
 import { cloneDoc, ensureClasses, newEmblem, newShip, presetAll, presetEmblems, presetShips, shipKey, uniqueKey } from './lib/ship';
@@ -48,7 +48,7 @@ import { BUILTIN_CLASSES, setClasses } from './lib/classes';
 import type { Store } from './components/Canvas';
 import { RoomDoc, cloneRoom, genShipRoom, presetRooms, uniqueRoomKey, blankFromTemplate, bindImported } from './lib/room';
 import { uid } from './lib/geom';
-import { ModuleDoc, presetModules, uniqueModKey, newModule, ModSlot, ModCat } from './lib/modules';
+import { ModuleDoc, presetModules, migrateModules, uniqueModKey, newModule, ModSlot, ModCat } from './lib/modules';
 import { SpriteDoc, presetSprites, newSprite } from './lib/sprite';
 
 const KEY = 'shipforge.project.v2';
@@ -64,7 +64,7 @@ function fixDoc(d: any): ShipDoc {
 function build(ships: ShipDoc[], classes: ClassDef[] | undefined, currentId?: string, rooms?: RoomDoc[], roomId?: string, x: Partial<Project> = {}): Project {
   const cls = ensureClasses(classes ?? BUILTIN_CLASSES, ships);
   const rs = rooms ?? presetRooms(ships);
-  const modules = x.modules?.length ? x.modules : presetModules(), sprites = x.sprites?.length ? x.sprites : presetSprites();
+  const modules = x.modules?.length ? migrateModules(x.modules) : presetModules(), sprites = x.sprites?.length ? x.sprites : presetSprites();
   return { modules, currentModuleId: modules.some(m => m.id === x.currentModuleId) ? x.currentModuleId! : modules[0].id, sprites, currentSpriteId: sprites.some(m => m.id === x.currentSpriteId) ? x.currentSpriteId! : (sprites[0]?.id ?? ''), rooms: rs, currentRoomId: rs.some(r => r.id === roomId) ? roomId! : (rs[0]?.id ?? ''), ships, classes: cls, currentId: ships.some(s => s.id === currentId) ? currentId! : (ships.find(s => s.obj === 'ship' && s.klass === 'miner' && s.cls === 'worker' && s.tier === 3) ?? ships[0]).id };
 }
 
@@ -228,7 +228,7 @@ export function useProject() {
   return { project, ship, store, lib, room, roomStore, mod, modStore, spr, sprStore, canUndo: past.current.length > 0, canRedo: future.current.length > 0 };
 }
 .
-=== C:\Users\DSIML\Desktop\redd\src\editor\types.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\types.ts ===
 export type Obj = 'ship' | 'station' | 'emblem';
 /** hull/core/win — слои корабля и станции; emb — единственный тип фигуры эмблемы (цвет у каждой свой) */
 export type Kind = 'hull' | 'core' | 'win' | 'emb';
@@ -240,7 +240,7 @@ export type Pt = [number, number];
 export interface Shape { id: string; kind: Kind; pts: Pt[]; /** только для эмблем */ color?: string }
 /** Точка модуля. dir/half — градусы (dir по часовой от «вперёд», half=180 → круговой обзор).
  *  big — огромный (фиолетовый); fl — флагманский модуль (золотой, big=true). У станции: малая/большая турель/сверхоружие */
-export interface Mount { id: string; x: number; y: number; dir: number; half: number; big: boolean; fl?: boolean; /** особый модуль (на корабль — только один; камикадзе, беспилотные шахтёры и т.д.) */ sp?: boolean; }
+export interface Mount { id: string; x: number; y: number; dir: number; half: number; big: boolean; fl?: boolean; /** особый модуль (на корабль — только один; камикадзе, «Беспилотный шахтёр» — превращает корабль в беспилотник и т.д.) */ sp?: boolean; }
 /** Точка крепления двигателя. w — ширина сопла/факела в единицах чертежа. Двигателей на корабле может быть сколько угодно */
 export interface Engine { id: string; x: number; y: number; w: number }
 /** Квадрат-метка места эмблемы на корабле: центр, сторона, поворот (° по часовой от «вперёд») */
@@ -319,7 +319,7 @@ export const EMB_MAX_VERTS = 12;
 export const EMB_HALF = 50;
 export const ST_R = 100; // радиус станции R в единицах чертежа
 .
-=== C:\Users\DSIML\Desktop\redd\src\editor\App.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\App.tsx ===
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Canvas, { Tool, Tpl, Underlay, toolsFor } from './components/Canvas';
 import { ColorField, EmblemPanel, Inspector, Layers, ShipPanel, StationPanel, Validation } from './components/Panels';
@@ -674,7 +674,7 @@ export default function App() {
   );
 }
 .
-=== C:\Users\DSIML\Desktop\redd\src\editor\components\AssetExport.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\AssetExport.tsx ===
 import { useState } from 'react';
 import { Modal, download } from './Modals';
 
@@ -697,8 +697,8 @@ export default function AssetExport({ title, files, note, onClose }: { title: st
     </Modal>
   );
 }
-.
-=== C:\Users\DSIML\Desktop\redd\src\editor\components\Canvas.tsx ===
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\Canvas.tsx ===
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EMB_MAX_POLYS, EMB_MAX_VERTS, EmblemSlot, Kind, MC, Pt, Sel, Shape, ShipDoc } from '../types';
 import { ShipArt, mountR, slotToWorld } from './ShipArt';
@@ -1315,15 +1315,15 @@ export default function Canvas(props: Props) {
         {tool === 'pen' && 'Кликайте по вершинам. Замкнуть: клик по жёлтой первой точке, Enter или двойной клик. Esc — отмена.'}
         {(tool === 'small' || tool === 'big') && (ship.obj === 'station' ? 'Клик — поставить точку турели. В режиме симметрии ставится пара.' : 'Клик — поставить точку модуля. В режиме симметрии ставится пара.')}
         {tool === 'fl' && (ship.obj === 'station' ? 'Клик — поставить сверхоружие станции.' : 'Клик — поставить ФЛАГМАНСКИЙ модуль (золотая точка, слот fl — только для флагманов).')}
-        {tool === 'sp' && 'Клик — поставить ОСОБЫЙ модуль (бирюзовая точка). Он может быть только один на корабль — для камикадзе, беспилотных шахтёров и т.п.'}
+        {tool === 'sp' && 'Клик — поставить ОСОБЫЙ модуль (бирюзовая точка). Только один на корабль: модуль-камикадзе, «Беспилотный шахтёр» (превращает корабль в беспилотник-добытчик) и т.п.'}
         {tool === 'emblem' && 'Клик — поставить/переставить квадрат эмблемы (он один на корабль). Потом: ЛКМ по квадрату — двигать, ● сверху — поворот (Shift — шаг 15°), □ в углу — размер.'}
         {tool === 'engine' && 'Клик — поставить точку крепления двигателя (факел направлен назад). Двигателей может быть сколько угодно.'}
       </div>
     </div>
   );
 }
-.
-=== C:\Users\DSIML\Desktop\redd\src\editor\components\FlightTest.tsx ===
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\FlightTest.tsx ===
 import { useEffect, useRef, useState } from 'react';
 import { MC, ShipDoc, ST_COL } from '../types';
 import { docExt, finalStats, shipKey } from '../lib/ship';
@@ -1548,8 +1548,8 @@ export default function FlightTest({ doc, docs, onClose }: { doc: ShipDoc; docs:
     </div>
   );
 }
-.
-=== C:\Users\DSIML\Desktop\redd\src\editor\components\ImportMulti.tsx ===
+echo ..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\ImportMulti.tsx ===
 import { useMemo, useRef, useState } from 'react';
 import type { ShipDoc } from '../types';
 import type { RoomDoc } from '../lib/room';
@@ -1616,7 +1616,7 @@ export function ImportModal({ onClose, onImport }: { onClose: () => void; onImpo
       <div onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop}
         className={'rounded-xl border-2 border-dashed p-5 text-center transition ' + (over ? 'border-sky-400 bg-sky-950/30' : 'border-slate-700 bg-slate-900/30')}>
         <div className="text-sm text-slate-200">Перетащите сюда файлы или целую папку</div>
-        <div className="text-[11px] text-slate-500 mt-1 leading-relaxed">Поддерживается: <code>ships.ts</code> / строки <code>key: R(…)</code>, <code>interior.ts</code> с <code>RoomDef</code>, JSON из этого редактора (корабль, станция, эмблема, помещение, проект целиком), <code>all_code.txt</code> игры.</div>
+        <div className="text-[11px] text-slate-500 mt-1 leading-relaxed">Поддерживается: <code>ships.ts</code> / строки <code>key: R(…)</code>, <code>interior.ts</code> с <code>RoomDef</code>, JSON из этого редактора (корабль, станция, эмблема, помещение, проект целиком), <code>all_code.txt</code> игры, эмблемы <code>emb_xxx: E([…])</code> (как в экспорте: Y вверх), эмблемы из кода игры <code>{'registerEmblem({…})'}</code> (Y вниз — переворачиваются сами) и «пакеты» <code>&lt;file path=…&gt;</code> вроде ships.txt.</div>
         <div className="flex flex-wrap gap-2 justify-center mt-3">
           <button className="btn primary" onClick={() => fileRef.current?.click()}>Выбрать файлы…</button>
           <button className="btn" onClick={() => dirRef.current?.click()}>Выбрать папку…</button>
@@ -1666,7 +1666,7 @@ export function ImportModal({ onClose, onImport }: { onClose: () => void; onImpo
   );
 }
 echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\components\LayerList.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\LayerList.tsx ===
 // Список слоёв: перетаскивание (в том числе нескольких выбранных слоёв сразу), мультивыбор Ctrl/Shift, видимость, замок, переименование.
 import { useRef, useState } from 'react';
 
@@ -1744,7 +1744,7 @@ export default function LayerList({ items, sel, setSel, onReorder, onToggle, onR
   );
 }
 echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\components\Modals.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\Modals.tsx ===
 import { useMemo, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ClassDef, ShipDoc } from '../types';
@@ -1956,7 +1956,7 @@ export function ClassesModal({ classes, ships, onClose, lib }: {
   );
 }
 echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\components\ModuleEditor.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\ModuleEditor.tsx ===
 // Режим «Модули»: библиотека модулей, рисование внешнего вида (точка крепления всегда на виду), все параметры, уровни, проверка, тест стрельбы.
 import { useMemo, useState } from 'react';
 import type { ModStore } from '../store';
@@ -2179,7 +2179,7 @@ export default function ModuleEditor({ mods, mod, store, ships, lib }: Props) {
                 <div className="grid grid-cols-5 gap-1">
                   {SLOTS.map(sl => <button key={sl} className={'btn !px-0 !py-1.5 text-[10px] leading-tight ' + (mod.slot === sl ? 'on' : '')} style={mod.slot === sl ? { borderColor: SLOT_COLOR[sl] } : undefined} onClick={() => setSlot(sl)}><span className="block w-2 h-2 rounded-full mx-auto mb-0.5" style={{ background: SLOT_COLOR[sl] }} />{SLOT_SHORT[sl]}</button>)}
                 </div>
-                <p className="text-[10px] text-slate-500 mt-1 leading-snug">{SLOT_RU[mod.slot]}.{mod.slot === 'sp' && ' Особый модуль ставится один раз на корабль (камикадзе, беспилотные шахтёры и т.п.).'}</p>
+                <p className="text-[10px] text-slate-500 mt-1 leading-snug">{SLOT_RU[mod.slot]}.{mod.slot === 'sp' && ' Особый модуль ставится один раз на корабль и меняет сам корабль: камикадзе или «Беспилотный шахтёр» (корабль без пилота, добывает сам).'}</p>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <F l="Категория"><select className="inp" value={mod.cat} onChange={e => setCat(e.target.value as ModCat)}>{(Object.keys(CAT_RU) as ModCat[]).map(c => <option key={c} value={c}>{CAT_RU[c]}</option>)}</select></F>
@@ -2334,7 +2334,7 @@ function ImportModules({ onClose, onImport }: { onClose: () => void; onImport: (
   );
 }
 echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\components\ModuleTest.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\ModuleTest.tsx ===
 // Тест модуля: модуль стоит на точке крепления (корабля или сам по себе), его можно крутить и стрелять по мишеням.
 // Характеристики считаются теми же формулами, что и в игре (уровень корабля × уровень модуля).
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -2572,7 +2572,7 @@ export default function ModuleTest({ mod, ships, onClose }: { mod: ModuleDoc; sh
   );
 }
 echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\components\Panels.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\Panels.tsx ===
 import { useEffect, useRef, useState } from 'react';
 import { EMB_MAX_POLYS, EMB_MAX_VERTS, Cls, Kind, KIND_COLOR, KIND_RU, MC, Mount, Pt, Sel, ShipDoc, StatKey, ST_COL, ST_KINDS, ST_RU, TYPE_LIST, TYPE_RU, StKind } from '../types';
 import { Store } from './Canvas';
@@ -2967,6 +2967,10 @@ export function EmblemPanel({ ship, store, allShips }: { ship: ShipDoc; store: S
         <div className="flex justify-between text-xs"><span className="text-slate-400">Полигонов</span><span className={n > EMB_MAX_POLYS ? 'text-red-400' : n === EMB_MAX_POLYS ? 'text-amber-300' : 'text-slate-200'}>{n} / {EMB_MAX_POLYS}</span></div>
         <div className="h-1.5 rounded bg-slate-800 overflow-hidden"><div className="h-full" style={{ width: Math.min(100, (n / EMB_MAX_POLYS) * 100) + '%', background: n >= EMB_MAX_POLYS ? '#f59e0b' : '#38bdf8' }} /></div>
         <div className="flex flex-wrap gap-1 pt-1">{colors.map(c => <span key={c} className="inline-block w-4 h-4 rounded border border-white/30" style={{ background: c }} title={c} />)}</div>
+        <div className="grid grid-cols-2 gap-1 pt-1">
+          <button className="btn" title="Зеркально по вертикали: верх ↔ низ (если эмблема оказалась вверх ногами)" onClick={() => store.edit(d => ({ ...d, shapes: d.shapes.map(x => ({ ...x, pts: x.pts.map(p => [p[0], -p[1]] as Pt).reverse() })) }))}>↕ Перевернуть</button>
+          <button className="btn" title="Зеркально по горизонтали: лево ↔ право" onClick={() => store.edit(d => ({ ...d, shapes: d.shapes.map(x => ({ ...x, pts: x.pts.map(p => [-p[0], p[1]] as Pt).reverse() })) }))}>↔ Отразить</button>
+        </div>
         <p className="text-[11px] text-slate-500 leading-snug">Один тип фигуры — цветной полигон (3–{EMB_MAX_VERTS} вершин). Цвет любой, задаётся у каждого полигона отдельно. Чертёж — квадрат 100×100, верх = нос корабля.</p>
       </div>
       <KeyBox doc={ship} store={store} taken={allShips} inGame={false} hint="Ключ не задан — «emblem». Задайте уникальный ключ (нажмите 🔑)." />
@@ -3074,7 +3078,7 @@ export function Validation({ issues, ship, setSel, rows, onPick }: { issues: Iss
 
 void autoStats;
 echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\components\PatchModal.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\PatchModal.tsx ===
 import PATCHES from '../PATCHES.txt?raw';
 import { Modal, download } from './Modals';
 
@@ -3091,7 +3095,7 @@ export default function PatchModal({ onClose }: { onClose: () => void }) {
   );
 }
 echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\components\RoomEditor.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\RoomEditor.tsx ===
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ShipDoc } from '../types';
 import type { RoomStore } from '../store';
@@ -3597,7 +3601,7 @@ export default function RoomEditor({ room, store, docs, rooms, onWalk, onNewFor,
   );
 }
 echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\components\RoomModals.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\RoomModals.tsx ===
 import { useMemo, useState } from 'react';
 import type { Project, ShipDoc } from '../types';
 import { RoomDoc, exportRoomTs, toRoomDef, validateRoom } from '../lib/room';
@@ -3648,7 +3652,7 @@ export function RoomExportModal({ room, rooms, docs, project, onClose }: { room:
   );
 }
 echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\components\ShapeBoard.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\ShapeBoard.tsx ===
 // Универсальный холст для фигур (полигонов с цветом): рисование, выбор, мультивыбор (Shift/Ctrl + рамка), перенос,
 // правка вершин, масштаб и поворот выделенного. Используется в редакторе модулей и редакторе спрайтов.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -3687,7 +3691,8 @@ type Drag =
   | { k: 'pan'; px: number; py: number; ox: number; oy: number }
   | { k: 'move'; a: Pt; orig: Map<string, Pt[]>; moved: boolean; began: boolean; clickId: string; wasMulti: boolean }
   | { k: 'vert'; id: string; i: number }
-  | { k: 'scale'; anchor: Pt; orig: Map<string, Pt[]>; b0: { x0: number; y0: number; x1: number; y1: number }; hx: number; hy: number }
+  | { k: 'scale'; anchor: Pt; orig: Map<string, Pt[]>; ex: number; ey: number; ux: number; uy: number; pad: number }
+  | { k: 'edge'; id: string; i: number; a: Pt; orig: Pt[]; began: boolean }
   | { k: 'rot'; c: Pt; a0: number; orig: Map<string, Pt[]> }
   | { k: 'pt'; id: string }
   | { k: 'marq'; a: Pt; b: Pt; add: boolean; base: string[] }
@@ -3725,12 +3730,23 @@ export default function ShapeBoard(p: Props) {
 
   const selShapes = p.shapes.filter(s => p.sel.includes(s.id));
   const selBox = selShapes.length ? unionBox(selShapes) : null;
-  const HS = 7;
-  /** ручки рамки выделения: углы + поворот */
+  const HS = 7, PAD = 12;
+  const single = selShapes.length === 1 && !selShapes[0].locked && p.tool === 'select' ? selShapes[0] : null;
+  /** ручки рамки выделения: РАМКА ОТОДВИНУТА от фигуры на PAD px, чтобы не путать с вершинами. 8 квадратов + кружок поворота */
   const handles = (): { id: string; x: number; y: number }[] => {
     if (!selBox) return [];
-    const { x0, y0, x1, y1 } = selBox; const top = p.yUp ? y1 : y0; const off = 26 / view.z * (p.yUp ? 1 : -1);
-    return [{ id: 'nw', x: x0, y: p.yUp ? y1 : y0 }, { id: 'ne', x: x1, y: p.yUp ? y1 : y0 }, { id: 'sw', x: x0, y: p.yUp ? y0 : y1 }, { id: 'se', x: x1, y: p.yUp ? y0 : y1 }, { id: 'rot', x: (x0 + x1) / 2, y: top + off }];
+    const pad = PAD / view.z; const x0 = selBox.x0 - pad, x1 = selBox.x1 + pad, y0 = selBox.y0 - pad, y1 = selBox.y1 + pad;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; const top = p.yUp ? y1 : y0, bot = p.yUp ? y0 : y1; const off = 26 / view.z * (p.yUp ? 1 : -1);
+    return [{ id: 'nw', x: x0, y: top }, { id: 'n', x: cx, y: top }, { id: 'ne', x: x1, y: top }, { id: 'e', x: x1, y: cy }, { id: 'se', x: x1, y: bot }, { id: 's', x: cx, y: bot }, { id: 'sw', x: x0, y: bot }, { id: 'w', x: x0, y: cy }, { id: 'rot', x: cx, y: top + off }];
+  };
+  const edgeMid = (s: BShape, i: number): Pt => { const a = s.pts[i], b = s.pts[(i + 1) % s.pts.length]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
+  type Hit = { t: 'vert'; i: number } | { t: 'edge'; i: number } | { t: 'box'; id: string } | { t: 'rot' };
+  /** что под курсором: вершина → поворот → рамка → середина ребра */
+  const hitHandle = (w: Pt): Hit | null => {
+    if (single) for (let i = 0; i < single.pts.length; i++) if (scrDist(single.pts[i], w) < 9) return { t: 'vert', i };
+    if (selBox) for (const h of handles()) if (scrDist([h.x, h.y], w) < 9) return h.id === 'rot' ? { t: 'rot' } : { t: 'box', id: h.id };
+    if (single && single.pts.length <= 24) for (let i = 0; i < single.pts.length; i++) if (scrDist(edgeMid(single, i), w) < 8) return { t: 'edge', i };
+    return null;
   };
 
   /* ---------- отрисовка ---------- */
@@ -3770,18 +3786,36 @@ export default function ShapeBoard(p: Props) {
       ctx.strokeStyle = '#4cc9ff'; ctx.lineWidth = 1.5; ctx.stroke();
     }
     p.drawOver?.(ctx, X);
-    // вершины одиночного выделения
-    if (selShapes.length === 1 && p.tool === 'select' && !selShapes[0].locked) {
-      for (const q of selShapes[0].pts) { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.beginPath(); ctx.rect(X.sx(q[0]) - 3.5, X.sy(q[1]) - 3.5, 7, 7); ctx.fill(); ctx.stroke(); }
-    }
-    // рамка и ручки
+    // рамка выделения (отодвинута от фигуры) и её ручки — МАСШТАБ / ПОВОРОТ
     if (selBox && p.tool === 'select') {
-      const x0 = X.sx(selBox.x0), x1 = X.sx(selBox.x1), y0 = X.sy(selBox.y0), y1 = X.sy(selBox.y1);
-      ctx.setLineDash([4, 3]); ctx.strokeStyle = 'rgba(76,201,255,0.9)'; ctx.lineWidth = 1; ctx.strokeRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); ctx.setLineDash([]);
+      const pad = PAD / view.z; const x0 = X.sx(selBox.x0 - pad), x1 = X.sx(selBox.x1 + pad), y0 = X.sy(selBox.y0 - pad), y1 = X.sy(selBox.y1 + pad);
+      ctx.setLineDash([4, 3]); ctx.strokeStyle = 'rgba(76,201,255,0.55)'; ctx.lineWidth = 1; ctx.strokeRect(Math.min(x0, x1) + 0.5, Math.min(y0, y1) + 0.5, Math.abs(x1 - x0), Math.abs(y1 - y0)); ctx.setLineDash([]);
       for (const h of handles()) {
         const hx = X.sx(h.x), hy = X.sy(h.y);
-        if (h.id === 'rot') { const tx = X.sx((selBox.x0 + selBox.x1) / 2), ty = X.sy(p.yUp ? selBox.y1 : selBox.y0); ctx.strokeStyle = 'rgba(76,201,255,0.7)'; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke(); ctx.fillStyle = '#ffd24a'; ctx.beginPath(); ctx.arc(hx, hy, 5.5, 0, 6.3); ctx.fill(); ctx.strokeStyle = '#000'; ctx.stroke(); }
-        else { ctx.fillStyle = '#4cc9ff'; ctx.strokeStyle = '#000'; ctx.fillRect(hx - HS / 2, hy - HS / 2, HS, HS); ctx.strokeRect(hx - HS / 2, hy - HS / 2, HS, HS); }
+        if (h.id === 'rot') {
+          const tx = X.sx((selBox.x0 + selBox.x1) / 2), ty = Math.min(y0, y1); ctx.strokeStyle = '#4cc9ff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke();
+          ctx.fillStyle = '#4cc9ff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(hx, hy, 6, 0, 6.3); ctx.fill(); ctx.stroke();
+        } else { ctx.fillStyle = '#0b1220'; ctx.strokeStyle = '#4cc9ff'; ctx.lineWidth = 1.5; ctx.fillRect(hx - HS / 2, hy - HS / 2, HS, HS); ctx.strokeRect(hx - HS / 2, hy - HS / 2, HS, HS); }
+      }
+    }
+    // вершины и рёбра одиночного выделения: ○ белые кружки — вершины, ◆ жёлтые ромбы — середины рёбер
+    if (single) {
+      const n = single.pts.length;
+      if (n <= 24) for (let i = 0; i < n; i++) {
+        const m = edgeMid(single, i), x = X.sx(m[0]), y = X.sy(m[1]), r = 5.5;
+        ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
+        ctx.fillStyle = '#ffd54a'; ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 1; ctx.stroke();
+      }
+      const dg = drag.current; const hv = hover && !dg ? single.pts.findIndex(q => scrDist(q, hover) < 9) : dg?.k === 'vert' ? dg.i : -1;
+      single.pts.forEach((q, i) => {
+        const x = X.sx(q[0]), y = X.sy(q[1]);
+        ctx.beginPath(); ctx.arc(x, y, i === hv ? 7 : 5.5, 0, 6.3); ctx.fillStyle = i === hv ? '#4cc9ff' : '#fff'; ctx.fill(); ctx.strokeStyle = '#0b1220'; ctx.lineWidth = 1.5; ctx.stroke();
+        if (n <= 24) { ctx.font = 'bold 9px ui-sans-serif,system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(String(i + 1), x + 9, y - 9); ctx.fillStyle = '#e2e8f0'; ctx.fillText(String(i + 1), x + 9, y - 9); }
+      });
+      if (hv >= 0) {
+        const q = single.pts[hv], x = X.sx(q[0]), y = X.sy(q[1]), t = `вершина ${hv + 1}:  x ${q[0].toFixed(2)}  y ${q[1].toFixed(2)}`;
+        ctx.font = 'bold 11px ui-monospace,monospace'; const tw = ctx.measureText(t).width; ctx.fillStyle = 'rgba(0,0,0,0.82)'; ctx.fillRect(x + 12, y + 10, tw + 12, 20); ctx.strokeStyle = '#4cc9ff'; ctx.lineWidth = 1; ctx.strokeRect(x + 12.5, y + 10.5, tw + 12, 20);
+        ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(t, x + 18, y + 20);
       }
     }
     // точки (крепление, дульный срез…)
@@ -3830,20 +3864,22 @@ export default function ShapeBoard(p: Props) {
     if (p.tool !== 'select') { drag.current = { k: 'create', a: snP(w), b: snP(w) }; return; }
     // точки (крепление/дульный срез)
     for (const q of p.points ?? []) if (q.drag && scrDist([q.x, q.y], w) < (q.r ?? 9) + 6) { p.onPointBegin?.(); drag.current = { k: 'pt', id: q.id }; return; }
-    // ручки рамки
-    if (selBox) {
-      for (const h of handles()) if (scrDist([h.x, h.y], w) < 9) {
+    // вершины / рамка (масштаб, поворот) / середины рёбер
+    const hh = hitHandle(w);
+    if (hh) {
+      if (hh.t === 'vert' && single) { p.begin(); drag.current = { k: 'vert', id: single.id, i: hh.i }; return; }
+      if (hh.t === 'edge' && single) { drag.current = { k: 'edge', id: single.id, i: hh.i, a: w, orig: single.pts.map(q => [q[0], q[1]] as Pt), began: false }; return; }
+      if (selBox) {
         p.begin(); const orig = new Map(selShapes.map(s => [s.id, s.pts.map(q => [q[0], q[1]] as Pt)]));
-        if (h.id === 'rot') { const c0: Pt = [(selBox.x0 + selBox.x1) / 2, (selBox.y0 + selBox.y1) / 2]; drag.current = { k: 'rot', c: c0, a0: Math.atan2(w[1] - c0[1], w[0] - c0[0]), orig }; }
-        else {
-          const opp: Pt = [h.id.endsWith('w') ? selBox.x1 : selBox.x0, (h.id.startsWith('n') ? (p.yUp ? selBox.y0 : selBox.y1) : (p.yUp ? selBox.y1 : selBox.y0))];
-          drag.current = { k: 'scale', anchor: opp, orig, b0: { ...selBox }, hx: h.x, hy: h.y };
+        if (hh.t === 'rot') { const c0: Pt = [(selBox.x0 + selBox.x1) / 2, (selBox.y0 + selBox.y1) / 2]; drag.current = { k: 'rot', c: c0, a0: Math.atan2(w[1] - c0[1], w[0] - c0[0]), orig }; return; }
+        if (hh.t === 'box') {
+          const id = hh.id, ux = id.includes('w') ? -1 : id.includes('e') ? 1 : 0, uy = id.startsWith('n') ? (p.yUp ? 1 : -1) : id.startsWith('s') ? (p.yUp ? -1 : 1) : 0;
+          const mx = (selBox.x0 + selBox.x1) / 2, my = (selBox.y0 + selBox.y1) / 2;
+          drag.current = { k: 'scale', anchor: [ux < 0 ? selBox.x1 : ux > 0 ? selBox.x0 : mx, uy > 0 ? selBox.y0 : uy < 0 ? selBox.y1 : my], orig, ex: ux < 0 ? selBox.x0 : ux > 0 ? selBox.x1 : mx, ey: uy > 0 ? selBox.y1 : uy < 0 ? selBox.y0 : my, ux, uy, pad: PAD / view.z };
+          return;
         }
-        return;
       }
     }
-    // вершины
-    if (selShapes.length === 1 && !selShapes[0].locked) { const s = selShapes[0]; for (let i = 0; i < s.pts.length; i++) if (scrDist(s.pts[i], w) < 8) { p.begin(); drag.current = { k: 'vert', id: s.id, i }; return; } }
     const hs = hitShape(w);
     if (hs) {
       const was = p.sel.includes(hs.id);
@@ -3865,7 +3901,8 @@ export default function ShapeBoard(p: Props) {
       if (p.tool !== 'select') { setCursor('crosshair'); return; }
       let cur = 'default';
       for (const q of p.points ?? []) if (q.drag && scrDist([q.x, q.y], w) < (q.r ?? 9) + 6) cur = 'move';
-      if (selBox) for (const h of handles()) if (scrDist([h.x, h.y], w) < 9) cur = h.id === 'rot' ? 'grab' : (h.id === 'nw' || h.id === 'se') ? 'nwse-resize' : 'nesw-resize';
+      const hh = hitHandle(w);
+      if (hh) cur = hh.t === 'vert' ? 'pointer' : hh.t === 'edge' ? 'move' : hh.t === 'rot' ? 'grab' : hh.id === 'n' || hh.id === 's' ? 'ns-resize' : hh.id === 'e' || hh.id === 'w' ? 'ew-resize' : hh.id === 'nw' || hh.id === 'se' ? 'nwse-resize' : 'nesw-resize';
       if (cur === 'default' && hitShape(w)) cur = 'move';
       setCursor(cur); return;
     }
@@ -3880,11 +3917,17 @@ export default function ShapeBoard(p: Props) {
       p.live(s => s.map(sh => { const o = d.orig.get(sh.id); return o ? { ...sh, pts: o.map(q => [q[0] + dx, q[1] + dy] as Pt) } : sh; })); return;
     }
     if (d.k === 'vert') { const q = e.altKey ? w : snP(w); p.live(s => s.map(sh => (sh.id === d.id ? { ...sh, pts: sh.pts.map((v, i) => (i === d.i ? q : v)) } : sh))); return; }
+    if (d.k === 'edge') {
+      let dx = w[0] - d.a[0], dy = w[1] - d.a[1]; if (!d.began) { if (Math.hypot(dx, dy) * view.z < 3) return; d.began = true; P.current.begin(); }
+      if (p.snap && p.grid > 0 && !e.altKey) { dx = snapV(dx, p.grid); dy = snapV(dy, p.grid); }
+      const n = d.orig.length, j = (d.i + 1) % n;
+      p.live(arr => arr.map(sh => (sh.id === d.id ? { ...sh, pts: d.orig.map((v, k) => (k === d.i || k === j ? [v[0] + dx, v[1] + dy] as Pt : v)) } : sh))); return;
+    }
     if (d.k === 'scale') {
-      const q = e.altKey ? w : snP(w); const bw = d.b0.x1 - d.b0.x0 || 1e-6, bh = d.b0.y1 - d.b0.y0 || 1e-6;
-      let sx = (q[0] - d.anchor[0]) / (d.hx - d.anchor[0] || 1e-6), sy = (q[1] - d.anchor[1]) / (d.hy - d.anchor[1] || 1e-6);
-      if (e.shiftKey) { const k = Math.abs(sx) > Math.abs(sy) ? sx : sy; sx = k; sy = k; }
-      void bw; void bh;
+      const q = e.altKey ? [w[0] - d.ux * d.pad, w[1] - d.uy * d.pad] as Pt : snP([w[0] - d.ux * d.pad, w[1] - d.uy * d.pad]);
+      const dn = (a: number, b: number) => { const v = a - b; return Math.abs(v) < 1e-6 ? (v < 0 ? -1e-6 : 1e-6) : v; };
+      let sx = d.ux ? (q[0] - d.anchor[0]) / dn(d.ex, d.anchor[0]) : 1, sy = d.uy ? (q[1] - d.anchor[1]) / dn(d.ey, d.anchor[1]) : 1;
+      if (e.shiftKey && d.ux && d.uy) { const k = Math.abs(sx) > Math.abs(sy) ? sx : sy; sx = k; sy = k; }
       p.live(s => s.map(sh => { const o = d.orig.get(sh.id); return o ? { ...sh, pts: o.map(v => [d.anchor[0] + (v[0] - d.anchor[0]) * sx, d.anchor[1] + (v[1] - d.anchor[1]) * sy] as Pt) } : sh; })); return;
     }
     if (d.k === 'rot') {
@@ -3917,8 +3960,9 @@ export default function ShapeBoard(p: Props) {
     if (p.tool === 'pen') { closePen(); return; }
     if (p.tool !== 'select' || selShapes.length !== 1) return;
     const w = toW(e); const s = selShapes[0]; const tol = 6 / view.z;
-    // двойной клик по вершине — удалить, по ребру — добавить
-    for (let i = 0; i < s.pts.length; i++) if (scrDist(s.pts[i], w) < 8) { if (s.pts.length > 3) { p.begin(); p.live(a => a.map(sh => (sh.id === s.id ? { ...sh, pts: sh.pts.filter((_, k) => k !== i) } : sh))); } return; }
+    // двойной клик: по ○ вершине — удалить, по ◆ середине ребра или по самому ребру — добавить вершину
+    for (let i = 0; i < s.pts.length; i++) if (scrDist(s.pts[i], w) < 9) { if (s.pts.length > 3) { p.begin(); p.live(a => a.map(sh => (sh.id === s.id ? { ...sh, pts: sh.pts.filter((_, k) => k !== i) } : sh))); } return; }
+    if (s.pts.length <= 24) for (let i = 0; i < s.pts.length; i++) { const m = edgeMid(s, i); if (scrDist(m, w) < 8) { p.begin(); p.live(arr => arr.map(sh => { if (sh.id !== s.id) return sh; const np = sh.pts.slice(); np.splice(i + 1, 0, m); return { ...sh, pts: np }; })); return; } }
     for (let i = 0; i < s.pts.length; i++) { const a = s.pts[i], b = s.pts[(i + 1) % s.pts.length]; if (distToSeg(w, a, b) < tol) { p.begin(); p.live(arr => arr.map(sh => { if (sh.id !== s.id) return sh; const np = sh.pts.slice(); np.splice(i + 1, 0, snP(w)); return { ...sh, pts: np }; })); return; } }
   };
 
@@ -3953,13 +3997,21 @@ export default function ShapeBoard(p: Props) {
       <canvas ref={cv} tabIndex={0} style={{ width: size.w, height: size.h, cursor, touchAction: 'none', outline: 'none' }} className="block"
         onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={() => setHover(null)} onWheel={onWheel} onDoubleClick={onDbl} onContextMenu={e => e.preventDefault()} />
       {p.hint && <div className="absolute left-3 top-3 text-[11px] text-slate-500 pointer-events-none max-w-[70%] leading-snug">{p.hint}</div>}
+      {p.tool === 'select' && selShapes.length > 0 && (
+        <div className="absolute left-3 bottom-8 pointer-events-none rounded-lg border border-slate-700 bg-black/70 px-2.5 py-1.5 text-[11px] text-slate-300 leading-relaxed space-y-0.5">
+          {single && <div className="flex items-center gap-1.5"><span className="inline-block w-3 h-3 rounded-full bg-white border border-slate-900" /><b>Вершины</b> ({single.pts.length}) — тяните точку · двойной клик — удалить</div>}
+          {single && single.pts.length <= 24 && <div className="flex items-center gap-1.5"><span className="inline-block w-2.5 h-2.5 rotate-45 bg-[#ffd54a] border border-black/60" /><b>Середина ребра</b> — тяните ребро · двойной клик — добавить вершину</div>}
+          <div className="flex items-center gap-1.5"><span className="inline-block w-3 h-3 bg-[#0b1220] border-2 border-[#4cc9ff]" /><b>Масштаб</b> — квадраты на пунктирной рамке вокруг фигуры (Shift — пропорционально)</div>
+          <div className="flex items-center gap-1.5"><span className="inline-block w-3 h-3 rounded-full bg-[#4cc9ff] border border-white" /><b>Поворот</b> — кружок над рамкой (Shift — шаг 15°)</div>
+        </div>
+      )}
       {hover && <div className="absolute left-3 bottom-2 text-[11px] font-mono text-slate-500 pointer-events-none">x {hover[0].toFixed(2)}  y {hover[1].toFixed(2)} · масштаб ×{view.z.toFixed(1)}</div>}
       <button className="btn absolute right-3 bottom-3 !py-1" onClick={fit} title="0">⌖ Вписать</button>
     </div>
   );
 }
 echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\components\ShipArt.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\ShipArt.tsx ===
 import { EmblemSlot, Engine, Kind, MC, Mount, ShipDoc, ST_COL } from '../types';
 import { docExt, mountIndex } from '../lib/ship';
 import { mountFrac, mountMode, MountMode } from '../lib/classes';
@@ -4087,8 +4139,8 @@ export function ShipThumb({ doc, size = 56 }: { doc: ShipDoc; size?: number }) {
     </svg>
   );
 }
-echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\components\SpriteEditor.tsx ===
+.echo
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\SpriteEditor.tsx ===
 // Режим «Спрайты»: люди, оружие и объекты из игры в виде слоёв-фигур, как в редакторе эмблем. Слои перетаскиваются, выделять можно рамкой и Ctrl/Shift.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SprStore } from '../store';
@@ -4304,8 +4356,8 @@ function ImportSprites({ onClose, onImport }: { onClose: () => void; onImport: (
     </div>
   );
 }
-echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\components\WalkTest.tsx ===
+.echo
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\WalkTest.tsx ===
 import { useEffect, useRef, useState } from 'react';
 import type { ShipDoc } from '../types';
 import { OBJ_BY_KIND, RoomDoc, THEMES, T_VOID, T_DOOR, T_FLOOR, T_LOCK, T_PLAQUE, T_WIN, T_CRATE, boundDoc, numberObjs, roomMove, tileSolid } from '../lib/room';
@@ -4491,8 +4543,8 @@ export default function WalkTest({ room, docs, onClose }: { room: RoomDoc; docs:
     </div>
   );
 }
-echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\data\gameMods.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\data\gameMods.ts ===
 // Модули игры (src/game/data.ts → MODS). Сгенерировано из исходников игры.
 export const GAME_MODS: Record<string, any>[] = [{"id":"w_pulse","name":"Импульсный лазер","slot":"hp","cat":"weapon","price":300,"desc":"Быстрый лазер. Хорош против щитов.","dmg":9,"cd":0.22,"spd":1500,"range":950,"en":3,"dt":"laser","recoil":0,"mass":2},
 {"id":"w_cannon","name":"Автопушка","slot":"hp","cat":"weapon","price":350,"desc":"Скорострельные пули. Хороша против корпуса.","dmg":5,"cd":0.11,"spd":1200,"range":820,"en":0.8,"dt":"kinetic","spread":0.06,"recoil":1.5,"mass":3},
@@ -4529,8 +4581,8 @@ export const GAME_MODS: Record<string, any>[] = [{"id":"w_pulse","name":"Имп�
 {"id":"repair","name":"Ремонтные дроны","slot":"int","cat":"sys","price":600,"desc":"Чинят корпус и модули в полёте.","v":1},
 {"id":"jumpdrive","name":"Прыжковый усилитель","slot":"int","cat":"sys","price":900,"desc":"+10% дальность и скорость прыжка.","v":0.1},
 {"id":"horizon","name":"Щит горизонта событий","slot":"int","cat":"sys","price":150000,"desc":"Единственное, что позволяет пережить вход в Сердце — чёрную дыру.","v":1,"special":true}];
-echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\data\gameRaw.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\data\gameRaw.ts ===
 // Исходные чертежи шахтёров из игры (src/game/ships.ts → RAW). Координаты: x — вправо, y — вперёд.
 // Формат точки модуля: [x, y, направление°, полуугол°]
 type P = [number, number]; type M = [number, number, number, number];
@@ -4553,8 +4605,8 @@ export const GAME_RAW: Record<string, RawShip> = {
   worker4: R([[[-32, -12], [32, -12], [46, -46], [-46, -46]]], [[[-46, 20], [-30, 20], [-30, -28], [-46, -28]], [[-14, 46], [14, 46], [14, -32], [-14, -32]], [[30, 24], [46, 24], [46, -26], [30, -26]]], [[[-45, 23], [-31, 23], [-31, 18], [-45, 18]], [[-12, 49], [12, 49], [12, 43], [-12, 43]], [[31, 27], [45, 27], [45, 22], [31, 22]]], [[-38, -2, 0, 180], [38, -2, 0, 180]], [[0, 6, 0, 180]]),
   worker5: R([[[-48, 42], [48, 42], [54, -50], [-54, -50]]], [[[-14, 48], [-44, 42], [-52, -32], [-14, -20]], [[14, 48], [44, 42], [52, -32], [14, -20]], [[-12, -14], [12, -14], [10, -48], [-10, -48]]], [[[-9, -16], [9, -16], [9, -22], [-9, -22]], [[-4, 50], [4, 50], [4, 46], [-4, 46]]], [[0, 40, 0, 50], [-30, 6, 0, 180]], [[30, 6, 0, 180]]),
 };
-echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\game\emblemBridge.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\game\emblemBridge.ts ===
 // Мост между эмблемами редактора (полигоны в квадрате 100×100, у каждого свой цвет) и текстурами игры.
 import type { ShipDoc } from '../types';
 
@@ -4591,8 +4643,8 @@ export function emblemBitmap(id: string, px = 64): HTMLCanvasElement | null {
   drawEmblemDoc(c.getContext('2d')!, d, px / 2, px / 2, px * 0.94);
   return c;
 }
-echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\game\roomArt.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\game\roomArt.ts ===
 // Отрисовка помещения в 2D (вид сверху) текстурами игры: стены, окна, двери, пол, спрайты объектов.
 import { TS, wallTex, windowTex, doorTex, crateTex, plaqueTex, floorTex, ceilTex, terminalSprite, seatSprite, doorObjSprite, cargoSprite, benchSprite, plantSprite } from './textures';
 import { RoomDoc, RObjKind, THEMES, T_FLOOR, T_WALL, T_WIN, T_CRATE, T_DOOR, T_TECH, T_PLAQUE, T_LOCK, T_VOID, OBJ_BY_KIND, TILE_BY_CODE } from '../lib/room';
@@ -4694,8 +4746,8 @@ export function roomThumb(r: RoomDoc, size: number, emblemKey: string): string {
   const ctx = c.getContext('2d')!; drawRoom(ctx, r, { cell, ox: 0, oy: 0, w: c.width, h: c.height, mode: cell < 5 ? 'plan' : 'tex', emblemKey, objs: cell >= 5, markers: false });
   return c.toDataURL();
 }
-echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\game\textures.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\game\textures.ts ===
 // Процедурные текстуры и спрайты для рейкастера интерьеров (пиксель-арт 64×64, всё рисуется кодом, без внешних картинок).
 // Набор готов к замене из редактора: registerTexture('wall:miner', canvas) подменяет любую текстуру.
 import { EMBLEMS, emblemBitmap, emblemVersion } from './emblemBridge';
@@ -4844,8 +4896,8 @@ export function weaponSprite(accent: string): Cv {
   });
 }
 export function flashSprite(): Cv { return sprite('flash', 24, 24, x => { const g = x.createRadialGradient(12, 12, 1, 12, 12, 12); g.addColorStop(0, 'rgba(255,255,230,1)'); g.addColorStop(0.35, 'rgba(255,220,120,0.9)'); g.addColorStop(1, 'rgba(255,120,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 24, 24); x.fillStyle = '#fff'; x.fillRect(11, 2, 2, 20); x.fillRect(2, 11, 20, 2); }); }
-echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\lib\classes.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\classes.ts ===
 import { ClassDef, ShipDoc } from '../types';
 
 export const BUILTIN_CLASSES: ClassDef[] = [
@@ -4876,8 +4928,8 @@ export function mountFrac(m: { big: boolean; fl?: boolean; sp?: boolean }, mode:
   if (mode === 'flag') return m.fl ? 0.1 : m.big ? 0.06 : 0.035;
   return m.fl || m.big ? 0.15 : 0.085;
 }
-echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\lib\contour.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\contour.ts ===
 // Контур корабля: объединение всех полигонов слоя «Корпус» → внешняя граница (и дыры), с упрощением.
 // Запекается в экспорт при включённой галочке «Сохранить контур» — игре не нужно считать объединение полигонов на лету.
 import polygonClipping from 'polygon-clipping';
@@ -4925,8 +4977,8 @@ export function computeContour(d: Pick<ShipDoc, 'shapes'>, dec = 1, eps = 0.35):
   for (const poly of core) poly.forEach((ring, i) => { if (i === 0) { const f = fix(ring); if (f.length >= 3) coreR.push(f); } });
   return { outline, holes, core: coreR, area: r2(area, 1), perimeter: r2(per, 1) };
 }
-echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\lib\edit.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\edit.ts ===
 import { Engine, Mount, Pt, Shape } from '../types';
 import { applySymShape, mountPartner, shapePartner } from './geom';
 
@@ -5009,8 +5061,8 @@ export function removeVertex(shapes: Shape[], id: string, i: number, pr: Partner
   if (s.pts.length - rm.size < 3) return shapes;
   return shapes.map(x => (x.id === id ? { ...x, pts: x.pts.filter((_, k) => !rm.has(k)) } : x));
 }
-echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\lib\exporter.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\exporter.ts ===
 import { ShipDoc, StatKey, TYPE_RU, ST_RU, Kind } from '../types';
 import { docExt, extOf, finalStats, shipKey, STAT_ORDER } from './ship';
 import { r2 } from './geom';
@@ -5268,8 +5320,8 @@ if (raw) {
   // турели (raw.small / raw.big) и сверхоружие (raw.special) — позиции в том же масштабе k
 }
 // ─── src/server/stations.ts → turretTick(): точки выстрела — raw.small/raw.big вместо окружности st.r*0.7`;
-echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\lib\geom.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\geom.ts ===
 import { Pt, Shape, Mount, Engine } from '../types';
 
 export const uid = () => Math.random().toString(36).slice(2, 9);
@@ -5415,18 +5467,39 @@ export function fitTemplate(tpl: Pt[], x0: number, y0: number, x1: number, y1: n
 
 export const snapV = (v: number, g: number) => (g > 0 ? Math.round(v / g) * g : v);
 export const r2 = (v: number, d = 2) => { const k = Math.pow(10, d); const r = Math.round(v * k) / k; return Object.is(r, -0) ? 0 : r; };
-echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\lib\importAny.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\importAny.ts ===
 // Универсальный разбор файла при импорте: корабли / станции / эмблемы (parseImport) и помещения (parseRooms).
 import type { ShipDoc } from '../types';
-import { parseImport, shipKey } from './ship';
+import { parseImport, parseEmblemsTs, parseGameEmblems, shipKey } from './ship';
 import { RoomDoc, parseRooms } from './room';
 
 export interface Parsed { ships: ShipDoc[]; rooms: RoomDoc[]; notes: string[]; error?: string }
 
 const looksRoom = (j: any): boolean => !!j && typeof j === 'object' && (Array.isArray(j.rows) || j.format === 'forge-room/1' || (Array.isArray(j.tiles) && typeof j.w === 'number') || (j.source && Array.isArray(j.source.rows)));
 
+/** Файл-«пакет» вида <file path="x.ts">```typescript … ```</file> (как ships.txt): разбирается по блокам */
+function splitBundle(t: string): string[] | null {
+  const re = /<file\s+path="[^"]*">\s*(?:```[a-z]*\r?\n)?([\s\S]*?)(?:```\s*)?<\/file>/g; const parts: string[] = []; let m: RegExpExecArray | null;
+  while ((m = re.exec(t))) parts.push(m[1]);
+  return parts.length ? parts : null;
+}
+
 export function parseAny(text: string): Parsed {
+  const bundle = splitBundle(text);
+  if (bundle) {
+    const all = bundle.map(parseAnyOne);
+    const out: Parsed = { ships: all.flatMap(a => a.ships), rooms: all.flatMap(a => a.rooms), notes: [] };
+    const err = all.find(a => a.error && !a.ships.length && !a.rooms.length);
+    if (!out.ships.length && !out.rooms.length) out.error = err?.error ?? 'Не найдено ни кораблей, ни станций, ни эмблем, ни помещений';
+    if (out.ships.length) out.notes.push(`объектов: ${out.ships.length}`);
+    if (out.rooms.length) out.notes.push(`помещений: ${out.rooms.length}`);
+    return out;
+  }
+  return parseAnyOne(text);
+}
+
+function parseAnyOne(text: string): Parsed {
   const out: Parsed = { ships: [], rooms: [], notes: [] }; const t = text.trim();
   if (!t) return { ...out, error: 'Пустой файл' };
   try {
@@ -5443,8 +5516,10 @@ export function parseAny(text: string): Parsed {
       }
     } else {
       if (/\brows\s*:/.test(t)) out.rooms.push(...parseRooms(t));
+      if (/\bE\(\s*\[/.test(t)) out.ships.push(...parseEmblemsTs(t));
+      if (/registerEmblem\(\s*\{/.test(t)) out.ships.push(...parseGameEmblems(t));
       if (/\bR\(\s*\[/.test(t) || /\bconst\s+RAW\b/.test(t)) { try { out.ships.push(...parseImport(t).ships); } catch (e: any) { if (!out.rooms.length) throw e; } }
-      else if (!out.rooms.length) out.ships.push(...parseImport(t).ships);
+      else if (!out.rooms.length && !out.ships.length) out.ships.push(...parseImport(t).ships);
     }
   } catch (e: any) { out.error = String(e?.message || e); }
   if (!out.error && !out.ships.length && !out.rooms.length) out.error = 'Не найдено ни кораблей, ни станций, ни эмблем, ни помещений';
@@ -5462,8 +5537,8 @@ export function mergeParsed(list: Parsed[]): { ships: ShipDoc[]; rooms: RoomDoc[
   }
   return { ships: [...ships.values()], rooms: [...rooms.values()], dup };
 }
-echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\lib\modules.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\modules.ts ===
 // Модули (оружие, инструменты, системы, особые): модель данных, формулы уровней, пресеты из игры, экспорт.
 // Система координат модуля — «в калибрах турели»: (0,0) = ТОЧКА КРЕПЛЕНИЯ (центр поворота), +y = направление ствола (вверх), 1 ед. = радиус основания турели.
 // Игра сама подставляет радиус по размеру корабля, поэтому модуль подстраивается под любой корабль автоматически.
@@ -5582,16 +5657,32 @@ export function newModule(taken: string[] = [], slot: ModSlot = 'hp', cat: ModCa
   };
 }
 
-/** Примеры особых модулей (в игре их нет): камикадзе и рой дронов-шахтёров */
+/** Особый модуль «Беспилотный шахтёр»: ставится в особую точку и превращает САМ КОРАБЛЕК в беспилотного шахтёра (без экипажа) */
+function autoMinerModule(): ModuleDoc {
+  const sh = (name: string, pts: Pt[], color: string): ModShape => ({ id: uid(), name, pts, color });
+  const d = newModule([], 'sp', 'tool'); d.key = 'sp_auto_miner'; d.name = 'Беспилотный шахтёр';
+  d.desc = 'Особый модуль: превращает сам корабль в беспилотного шахтёра. Пилот и экипаж не нужны — корабль сам находит астероиды, добывает руду и, когда трюм полон, отвозит груз на станцию. v — скорость добычи, range — радиус поиска астероидов, yl — выход ресурса. Один на корабль.';
+  d.price = 3200; d.stats = { range: 700, v: 6, en: 4, yl: 0.9, mass: 5 };
+  d.visual = {
+    shapes: [sh('Блок автопилота', rect(-1.3, -1.1, 1.3, 1.1), '#2a3342'), sh('Рамка', rect(-1.0, -0.8, 1.0, 0.8), '#10151e'), sh('Глаз-сканер', circle(0.45, 14, 0, 0), '#22e0d0'),
+      sh('Зрачок', circle(0.18, 10, 0, 0), '#04302c'), sh('Штанга антенны', rect(-0.1, 1.1, 0.1, 2.2), '#8aa0b8'), sh('Антенна', [[0, 3.0], [0.55, 2.2], [-0.55, 2.2]], '#6af0ff'), sh('Индикатор', circle(0.2, 8, 0.85, -0.65), '#7dff9a')],
+    muzzle: [0, 3.0], proj: { kind: 'none', color: '#6af0ff', len: 0, width: 0, trail: false, flash: '#6af0ff' },
+  };
+  return d;
+}
+
+/** Примеры особых модулей (в игре их нет): камикадзе и беспилотный шахтёр */
 function specialExamples(): ModuleDoc[] {
   const k = newModule([], 'sp', 'weapon'); k.key = 'sp_kamikaze'; k.name = 'Модуль-камикадзе'; k.desc = 'Особый модуль: корабль идёт на таран и взрывается. dmg — урон взрыва, range — радиус взрыва, spd — скорость разгона. Один на корабль.';
   k.dt = 'explosive'; k.price = 2500; k.stats = { dmg: 1400, cd: 1, spd: 900, range: 140, en: 0, mass: 6 };
   const sh = (name: string, pts: Pt[], color: string): ModShape => ({ id: uid(), name, pts, color });
   k.visual = { shapes: [sh('Основание', circle(1.3, 16), '#10141c'), sh('Боеголовка', [[-0.9, 0], [0.9, 0], [0.6, 1.8], [0, 3.2], [-0.6, 1.8]], '#ff5a3a'), sh('Полоса', rect(-0.9, 0.3, 0.9, 0.7), '#ffd24a')], muzzle: [0, 3.2], proj: { kind: 'none', color: '#ffa040', len: 0, width: 0, trail: false, flash: '#ffd24a' } };
-  const d = newModule([], 'sp', 'tool'); d.key = 'sp_miner_drones'; d.name = 'Рой дронов-шахтёров'; d.desc = 'Особый модуль: беспилотные шахтёры добывают сами. v — скорость добычи, range — радиус работы дронов. Один на корабль.';
-  d.price = 3200; d.stats = { range: 700, v: 6, en: 4, yl: 0.9, mass: 5 };
-  d.visual = { shapes: [sh('Ангар', rect(-1.4, -1.2, 1.4, 1.2), '#2a3342'), sh('Люк', rect(-0.8, 0.1, 0.8, 0.9), '#0a0d12'), sh('Огонёк', circle(0.3, 10, 1, -0.7), '#22e0d0'), sh('Дрон', [[0, 2.4], [0.5, 1.6], [-0.5, 1.6]], '#6af0ff')], muzzle: [0, 2.4], proj: { kind: 'none', color: '#6af0ff', len: 0, width: 0, trail: false, flash: '#6af0ff' } };
-  return [k, d];
+  return [k, autoMinerModule()];
+}
+
+/** Миграция старых сохранений: «Рой дронов-шахтёров» заменяется на «Беспилотный шахтёр» (id сохраняется) */
+export function migrateModules(mods: ModuleDoc[]): ModuleDoc[] {
+  return mods.map(m => (m.key === 'sp_miner_drones' ? { ...autoMinerModule(), id: m.id } : m));
 }
 
 export function presetModules(): ModuleDoc[] {
@@ -5646,7 +5737,7 @@ export function validateModule(m: ModuleDoc, all: ModuleDoc[]): ModIssue[] {
     if (!m.dt) w('Не задан тип урона (laser / kinetic / explosive / plasma).');
   }
   if (m.cat === 'tool' && (!m.stats.range || !m.stats.v)) w('Инструменту нужны дальность (range) и мощность (v).');
-  if (m.slot === 'sp') { i('Особый модуль: на корабль — только один (инструмент K в редакторе кораблей). В игре нужна логика под него — см. PATCHES.txt.'); if (!m.unique) w('Особый модуль должен быть «unique» (один на корабль).'); }
+  if (m.slot === 'sp') { i('Особый модуль: на корабль — только один (инструмент K в редакторе кораблей). Логика особого модуля пишется в игре отдельно (камикадзе, «Беспилотный шахтёр» и т.д.) — см. PATCHES.txt, раздел «Особый модуль».'); if (!m.unique) w('Особый модуль должен быть «unique» (один на корабль).'); }
   if (m.cat === 'sys' && m.slot !== 'int' && m.slot !== 'sp') w('Системный модуль обычно ставится в корпусный слот (int).');
   if (m.cat !== 'sys' && m.slot === 'int') w('Оружие/инструмент в корпусный слот (int) не ставятся.');
   const near = (p: Pt) => Math.abs(p[0]) < 0.001 && Math.abs(p[1]) < 0.001;
@@ -5691,8 +5782,8 @@ export function parseModulesJson(text: string): ModuleDoc[] {
   const j = JSON.parse(text); const arr: any[] = Array.isArray(j) ? j : j.modules ?? (j.visual ? [j] : []);
   return arr.filter(x => x && x.key && x.visual).map(x => ({ ...clone(x), id: uid() } as ModuleDoc));
 }
-echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\lib\room.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\room.ts ===
 // Помещения: модель данных, плитки и объекты игры, импорт/экспорт RoomDef, автогенерация по кораблю, проверка, коллизии.
 import type { ShipDoc } from '../types';
 import { uid } from './geom';
@@ -6114,9 +6205,9 @@ export function shapeFromShip(r: RoomDoc, ship: ShipDoc, cells = 26): RoomDoc {
   const out = wallAround({ ...r, w, h, tiles, floor, objs: [], spawn: [w / 2, mid + 0.5], hatch: [3.5, mid + 0.5] });
   return out;
 }
-echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\lib\ship.ts ===
-import { ClassDef, Cls, Engine, EmblemSlot, Kind, Mount, Pt, Shape, ShipDoc, StatKey, TYPE_HULL0, TYPE_LIST, TYPE_RU } from '../types';
+.echo
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\ship.ts ===
+import { EMB_MAX_POLYS, EMB_MAX_VERTS, ClassDef, Cls, Engine, EmblemSlot, Kind, Mount, Pt, Shape, ShipDoc, StatKey, TYPE_HULL0, TYPE_LIST, TYPE_RU } from '../types';
 import { GAME_RAW, RawShip } from '../data/gameRaw';
 import { uid } from './geom';
 import { BUILTIN_CLASSES, getClass } from './classes';
@@ -6368,9 +6459,10 @@ export function parseImport(text: string): ImportResult {
   if (m) { body = t.slice(m.index + m[0].length); const end = body.search(/\n\};/); if (end >= 0) body = body.slice(0, end); }
   body = body.replace(/^\s*\/\/.*$/gm, '');
   const R = (hull: any, core: any, win: any, small: any, huge: any = [], eng: any = [], fl: any = [], emb: any = null, sp: any = []) => ({ hull, core, win, small: small || [], huge, eng, fl, emb, sp });
+  const E = (polys: any) => ({ __emb: polys });
   // eslint-disable-next-line no-new-func
-  const obj = new Function('R', `return ({${body}\n})`)(R) as Record<string, any>;
-  const ships = Object.keys(obj).map(k => docFromRaw(k, obj[k]));
+  const obj = new Function('R', 'E', `return ({${body}\n})`)(R, E) as Record<string, any>;
+  const ships = Object.keys(obj).filter(k => obj[k] && !Array.isArray(obj[k]) && !obj[k].__emb).map(k => docFromRaw(k, obj[k]));
   if (!ships.length) throw new Error('Не найдено ни одного корабля');
   return { ships, note: `TS: загружено кораблей — ${ships.length}` };
 }
@@ -6392,8 +6484,62 @@ function jsonToDoc(j: any): ShipDoc {
   if (KEY_RE.test(key)) { if (key !== autoKey(d)) d.key = key; else delete d.key; }
   return d;
 }
-echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\lib\sprite.ts ===
+
+/* ---------- импорт эмблем: «emb_xxx: E([['#цвет', [[x, y], …]], …])» ---------- */
+/** Находит в тексте все записи E([...]). Координаты — как в экспорте редактора: квадрат 100×100, x вправо, y ВВЕРХ (без отражения). */
+export function parseEmblemsTs(text: string): ShipDoc[] {
+  const out: ShipDoc[] = [];
+  const re = /(?:\/\/[^\n]*Эмблема\s*«([^»]*)»[^\n]*\n\s*)?([A-Za-z_$][A-Za-z0-9_$]*)\s*:\s*E\(/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    let i = re.lastIndex, depth = 1;
+    while (i < text.length && depth > 0) { const c = text[i++]; if (c === '(') depth++; else if (c === ')') depth--; }
+    if (depth !== 0) continue;
+    const inner = text.slice(re.lastIndex, i - 1);
+    let polys: any;
+    // eslint-disable-next-line no-new-func
+    try { polys = new Function(`return (${inner})`)(); } catch { continue; }
+    if (!Array.isArray(polys)) continue;
+    const list = polys.filter((q: any) => Array.isArray(q) && Array.isArray(q[1]) && q[1].length >= 3).slice(0, EMB_MAX_POLYS)
+      .map((q: any) => [String(q[0] || '#ffffff'), (q[1] as any[]).slice(0, EMB_MAX_VERTS).map(v => [Number(v[0]) || 0, Number(v[1]) || 0] as Pt)] as [string, Pt[]]);
+    const key = m[2];
+    out.push(emb(key, m[1] || key.replace(/^emb_/, ''), 'Импортированная эмблема.', list));
+    re.lastIndex = i;
+  }
+  return out;
+}
+
+/* ---------- импорт эмблем из кода ИГРЫ: registerEmblem({ id, name, shapes: [...] }) ----------
+ * В игре эмблема лежит в квадрате −1…1 и рисуется на canvas, где ось Y смотрит ВНИЗ.
+ * В редакторе квадрат 100×100 (±50), ось Y смотрит ВВЕРХ → при переносе Y обязательно инвертируется, масштаб ×50. */
+export function parseGameEmblems(text: string): ShipDoc[] {
+  const out: ShipDoc[] = []; const re = /registerEmblem\(\s*\{/g; let m: RegExpExecArray | null;
+  const K = 50, f = (v: number) => Math.round(v * K * 10) / 10, ngon = (cx: number, cy: number, r: number, n: number, rot = 0): Pt[] => Array.from({ length: n }, (_, i) => { const a = rot + (Math.PI * 2 * i) / n; return [f(cx + Math.cos(a) * r), f(-(cy + Math.sin(a) * r))] as Pt; });
+  while ((m = re.exec(text))) {
+    const start = m.index + m[0].length - 1; let i = start + 1, depth = 1;
+    while (i < text.length && depth > 0) { const c = text[i++]; if (c === '{') depth++; else if (c === '}') depth--; }
+    if (depth !== 0) continue;
+    let e: any; // eslint-disable-next-line no-new-func
+    try { e = new Function('TEST_EMBLEM', `return (${text.slice(start, i)})`)('test'); } catch { continue; }
+    if (!e || !Array.isArray(e.shapes) || typeof e.id !== 'string') continue;
+    const polys: [string, Pt[]][] = [];
+    if (e.bg) polys.push([e.bg, [[-50, 50], [50, 50], [50, -50], [-50, -50]]]);
+    for (const s of e.shapes) {
+      if (polys.length >= EMB_MAX_POLYS) break;
+      if (s.t === 'poly' && Array.isArray(s.pts)) polys.push([s.c, (s.pts as number[][]).slice(0, EMB_MAX_VERTS).map(p => [f(p[0]), f(-p[1])] as Pt)]);
+      else if (s.t === 'circle' || s.t === 'ring') polys.push([s.c, ngon(s.x, s.y, s.r, EMB_MAX_VERTS)]);
+      else if (s.t === 'star') { const n = Math.max(3, Math.min(6, s.n || 5)); polys.push([s.c, Array.from({ length: n * 2 }, (_, k) => { const a = ((s.rot || 0) * Math.PI) / 180 - Math.PI / 2 + (Math.PI * k) / n, r = k % 2 ? s.r * 0.45 : s.r; return [f(s.x + Math.cos(a) * r), f(-(s.y + Math.sin(a) * r))] as Pt; }).slice(0, EMB_MAX_VERTS)]); }
+      else if (s.t === 'rect') {
+        const a = ((s.rot || 0) * Math.PI) / 180, co = Math.cos(a), si = Math.sin(a), hw = s.w / 2, hh = s.h / 2;
+        polys.push([s.c, ([[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]] as Pt[]).map(([x, y]) => [f(s.x + x * co - y * si), f(-(s.y + x * si + y * co))] as Pt)]);
+      }
+    }
+    if (polys.length) out.push(emb(String(e.id).replace(/[^A-Za-z0-9_$]/g, '_'), String(e.name || e.id), 'Импортирована из кода игры (ось Y инвертирована: в игре вниз, в редакторе вверх).', polys));
+  }
+  return out;
+}
+.echo
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\sprite.ts ===
 // Спрайты (люди, оружие от первого лица, объекты интерьера): фигуры + цвета, как в редакторе эмблем.
 // Пресеты «снимаются» с кода игры: рисующие функции прогоняются с записью прямоугольников R(...), каждый становится фигурой-слоем.
 import type { Pt } from '../types';
@@ -6480,8 +6626,8 @@ export function parseSpritesJson(text: string): SpriteDoc[] {
   const j = JSON.parse(text); const arr: any[] = Array.isArray(j) ? j : j.sprites ?? (j.shapes ? [j] : []);
   return arr.filter(x => x && Array.isArray(x.shapes) && x.w && x.h).map(x => ({ ...JSON.parse(JSON.stringify(x)), id: uid() } as SpriteDoc));
 }
-echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\lib\station.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\station.ts ===
 import { Mount, Pt, Shape, ShipDoc, StKind, ST_KINDS, ST_RU } from '../types';
 import { uid } from './geom';
 
@@ -6568,8 +6714,8 @@ export function newStationDoc(k: StKind, l: number): ShipDoc {
   };
 }
 export const presetStations = (): ShipDoc[] => ST_KINDS.flatMap(k => [1, 2, 3].map(l => newStationDoc(k, l)));
-echo ..
-=== C:\Users\DSIML\Desktop\redd\src\editor\lib\validate.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\validate.ts ===
 import { EMB_MAX_POLYS, EMB_MAX_VERTS, ShipDoc, ST_RU } from '../types';
 import { docExt, extOf, mountRank, shipKey } from './ship';
 import { bbox, dist, distToSeg, mountPartner, pointInPoly, polyArea, selfIntersects, shapePartner } from './geom';
@@ -6611,7 +6757,7 @@ function validateShip(d: ShipDoc): Issue[] {
   if (!d.mounts.length) out.push({ level: 'err', text: 'Нет ни одной точки модуля (зелёной/фиолетовой/золотой). hardpoints = 0.' });
   const nSp = d.mounts.filter(m => m.sp).length;
   if (nSp > 1) out.push({ level: 'err', text: `Особых модулей: ${nSp} — на корабль можно поставить только один (бирюзовая точка, инструмент K).` });
-  if (nSp && d.mounts.length === nSp) out.push({ level: 'info', text: 'На корабле только особый модуль — это корабль-камикадзе / беспилотник без обычного вооружения. Убедитесь, что в игре под него есть логика (см. PATCHES.txt, раздел «Особый модуль»).' });
+  if (nSp && d.mounts.length === nSp) out.push({ level: 'info', text: 'На корабле только особый модуль — это корабль-камикадзе или беспилотный шахтёр (корабль сам по себе, без обычного вооружения). Убедитесь, что в игре под него есть логика (см. PATCHES.txt, раздел «Особый модуль»).' });
   if (!d.mounts.some(m => !m.big && !m.sp) && !nSp) out.push({ level: 'warn', text: 'Нет ни одного малого (зелёного) модуля.' });
   common(d, out);
 
@@ -6716,12 +6862,12 @@ export function validateAll(docs: ShipDoc[]): LibRow[] {
     return { doc, issues, errs: issues.filter(i => i.level === 'err').length, warns: issues.filter(i => i.level === 'warn').length };
   });
 }
-echo ..
-=== C:\Users\DSIML\Desktop\redd\src\utils\cn.ts ===
+.echo
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\utils\cn.ts ===
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
-echo ..
+.echo
