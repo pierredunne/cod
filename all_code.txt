@@ -1,15 +1,11 @@
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\vite-env.d.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\vite-env.d.ts ===
 /// <reference types="vite/client" />
 
-
-
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\App.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\App.tsx ===
 import Game from "@/components/App";
 export default function App() { return <Game />; }
 
-
-
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\main.tsx ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\main.tsx ===
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
@@ -21,16 +17,12 @@ createRoot(document.getElementById("root")!).render(
   </StrictMode>
 );
 
-
-
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\index.css ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\index.css ===
 @import "tailwindcss";
 
 html, body, #root { height: 100%; margin: 0; background: #000; color: #e2e8f0; overflow: hidden; }
 
-
-
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\client\fps.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\client\fps.ts ===
 // Рейкастинг интерьера v2: текстурированные стены, пол и потолок (floor-casting), двери, окна с видом на космос,
 // таблички с эмблемами, спрайты людей/мебели/терминалов и модель оружия от первого лица.
 // Оптимизации: небо кэшируется, звёзды хранятся по азимуту, пиксели квадратные (разрешение подстраивается под экран),
@@ -41,7 +33,7 @@ import { astNear } from '@/game/galaxy';
 import { angn, ORE_COLOR, LVL_COL } from '@/game/data';
 import { emblemOf, TEST_EMBLEM } from '@/game/emblem';
 import { drawShip, drawStar, drawPlanet, drawStation, drawDerelict, drawAsteroid } from './render';
-import { TS, wallTex, windowTex, doorTex, crateTex, plaqueTex, floorTex, ceilTex, humanSprite, terminalSprite, seatSprite, doorObjSprite, cargoSprite, benchSprite, plantSprite, weaponSprite, flashSprite } from './textures';
+import { TS, wallTex, windowTex, doorTex, crateTex, plaqueTex, floorTex, ceilTex, humanSprite, corpseSprite, terminalSprite, seatSprite, doorObjSprite, cargoSprite, benchSprite, plantSprite, weaponSprite, flashSprite } from './textures';
 const RW = 480; let RH = 270;
 let off: HTMLCanvasElement | null = null, oc: CanvasRenderingContext2D, sky: HTMLCanvasElement | null = null, sc: CanvasRenderingContext2D;
 let fbuf: HTMLCanvasElement | null = null, fx: CanvasRenderingContext2D, fimg: ImageData | null = null, f32: Uint32Array | null = null;
@@ -59,7 +51,7 @@ const colHex = (c: [number, number, number]) => c;
 function roomEmblem(gc: GameClient, room: Room): string {
   if (room.emblem) return room.emblem; const me: any = gc.me; const dk = String(me?.docked || '');
   if (me?.hall === -1 && dk.startsWith('st:')) { const st = gc.sd?.stations.find(q => q.id === dk); const e = st ? emblemOf(st.owner) : ''; if (e) return e; }
-  const own = gc.ownShip(); const inf = own ? gc.infos.get(own.id) : null; const e = inf ? emblemOf(inf.fac === 'player' ? 'pf:' + gc.name : inf.fac) : ''; return e || TEST_EMBLEM;
+  const own = gc.ownShip(); const inf = own ? gc.infos.get(own.id) : null; const e = inf ? emblemOf(inf.fac === 'player' ? 'pf:' + (inf.owner || gc.name) : inf.fac) : ''; return e || TEST_EMBLEM;
 }
 export function drawFps(gc: GameClient, ctx: CanvasRenderingContext2D, W: number, H: number, now: number) {
   const room: Room | null = gc.curRoom(); if (!room || !gc.me) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); return; }
@@ -128,11 +120,12 @@ export function drawFps(gc: GameClient, ctx: CanvasRenderingContext2D, W: number
     for (const c of winCols) { oc.drawImage(wint, c.tx, 0, 1, TS, c.x, c.y0, 1, c.lh); oc.fillStyle = shadeCols[c.lv]; oc.fillRect(c.x, c.y0, 1, c.lh); }
   }
   // --- спрайты (тот же масштаб, что у стен)
-  interface Spr { x: number; y: number; k: string; label?: string; col?: string; d: number; seatOcc?: string; step?: number }
+  interface Spr { x: number; y: number; k: string; label?: string; col?: string; d: number; seatOcc?: string; step?: number; hp?: number; mhp?: number; fire?: boolean; vr?: number }
   const spr: Spr[] = []; const seated: Record<number, string> = {}; for (const q of gc.room.pl) if (q[1] < 0) seated[q[4]] = q[0];
   for (const o of room.objs) spr.push({ x: o.x, y: o.y, k: o.k, d: 0, seatOcc: seated[o.i] });
-  for (const q of gc.room.pl) if (q[1] >= 0) spr.push({ x: q[1], y: q[2], k: 'player', label: q[0], col: hc(q[0]), d: 0, step: ((now / 220) | 0) & 1 });
-  for (const c of gc.room.crew) spr.push({ x: c[1], y: c[2], k: 'crew', col: '#d04040', d: 0, label: undefined, step: ((now / 240 + c[0]) | 0) & 1 });
+  for (const q of gc.room.pl) if (q[1] >= 0) spr.push({ x: q[1], y: q[2], k: 'player', label: q[0], col: hc(q[0]), d: 0, step: ((now / 220) | 0) & 1, hp: q[4], mhp: 100 });
+  for (const q of gc.room.dead || []) spr.push({ x: q[0], y: q[1], k: 'corpse', d: 0, vr: q[3] });
+  for (const c of gc.room.crew) spr.push({ x: c[1], y: c[2], k: 'crew', col: '#d04040', d: 0, label: undefined, step: c[7] ? ((now / 200 + c[0]) | 0) & 1 : 0, hp: c[4], mhp: c[5] || c[4], fire: !!c[6] });
   for (const s of spr) s.d = (s.x - px) ** 2 + (s.y - py) ** 2; spr.sort((a, b) => b.d - a.d);
   const det = 1 / (plx * dy - dx * ply); const tgt = gc.walkTarget();
   for (const s of spr) {
@@ -146,6 +139,7 @@ export function drawFps(gc: GameClient, ctx: CanvasRenderingContext2D, W: number
       case 'trade': case 'quest': case 'serv': im = terminalSprite(s.k); wUnits = 0.7; hUnits = 1.0; break;
       case 'bench': im = benchSprite(); wUnits = 1.1; hUnits = 0.5; break;
       case 'plant': im = plantSprite(); wUnits = 0.5; hUnits = 0.85; break;
+      case 'corpse': im = corpseSprite(s.vr || 0); wUnits = 0.95; hUnits = 0.42; break;
       case 'player': case 'crew': im = humanSprite(s.col!, s.k as 'player' | 'crew', s.step || 0); wUnits = 0.52; hUnits = 1.02; break;
     }
     if (!im) continue; const dw = wUnits * u, dh = hUnits * u, x0 = scx - dw / 2, y0 = ground - dh - lift * u; const lvS = Math.max(0.35, Math.min(1.05, 1.6 / (1 + ty * 0.35)));
@@ -154,6 +148,12 @@ export function drawFps(gc: GameClient, ctx: CanvasRenderingContext2D, W: number
     const flush = (b: number) => { if (a < 0) return; const sxp = ((a - x0) / dw) * im!.width, swp = ((b + 1 - a) / dw) * im!.width; oc.drawImage(im!, sxp, 0, swp, im!.height, a, y0, b + 1 - a, dh); a = -1; };
     for (let c = c0; c <= c1; c++) { if (ty < zb[c] + 0.02) { if (a < 0) a = c; } else flush(c - 1); } flush(c1);
     oc.fillStyle = `rgba(0,0,0,${(1 - lvS) * 0.8})`; if (lvS < 0.98) { oc.globalCompositeOperation = 'source-atop'; } oc.globalCompositeOperation = 'source-over';
+    if (s.fire && s.k === 'crew') { const fx0 = scx + dw * 0.34, fy0 = y0 + dh * 0.46, rr = Math.max(2, dw * 0.2); const g = oc.createRadialGradient(fx0, fy0, 0, fx0, fy0, rr); g.addColorStop(0, 'rgba(255,240,170,0.95)'); g.addColorStop(1, 'rgba(255,120,30,0)'); oc.fillStyle = g; oc.beginPath(); oc.arc(fx0, fy0, rr, 0, 6.283); oc.fill(); }
+    if (s.hp !== undefined && s.mhp && (s.k === 'crew' || s.k === 'player') && ty < zb[Math.max(0, Math.min(RW - 1, Math.round(scx)))] + 0.02) { // полоска здоровья над головой: цвет от зелёного к красному
+      const fr = Math.max(0, Math.min(1, s.hp / s.mhp)), bw = Math.max(14, dw * 1.05), bh = Math.max(2.5, u * 0.09), bx = scx - bw / 2, by = y0 - bh - (s.label ? 11 : 3);
+      oc.fillStyle = 'rgba(0,0,0,0.85)'; oc.fillRect(bx - 1, by - 1, bw + 2, bh + 2); oc.fillStyle = '#3a0c0c'; oc.fillRect(bx, by, bw, bh);
+      oc.fillStyle = fr > 0.6 ? '#46e06a' : fr > 0.3 ? '#f0c030' : '#ff3a3a'; oc.fillRect(bx, by, bw * fr, bh); oc.fillStyle = 'rgba(255,255,255,0.35)'; oc.fillRect(bx, by, bw * fr, Math.max(1, bh * 0.3));
+    }
     if ((s.k === 'player') && s.label) { oc.fillStyle = '#fff'; oc.font = '9px monospace'; oc.textAlign = 'center'; oc.fillText(s.label, scx, y0 - 2); }
     if ((s.k === 'helm' || s.k === 'gun' || s.k === 'pass') && s.seatOcc) { const hm = humanSprite(hc(s.seatOcc), 'player', 0); oc.drawImage(hm, scx - dw * 0.22, y0 - dh * 0.1, dw * 0.44, dh * 0.62); }
     if (hl) { oc.strokeStyle = '#ffd24a'; oc.lineWidth = 1; oc.strokeRect(scx - u * 0.45, ground - 1.4 * u, u * 0.9, 1.4 * u); }
@@ -208,7 +208,7 @@ function buildSky(gc: GameClient, sp: { x: number; y: number; a: number }, H0: n
   sc.setTransform(1, 0, 0, 1, 0, 0);
 }
 .
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\client\fx.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\client\fx.ts ===
 // Экранные эффекты: старт игры (выход из гиперпространства), прибытие, взлёт со станции, зарядка прыжка
 import { GameClient } from './gc';
 import { JUMP_SPOOL } from '@/game/data';
@@ -259,9 +259,9 @@ export function drawFx(gc: GameClient, ctx: CanvasRenderingContext2D, W: number,
   if (me.jump && me.jump[0] === 'transit') { const el = me.tm - me.jump[3] + (now - gc.lastSnapAt) / 1000; if (el < 0.5) flash(ctx, W, H, (0.5 - el) * 1.6, '200,230,255'); }
 }
 .
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\client\gc.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\client\gc.ts ===
 // Клиентское ядро: соединение, состояние мира, ввод, команды
-import { EMBLEM_OF } from '@/game/emblem';
+import { EMBLEM_OF, PLAYER_EMBLEM, TEST_EMBLEM } from '@/game/emblem';
 import '@/game/models';
 import { astNear, Galaxy, genSystem, SystemData, starLight, applyDebris, Collision, syncStation, markPlanetDead, StationLite, moveAst } from '@/game/galaxy';
 import { KIND_RU, PROLE_RU, planetRole, planetProducts, stHullMax, stShieldMax } from '@/game/stbase';
@@ -355,7 +355,7 @@ export class GameClient {
     if (m.sall) for (const r of m.sall) A(r, true);
     if (m.stn && this.sd) for (const q of m.stn) { const l = g.systems[this.sd.id].stations[q[0]]; if (!l && !q[11]) continue; A([this.sd.id, q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[9], q[10], q[11], q[12], q[14], q[13], q[15]], false); if (l) (l as any).df = q[16]; const st = this.sd.stations[q[0]]; if (st) st.df = q[16]; }
     if (m.dp) for (const id of m.dp) if (!g.deadPl.has(id)) markPlanetDead(g, id);
-    if (m.pfs) { this.pfs = m.pfs; for (const f of m.pfs) { ORG[f.id] = { id: f.id, name: f.name, color: f.color, kind: 'faction', focus: '', quests: [], enemies: ['f_iro'] } as any; EMBLEM_OF[f.id] = f.emblem || 'test'; } }
+    if (m.pfs) { this.pfs = m.pfs; for (const f of m.pfs) { ORG[f.id] = { id: f.id, name: f.name, color: f.color, kind: 'faction', focus: '', quests: [], enemies: ['f_iro'] } as any; EMBLEM_OF[f.id] = f.emblem || 'test'; } PLAYER_EMBLEM.id = EMBLEM_OF['pf:' + this.name] || TEST_EMBLEM; }
     if (m.pol) g.pol = m.pol;
   }
   /** Режим V (удерживать): информация об объекте под курсором (корабль, станция, астероид, планета…) */
@@ -425,6 +425,7 @@ export class GameClient {
       else if (o.d < 900 && (i.owner === this.name || i.kind === 'rock' || (i.role === 'derelict' && i.kind === 'ship'))) out.push({ label: `🪢 Взять на буксир: ${i.name}`, run: () => this.cmd('tow', { id: o.id }) });
       if (o.s.link === own.id && o.d < 900) out.push({ label: `📦 Груз/абордаж с ${i.name}`, run: () => { this.cmd('board', { id: o.id }); } });
     }
+    if (me.link && me.link[1] === 'hook') out.push({ label: me.link[2] ? '⏹ Остановить лебёдку' : `🪝 Притянуть цель (R)${me.link[4] ? ` — тяга ${me.link[4]} м/с` : ''}`, run: () => this.cmd('pull') });
     if (me.link) out.push({ label: '✂ Отцепить крюк / трос', run: () => this.cmd('release') });
     return out;
   }
@@ -457,9 +458,10 @@ export class GameClient {
 const STAR_NAMES: Record<string, string> = { yellow: 'Жёлтый карлик', red: 'Красный карлик', blue: 'Голубой гигант', white: 'Белый карлик', binary: 'Двойная звезда', neutron: 'Нейтронная звезда', remnant: 'Остаток сверхновой', blackhole: 'Чёрная дыра', bh_final: 'Сердце — чёрная дыра' };
 export const modName = (id: string) => MODS[id]?.name || id;
 .
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\client\render.ts ===
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\client\render.ts ===
 // 2D-рендер космоса: звёзды, планеты, корабли, эффекты, миникарта
 import { drawEmblem, emblemOf } from '@/game/emblem';
+import { minerLayout, flagshipLayout } from '@/game/ships';
 import { GameClient, CShip } from './gc';
 import { angn } from '@/game/data';
 import { astNear, STAR_KINDS, hash, StarObj } from '@/game/galaxy';
@@ -474,6 +476,18 @@ const shadeC: Record<string, string> = {};
 function shade(hex: string, k: number) { const key = hex + k; if (shadeC[key]) return shadeC[key]; const n = parseInt(hex.slice(1), 16); const r = Math.round(((n >> 16) & 255) * k), g = Math.round(((n >> 8) & 255) * k), b = Math.round((n & 255) * k); return (shadeC[key] = `rgb(${r},${g},${b})`); }
 const hexA = (hex: string, a: number) => { const n = parseInt(hex.slice(1), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
 const WCOL: Record<string, string> = { f_cannon: '#ffb04a', f_rail: '#9ad8ff', f_drill: '#ffb84a', h_laser: '#ff4a4a', h_cannon: '#d6d6d6', h_rail: '#6ab8ff', h_drill: '#ffb84a', h_mlaser: '#ff8a4a', w_pulse: '#ff6a6a', w_cannon: '#c8c8c8', w_plasma: '#6aff8a', w_missile: '#ffa040', w_rail: '#7ac8ff', t_drill: '#ffb84a', t_mlaser: '#ff8a4a', t_grapple: '#aaaaaa', t_scanner: '#6af0ff' };
+/** Эмблема фракции/владельца корабля (пусто — у рейдеров, независимых и метеоритов) */
+export function shipEmblemId(i: any): string {
+  if (!i || i.kind === 'rock') return ''; if (i.fac === 'pirate' || i.fac === 'indep') return '';
+  if (!i.fac || i.fac === 'player') return i.owner ? emblemOf('pf:' + i.owner) : ''; return emblemOf(i.fac);
+}
+/** Рисует эмблему на корпусе в месте, заданном чертежом (x вперёд, y вправо, в долях радиуса). Контекст — в системе координат корабля. */
+function drawHullEmblem(ctx: CanvasRenderingContext2D, i: any, r: number) {
+  const id = shipEmblemId(i); if (!id) return;
+  const pl = i.type === 'flagship' ? flagshipLayout().emb : i.type === 'miner' ? minerLayout(i.cls || 'mixed', i.tier).emb : { x: -0.08, y: 0, s: 0.42, rot: 0 };
+  const px = pl.s * r; if (px < 4) return; ctx.save(); ctx.translate(pl.x * r, pl.y * r); ctx.rotate(pl.rot + Math.PI / 2); // «верх» эмблемы смотрит на нос
+  ctx.globalAlpha *= 0.93; drawEmblem(ctx, id, 0, 0, px); ctx.restore();
+}
 export function drawShip(gc: GameClient, ctx: CanvasRenderingContext2D, s: CShip, i: any, x: number, y: number, a: number, now: number, light: any) {
   const r = i.r, own = gc.me && s.id === gc.me.shipId; const col = own ? '#9fe8ff' : gc.relColor(s.id); const fl = s.fl; const dim = fl & 128 ? 0.55 : 1;
   ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.globalAlpha = dim;
@@ -486,6 +500,7 @@ export function drawShip(gc: GameClient, ctx: CanvasRenderingContext2D, s: CShip
     if (light && light.k > 0.02) { const g = ctx.createLinearGradient(Math.cos(light.ang - a) * r, Math.sin(light.ang - a) * r, -Math.cos(light.ang - a) * r, -Math.sin(light.ang - a) * r); g.addColorStop(0, hexA(light.color, Math.min(0.9, light.k))); g.addColorStop(0.7, hexA(light.color, 0)); ctx.fillStyle = g; ctx.fill(); }
     ctx.fillStyle = hexA(col, 0.35); if (i.type === 'cargo') { for (let k = -2; k <= 1; k++) ctx.fillRect(k * r * 0.4 - r * 0.15, -r * 0.45, r * 0.3, r * 0.9); } else { ctx.beginPath(); ctx.arc(r * 0.2, 0, r * 0.18, 0, 6.283); ctx.fill(); }
   }
+  drawHullEmblem(ctx, i, r);
   mts.forEach((m, k) => {
     const id = (i.hp || [])[k], big = m.big; ctx.save(); ctx.translate(m.x * r, m.y * r); const rr = Math.max(2.2, r * (m.fl ? 0.1 : big ? (i.type === 'flagship' ? 0.06 : 0.19) : (i.type === 'flagship' ? 0.035 : 0.12)));
     if (!id) { if (eng) { ctx.fillStyle = big ? '#b562ff' : '#3ddc6b'; ctx.globalAlpha = 0.55; ctx.beginPath(); ctx.arc(0, 0, rr * 0.6, 0, 6.283); ctx.fill(); } ctx.restore(); return; }
@@ -597,7 +612,9 @@ export function drawSpace(gc: GameClient, ctx: CanvasRenderingContext2D, W: numb
   // освещённость от звезды
   const L = gc.lightAt(); let lightBase: any = null; if (L) { const stt = L.star; const k = Math.max(0, Math.min(1, 1.15 - L.dist / (stt.r * 16))); lightBase = { color: stt.color, k }; }
   // связи
-  for (const s of gc.ships.values()) { if (s.link) { const t = gc.ships.get(s.link); if (t) { const p = gc.pos(s, now), q = gc.pos(t, now); ctx.strokeStyle = 'rgba(200,220,255,0.55)'; ctx.lineWidth = 2.5; ctx.setLineDash([10, 7]); ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke(); ctx.setLineDash([]); } } }
+  for (const s of gc.ships.values()) { if (s.link) { const t = gc.ships.get(s.link); if (t) { const p = gc.pos(s, now), q = gc.pos(t, now); if (s.fl & 1024) { // лебёдка тянет: яркий трос с бегущими импульсами к нам
+    ctx.strokeStyle = 'rgba(255,190,90,0.85)'; ctx.lineWidth = 3.5; ctx.setLineDash([14, 8]); ctx.lineDashOffset = (now / 25) % 22; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0; } else {
+    ctx.strokeStyle = 'rgba(200,220,255,0.55)'; ctx.lineWidth = 2.5; ctx.setLineDash([10, 7]); ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke(); ctx.setLineDash([]); } } } }
   for (const [sid, aid] of gc.at) { const s = gc.ships.get(sid), ast = gc.sd?.asts[aid]; if (s && ast) { const p = gc.pos(s, now); ctx.strokeStyle = 'rgba(160,230,255,0.6)'; ctx.lineWidth = 2.5; ctx.setLineDash([8, 6]); ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(ast.x, ast.y); ctx.stroke(); ctx.setLineDash([]); } }
   const drawn: { s: CShip; i: any; x: number; y: number }[] = [];
   for (const s of gc.ships.values()) { const i = gc.infos.get(s.id); if (!i) continue; const p = gc.pos(s, now); if (!vis(p.x, p.y, i.r * 3)) continue; let light = null; if (lightBase && L) { const st2 = sd.stars[L.nearest]; const d = Math.hypot(st2.x - p.x, st2.y - p.y); const k = Math.max(0, Math.min(1, 1.15 - d / (st2.r * 16))); light = { ang: Math.atan2(st2.y - p.y, st2.x - p.x), color: st2.color, k }; }
@@ -619,7 +636,7 @@ export function drawSpace(gc: GameClient, ctx: CanvasRenderingContext2D, W: numb
   for (const l of labels) { const sx = (l.x - cx) * z + W / 2, sy = (l.y - cy) * z + H / 2; if (sx < -100 || sx > W + 100 || sy < -50 || sy > H + 50) continue; ctx.fillStyle = l.c; ctx.fillText(l.t, sx, sy + l.dy); }
   for (const d of drawn) { const own = d.s.id === gc.me.shipId; const sx = (d.x - cx) * z + W / 2, sy = (d.y - cy) * z + H / 2 - d.i.r * z * 1.5 - 8; const tg = gc.target === d.s.id; const dist = Math.hypot(d.x - cx, d.y - cy); if (own && !tg) continue; if (!tg && dist > 3000 && !(d.s.fl & 512)) continue;
     const w = Math.max(30, d.i.r * z * 2.2); if (!(d.s.fl & 128) || tg) { ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(sx - w / 2, sy, w, 5); ctx.fillStyle = '#e04848'; ctx.fillRect(sx - w / 2, sy, (w * d.s.hull) / 100, 3); ctx.fillStyle = '#4aa8ff'; ctx.fillRect(sx - w / 2, sy + 3, (w * d.s.shield) / 100, 2); }
-    ctx.fillStyle = gc.relColor(d.s.id); ctx.fillText(d.i.name + (d.s.fl & 256 ? ' [без экипажа]' : ''), sx, sy - 3);
+    ctx.fillStyle = gc.relColor(d.s.id); const nm = d.i.name + (d.s.fl & 256 ? ' [без экипажа]' : ''); ctx.fillText(nm, sx, sy - 3); { const eid = shipEmblemId(d.i); if (eid) drawEmblem(ctx, eid, sx - ctx.measureText(nm).width / 2 - 9, sy - 7, 13); }
     if (tg) { const rr = d.i.r * z * 1.6 + 8; const yy = (d.y - cy) * z + H / 2; ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 1.5; for (const [ax, ay] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { ctx.beginPath(); ctx.moveTo(sx + ax * rr, yy + ay * rr * 0.4 + ay * rr * 0.6); ctx.lineTo(sx + ax * rr, yy + ay * rr); ctx.lineTo(sx + ax * rr * 0.6, yy + ay * rr); ctx.stroke(); } } }
   // свет звезды поверх
   if (L && lightBase && lightBase.k > 0.01) { const stt = L.star; const ang = Math.atan2(stt.y - L.y, stt.x - L.x); const g = ctx.createRadialGradient(W / 2 + Math.cos(ang) * W * 0.7, H / 2 + Math.sin(ang) * W * 0.7, 0, W / 2 + Math.cos(ang) * W * 0.7, H / 2 + Math.sin(ang) * W * 0.7, W * 1.2); g.addColorStop(0, hexA(stt.color, 0.45 * lightBase.k)); g.addColorStop(1, hexA(stt.color, 0)); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; }
@@ -650,12 +667,13 @@ function drawMini(gc: GameClient, ctx: CanvasRenderingContext2D, W: number, now:
   ctx.fillStyle = '#9fc8ff'; ctx.font = '12px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.fillText(gc.galaxy.systems[gc.sysId]?.name || '', cx, cy + R + 16);
 }
 export { orgColor, ORG };
-.
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\client\shipart.ts ===
+..
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\client\shipart.ts ===
 // Отрисовка корпусов кораблей: шахтёры (по чертежам с модулями и углами обзора) и обычные силуэты. Используется в бою и в предпросмотре.
 import { minerLayout, flagshipLayout, ShipCls, arcFull, MountDef } from '@/game/ships';
 import { mountsOf, ShipType } from '@/game/data';
 import { GENERIC_SHAPES } from '@/game/models';
+import { drawEmblem, PLAYER_EMBLEM } from '@/game/emblem';
 export const SHAPES = GENERIC_SHAPES;
 export const MC = { hull: '#2f333b', core: '#8c9199', win: '#ff9b2e', small: '#3ddc6b', big: '#b562ff' };
 const hexA = (hex: string, a: number) => { const n = parseInt(hex.slice(1), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
@@ -688,7 +706,7 @@ export function drawArc(ctx: CanvasRenderingContext2D, m: MountDef, rad: number,
   else { ctx.fillStyle = `rgba(255,60,60,${alpha})`; ctx.strokeStyle = `rgba(255,70,70,${alpha + 0.45})`; ctx.lineWidth = Math.max(1, rad * 0.04); ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, rad * 1.5, m.dir - m.half, m.dir + m.half); ctx.closePath(); ctx.fill(); ctx.stroke(); }
   ctx.restore();
 }
-export interface PreviewOpts { mods?: (string | null)[]; sel?: number; arcs?: boolean; labels?: boolean }
+export interface PreviewOpts { mods?: (string | null)[]; sel?: number; arcs?: boolean; labels?: boolean; emblem?: string }
 /** Предпросмотр корабля (корпус сверху, точки модулей: зелёные — малые, фиолетовые — огромные, красное — углы обзора) */
 export function drawPreview(ctx: CanvasRenderingContext2D, W: number, H: number, type: ShipType, cls: ShipCls, tier: number, o: PreviewOpts = {}) {
   ctx.clearRect(0, 0, W, H); const bg = ctx.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, Math.max(W, H) * 0.7); bg.addColorStop(0, '#101a2a'); bg.addColorStop(1, '#04070d'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
@@ -696,6 +714,7 @@ export function drawPreview(ctx: CanvasRenderingContext2D, W: number, H: number,
   const R = Math.min(W, H) * 0.36, mts = mountsOf(type, tier, cls);
   ctx.save(); ctx.translate(W / 2, H / 2 + 6); ctx.rotate(-Math.PI / 2); // нос вверх
   const big = type === 'miner' || type === 'flagship'; if (big) drawMinerBody(ctx, cls, tier, R, '#7fb8e0', false, undefined, 0, 0, type); else drawGenericBody(ctx, type, R * 0.85, '#7fb8e0', false);
+  { const em = o.emblem ?? PLAYER_EMBLEM.id; if (em) { const pl = type === 'flagship' ? flagshipLayout().emb : type === 'miner' ? minerLayout(cls, tier).emb : { x: -0.08, y: 0, s: 0.42, rot: 0 }; const k0 = big ? 1 : 0.85; ctx.save(); ctx.translate(pl.x * R * k0, pl.y * R * k0); ctx.rotate(pl.rot + Math.PI / 2); drawEmblem(ctx, em, 0, 0, pl.s * R * k0, 0.93); ctx.restore(); } }
   const kk = big ? 1 : 0.85; if (o.arcs !== false) for (let i = 0; i < mts.length; i++) drawArc(ctx, { ...mts[i], x: mts[i].x * R * kk, y: mts[i].y * R * kk }, R * 0.5, o.sel === i ? 0.36 : 0.15); // сектора обзора — поверх корпуса
   mts.forEach((m, i) => {
     const x = m.x * R * kk, y = m.y * R * kk, rr = Math.max(4, R * (m.fl ? 0.17 : m.big ? 0.15 : 0.085)); ctx.fillStyle = m.fl ? '#ffb04a' : m.big ? MC.big : MC.small; ctx.strokeStyle = o.sel === i ? '#fff' : 'rgba(0,0,0,0.7)'; ctx.lineWidth = o.sel === i ? 2.5 : 1.5;
@@ -706,8 +725,8 @@ export function drawPreview(ctx: CanvasRenderingContext2D, W: number, H: number,
   if (o.labels !== false) { ctx.font = 'bold 11px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; mts.forEach((m, i) => { const k = kk; const sx = W / 2 + m.y * R * k, sy = H / 2 + 6 - m.x * R * k; ctx.fillStyle = '#04120a'; ctx.fillText(String(i + 1), sx, sy + 0.5); }); }
   ctx.fillStyle = 'rgba(160,200,240,0.6)'; ctx.font = '10px ui-monospace,monospace'; ctx.textAlign = 'left'; ctx.fillText('▲ нос', 6, 12);
 }
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\client\territory.ts ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\client\territory.ts ===
 // Политическая карта: территории строятся ВЕРШИНАМИ — многоугольниками (диаграмма Вороного систем), а не пикселями.
 // Каждая система получает владельца по влиянию станций, затем несколько проходов «голосования соседей» убирают вкрапления и дыры.
 import { Galaxy, GAL_W, GAL_H, sysOwnerOf } from '@/game/galaxy';
@@ -770,8 +789,8 @@ export function computeTerritory(g: Galaxy, pol: string[], sig: string): Territo
   }
   return { owners, covered: lab, own, count, centroid: cen, fills, borders, sig };
 }
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\client\textures.ts ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\client\textures.ts ===
 // Процедурные текстуры и спрайты для рейкастера интерьеров (пиксель-арт 64×64, всё рисуется кодом, без внешних картинок).
 // Набор готов к замене из редактора: registerTexture('wall:miner', canvas) подменяет любую текстуру.
 import { EMBLEMS, emblemBitmap } from '@/game/emblem';
@@ -870,6 +889,23 @@ export function humanSprite(col: string, kind: 'player' | 'crew', phase = 0): Cv
     R(x, 'rgba(0,0,0,0.25)', 11, 1, 1, 8);
   });
 }
+/** Убитый человечек: лежит на полу в луже крови (3 варианта позы). 32×14 пикселей. */
+export function corpseSprite(variant = 0, kind: 'crew' | 'player' = 'crew', col = '#8a2a2a'): Cv {
+  const key = `corpse:${variant}:${kind}:${col}`; return sprite(key, 32, 14, x => {
+    const suit = kind === 'crew' ? '#8a2a2a' : col, dark = shade(suit.startsWith('#') ? suit : '#808080', 0.55), skin = '#e8c9a0'; const f = variant % 2 ? -1 : 1; const X = (a: number, w = 1) => (f > 0 ? a : 32 - a - w);
+    // лужа крови
+    x.fillStyle = 'rgba(110,8,8,0.85)'; x.beginPath(); x.ellipse(16 + f * 1, 9, 13, 4, 0, 0, 6.283); x.fill(); x.fillStyle = 'rgba(170,16,16,0.7)'; x.beginPath(); x.ellipse(15 + f * 2, 9, 8, 2.4, 0, 0, 6.283); x.fill();
+    // ноги, торс, голова (вид сбоку, лежит)
+    R(x, '#14161a', X(24, 5), 8, 5, 3); R(x, dark, X(17, 8), 7, 8, 3); R(x, dark, X(18, 8), 9, 8, 2);
+    R(x, suit, X(8, 10), 6, 10, 5); R(x, shade(suit.startsWith('#') ? suit : '#808080', 1.25), X(9, 8), 6, 8, 1); R(x, '#222', X(16, 2), 6, 2, 5); R(x, '#d8b020', X(16, 2), 8, 1, 1);
+    R(x, '#cfd6e0', X(0, 8), 5, 8, 6); R(x, '#aab3c0', X(1, 6), 9, 6, 2); R(x, '#ff5050', X(2, 4), 6, 4, 3); R(x, 'rgba(255,255,255,0.6)', X(3, 2), 6, 2, 1);
+    // руки: раскинуты по-разному
+    if (variant === 0) { R(x, dark, X(6, 6), 3, 6, 2); R(x, skin, X(5, 2), 3, 2, 2); } else if (variant === 1) { R(x, dark, X(10, 7), 11, 7, 2); R(x, skin, X(17, 2), 11, 2, 2); R(x, dark, X(7, 4), 4, 4, 2); } else { R(x, dark, X(4, 6), 11, 6, 2); R(x, skin, X(3, 2), 11, 2, 2); R(x, dark, X(12, 6), 3, 6, 2); R(x, skin, X(18, 2), 3, 2, 2); }
+    // оброненное оружие и тёмные брызги
+    R(x, '#5a5f6a', X(variant === 2 ? 26 : 2, 5), 12, 5, 2); R(x, '#222', X(variant === 2 ? 29 : 2, 2), 11, 2, 1);
+    x.fillStyle = 'rgba(90,0,0,0.9)'; for (let i = 0; i < 6; i++) x.fillRect(4 + ((i * 5 + variant * 3) % 24), 4 + ((i * 3) % 9), 1, 1);
+  });
+}
 export const crewTint = '#8a2a2a';
 export function terminalSprite(kind: 'trade' | 'quest' | 'serv'): Cv {
   return sprite('term:' + kind, 20, 28, x => {
@@ -909,8 +945,8 @@ export function weaponSprite(accent: string): Cv {
   });
 }
 export function flashSprite(): Cv { return sprite('flash', 24, 24, x => { const g = x.createRadialGradient(12, 12, 1, 12, 12, 12); g.addColorStop(0, 'rgba(255,255,230,1)'); g.addColorStop(0.35, 'rgba(255,220,120,0.9)'); g.addColorStop(1, 'rgba(255,120,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 24, 24); x.fillStyle = '#fff'; x.fillRect(11, 2, 2, 20); x.fillRect(2, 11, 20, 2); }); }
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\components\App.tsx ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\components\App.tsx ===
 import { useEffect, useRef, useState } from "react";
 import Game from "@/components/Game";
 import { DIFF_PRESETS } from "@/game/data";
@@ -1040,8 +1076,8 @@ export default function App() {
     </main>
   );
 }
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\components\Crew.tsx ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\components\Crew.tsx ===
 // Экипаж: найм, навыки, назначения, сопровождение, торговые пути
 import { useEffect, useRef, useState } from 'react';
 import { GameClient } from '@/client/gc';
@@ -1191,8 +1227,8 @@ export function RouteEditor({ gc, onClose }: { gc: GameClient; onClose: () => vo
     </div>
   </Modal>;
 }
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\components\Empire.tsx ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\components\Empire.tsx ===
 import { useEffect, useState } from 'react';
 import { GameClient } from '@/client/gc';
 import { ITEM_NAME, ORG } from '@/game/data';
@@ -1283,8 +1319,8 @@ function RenameBox({ name, onSave }: { name: string; onSave: (n: string) => void
   const [v, setV] = useState('');
   return <span className="inline-flex gap-1 items-center"><input value={v} onChange={ev => setV(ev.target.value)} placeholder={name} maxLength={32} className="bg-slate-800 rounded px-2 py-0.5 text-xs w-44" /><Btn dis={v.trim().length < 2} onClick={() => { onSave(v.trim()); setV(''); }}>✏ Переименовать</Btn></span>;
 }
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\components\Game.tsx ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\components\Game.tsx ===
 
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { GameClient } from '@/client/gc';
@@ -1345,6 +1381,7 @@ export default function Game({ factory, name, hostKey, session, onExit }: { fact
         case 'KeyF': if (gc.seated) { gc.cmd('stand'); } break;
         case 'KeyT': gc.cycleTarget(); break;
         case 'KeyX': gc.cmd('release'); break;
+        case 'KeyR': if (me.link && me.link[1] === 'hook') gc.cmd('pull'); break;
         case 'KeyY': if (me.ap) gc.cmd('apoff'); else if (gc.waypoint) gc.cmd('ap', gc.waypoint); else { const t = gc.ships.get(gc.target); if (t) gc.cmd('ap', { x: t.x, y: t.y }); } break;
         case 'Equal': case 'NumpadAdd': gc.uz = Math.min(2.5, gc.uz * 1.2); break; case 'Minus': case 'NumpadSubtract': gc.uz = Math.max(0.3, gc.uz / 1.2); break;
         default: if (c.startsWith('Digit') && gc.seated) { const n = +c.slice(5); const hb = gc.hotbar().find(h => h.n === n); if (hb) gc.cmd('mod', { i: hb.idx }); }
@@ -1381,7 +1418,7 @@ export default function Game({ factory, name, hostKey, session, onExit }: { fact
           <Bar v={me.hull} max={st.hullMax} c="#e04848" label="Корпус" /><Bar v={me.shield} max={st.shieldMax} c="#4aa8ff" label="Щит" /><Bar v={me.energy} max={st.energyMax} c="#ffd24a" label="Энергия" /><Bar v={me.fuel} max={st.fuelMax} c="#5dff8a" label="Топливо" />
           <div className="text-[10px] text-slate-400 flex justify-between"><span>v {Math.round(Math.hypot(me.vx, me.vy))}</span><span>трюм {Object.values(f.cargo as Record<string, number>).reduce((a: number, b: any) => a + b, 0)}/{st.cargoMax}</span>{L && <span style={{ color: L.star.color }}>☀×{L.power.toFixed(1)}</span>}<span>{me.pvp ? <b className="text-rose-400">PvP</b> : 'мир'}</span></div>
           {!!me.pvpTo && <div className="text-[11px] text-amber-300">PvP {me.pvpTo[0] ? 'включится' : 'отключится'} через {Math.max(0, me.pvpTo[1]).toFixed(1)} с</div>}
-          {!!me.link && <div className="text-[11px] text-sky-300">🔗 {me.link[1] === 'tow' ? 'Буксир' : 'Крюк'} ({gc.infos.get(me.link[0])?.name || ''})</div>}
+          {!!me.link && <div className="text-[11px] text-sky-300">🔗 {me.link[1] === 'tow' ? 'Буксир' : 'Крюк'} ({gc.infos.get(me.link[0])?.name || ''}){me.link[1] === 'hook' && me.link[2] ? <b className="text-amber-300"> · тянем…</b> : null}</div>}
           {me.ap ? <div className="text-[11px] text-emerald-300">🧭 Автопилот (Y — выкл.)</div> : null}
         </div>
         {session && session.lanState !== 'off' && <div className="absolute top-2 left-[304px] text-[11px] bg-slate-950/70 border border-cyan-900/70 rounded px-2 py-1"><div className="text-slate-400">Адрес для друзей (LAN)</div><div className="text-cyan-200 font-bold text-sm select-text">{session.lanState === 'ready' ? (session.address || 'нет сетевых адресов') : session.lanState === 'error' ? 'ошибка' : '…'}</div><div className="text-slate-400">друзей: {session.remotes.size}<span className={session.lanState === 'ready' ? ' text-emerald-400' : ' text-amber-400'}> · {session.lanState === 'ready' ? 'WebSocket' : 'подключение'}</span></div><button onClick={() => setPanel('lan')} className="mt-0.5 px-1.5 py-0.5 border border-emerald-700 rounded text-emerald-200 hover:bg-emerald-900/40">🔌 Подключение друзей</button></div>}
@@ -1401,7 +1438,17 @@ export default function Game({ factory, name, hostKey, session, onExit }: { fact
         {nearSt && <div className="absolute bottom-24 left-1/2 -translate-x-1/2 bg-slate-950/80 border border-emerald-600 rounded px-3 py-1 text-sm text-emerald-200 pointer-events-none">E — стыковка: {nearSt.name}</div>}
         {gc.seated && !me.docked && <div className="absolute bottom-[88px] left-1/2 -translate-x-1/2 text-[11px] text-slate-500 pointer-events-none">F — встать · E — взаимодействие · M — карта · H — подсказки</div>}
         {gc.walking && !wt && <div className="absolute bottom-6 left-1/2 -translate-x-1/2 text-xs text-slate-400 pointer-events-none">WASD — ходьба · мышь у левого/правого края экрана — поворот · ЛКМ — выстрел · E — использовать{!me.hall && ' · кресла: подойдите и нажмите E'}</div>}
-        {gc.walking && <div className="absolute top-[170px] left-2 text-xs text-slate-300 pointer-events-none">❤ {Math.round(me.ihp)} {me.hall ? '· палуба галеона' : '· внутри корабля'}</div>}
+        {!!me.link && me.link[1] === 'hook' && !gc.walking && (() => { const own = gc.ownShip(), tg = gc.ships.get(me.link[0]), ti = gc.infos.get(me.link[0]), oi = own ? gc.infos.get(own.id) : null; const dist = own && tg ? Math.hypot(tg.x - own.x, tg.y - own.y) : 0; const gap = oi && ti ? oi.r + ti.r : 0; const near = dist < gap + 160; const pull = !!me.link[2]; return (
+          <div className="absolute bottom-28 left-1/2 -translate-x-1/2 bg-slate-950/85 border border-sky-800 rounded px-3 py-2 flex items-center gap-3 text-xs z-10">
+            <div><div className="text-sky-200 font-semibold">🪝 Абордажный крюк: {ti?.name || ''}</div><div className="text-slate-400">дистанция {Math.round(dist)} м{me.link[4] ? ` · тяга ${me.link[4]} м/с` : ''}{near ? ' · вплотную — абордаж (E)' : ''}</div>
+              {!near && me.link[4] > 0 && me.link[4] < 12 && <div className="text-rose-300">цель слишком тяжёлая для этого крюка</div>}</div>
+            {!near && <button onClick={() => gc.cmd('pull')} className={`px-3 py-1.5 rounded border font-semibold pointer-events-auto ${pull ? 'bg-amber-600/80 border-amber-300 text-white' : 'bg-sky-700/80 border-sky-300 text-white hover:bg-sky-600'}`}>{pull ? '⏹ Стоп' : '🪝 Притянуть (R)'}</button>}
+            <button onClick={() => gc.cmd('release')} className="px-2 py-1.5 rounded border border-slate-500 text-slate-200 hover:bg-slate-700 pointer-events-auto">✂ Отцепить (X)</button>
+          </div>); })()}
+        {gc.walking && <div className="absolute top-[170px] left-2 w-60 text-xs text-slate-300 pointer-events-none space-y-1">
+          <div className="flex items-center gap-2"><span className="text-rose-400">❤</span><div className="flex-1 h-3.5 bg-black/70 border border-slate-600 rounded overflow-hidden relative"><div className="h-full transition-all" style={{ width: `${Math.max(0, Math.min(100, me.ihp))}%`, background: me.ihp > 60 ? '#46e06a' : me.ihp > 30 ? '#f0c030' : '#ff3a3a' }} /><span className="absolute inset-0 text-center text-[10px] leading-[14px] text-white drop-shadow">{Math.round(me.ihp)} / 100</span></div></div>
+          <div className="text-[11px] text-slate-400">{me.hall ? 'палуба галеона' : 'внутри корабля'}{gc.room?.crew?.length ? <span className="text-rose-300"> · врагов: {gc.room.crew.length}</span> : (gc.room?.dead?.length ? <span className="text-emerald-300"> · экипаж нейтрализован</span> : null)}</div>
+        </div>}
         {gc.hover && !gc.blockInput && <div className="absolute z-20 pointer-events-none bg-slate-950/90 border border-cyan-600 rounded px-2.5 py-1.5 text-xs max-w-[330px] shadow-lg" style={{ left: gc.walking ? gc.W / 2 + 40 : Math.min(gc.mouse.x + 18, gc.W - 340), top: gc.walking ? gc.H / 2 - 40 : Math.min(gc.mouse.y + 14, gc.H - 150) }}><div className="font-semibold" style={{ color: gc.hover.col }}>🔎 {gc.hover.title}</div>{gc.hover.lines.map((l: string, i: number) => <div key={i} className="text-slate-300">{l}</div>)}</div>}
         {!gc.hover && !gc.walking && !gc.blockInput && gc.seated && <div className="absolute bottom-[104px] left-1/2 -translate-x-1/2 text-[10px] text-slate-600 pointer-events-none">V (держать) — информация об объекте под курсором</div>}
         {gc.walking && !gc.blockInput && gc.locked && <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none text-white/80 text-xl leading-none select-none">+</div>}
@@ -1426,8 +1473,8 @@ export default function Game({ factory, name, hostKey, session, onExit }: { fact
   );
 }
 function JumpBar({ gc }: { gc: GameClient }) { const j = gc.me.jump; const el = gc.me.tm - j[3] + (performance.now() - gc.lastSnapAt) / 1000; const rem = Math.max(0, j[1] - (performance.now() - gc.lastSnapAt) / 1000); const p = el / (el + rem || 1); return <div className="w-72 mx-auto mt-1"><div className="text-xs text-cyan-200">Гиперпереход → {gc.galaxy.systems[j[2]].name} · осталось {Math.round(rem)} с</div><div className="h-2 bg-slate-800 rounded overflow-hidden"><div className="h-full bg-cyan-400" style={{ width: `${p * 100}%` }} /></div></div>; }
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\components\Hub.tsx ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\components\Hub.tsx ===
 // Единое меню (клавиша B): вкладки вместо россыпи отдельных окон
 import { useState } from 'react';
 import type { GameClient } from '@/client/gc';
@@ -1455,8 +1502,8 @@ export function Hub({ gc, tab, setTab, onClose }: { gc: GameClient; tab: string;
     <EmbedCtx.Provider value={true}>{body}</EmbedCtx.Provider>
   </Modal>;
 }
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\components\Lan.tsx ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\components\Lan.tsx ===
 // Панель хоста: как подключить друзей по локальной сети / кабелю (прямой WebSocket, без интернета)
 import type { HostSession } from '@/net/session';
 
@@ -1480,8 +1527,8 @@ export function LanInvite({ session, onClose }: { session: HostSession; onClose:
     </div>
   );
 }
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\components\Panels.tsx ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\components\Panels.tsx ===
 
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { GameClient } from '@/client/gc';
@@ -1492,6 +1539,7 @@ import { KIND_COL, KIND_ICON, KIND_RU, KIND_DESC } from '@/game/stbase';
 import { drawPreview } from '@/client/shipart';
 import { computeTerritory, Territory } from '@/client/territory';
 import { EMBLEMS, emblemOf, drawEmblem } from '@/game/emblem';
+import { shipEmblemId } from '@/client/render';
 import { CrewPanel } from './Crew';
 export const ST_RU: Record<string, string> = { idle: 'на базе', go: 'летит', work: 'работает', stop: 'торгует', back: 'возвращается', esc: 'сопровождает' };
 const fmt = (n: number) => Math.round(n).toLocaleString('ru');
@@ -1871,7 +1919,7 @@ export function HatchPanel({ gc, onClose }: { gc: GameClient; onClose: () => voi
     {boarded && <Btn onClick={() => { gc.cmd('unboard'); onClose(); }}>↩ Вернуться на свой корабль</Btn>}
     {!boarded && lk && <Btn onClick={() => { gc.cmd('board', { id: lk[0] }); onClose(); }}>🚪 Абордаж: перейти на зацепленный корабль</Btn>}
     {!!me.docked && String(me.docked).startsWith('st:') && <><Btn onClick={() => { gc.cmd('market'); gc.openPanel('station:market'); }}>⚓ Открыть меню станции</Btn><div className="font-semibold text-cyan-200 text-xs">Корабли друзей на этой станции</div><FriendShips gc={gc} /></>}
-    {!me.docked && !boarded && !lk && <div className="text-slate-400 text-xs">Шлюз закрыт. Зацепите корабль абордажным крюком (RMB при выбранном крюке, цифра модуля), дождитесь сближения и откройте шлюз.</div>}
+    {!me.docked && !boarded && !lk && <div className="text-slate-400 text-xs">Шлюз закрыт. Зацепите корабль абордажным крюком (RMB при выбранном крюке, цифра модуля); если цель далеко — нажмите «Притянуть» (R), затем откройте шлюз.</div>}
     {boarded && <Btn onClick={() => { gc.cmd('capture'); onClose(); }}>🏴 Захватить этот корабль (нужно сначала перебить экипаж)</Btn>}
   </div></Modal>;
 }
@@ -1881,7 +1929,7 @@ export function InteractPanel({ gc, onClose }: { gc: GameClient; onClose: () => 
 }
 export function HailPanel({ gc, onClose }: { gc: GameClient; onClose: () => void }) {
   const h = gc.hail; if (!h) return null;
-  return <Modal title={`Связь: ${h.name}`} onClose={onClose} w="w-[520px]"><div className="italic mb-3">{h.text}</div><div className="flex gap-2 flex-wrap">{h.offers.includes('dock') && <Btn onClick={() => { gc.cmd('dock', { id: 'g:' + h.id }); onClose(); }}>⚓ Запросить стыковку</Btn>}{h.offers.includes('recruit') && <Btn onClick={() => { gc.cmd('emp', { a: 'recruit_member', id: h.id }); onClose(); }}>🤝 Завербовать в рабочие (150 кр.)</Btn>}{h.offers.includes('trade') && <Btn onClick={() => { gc.cmd('market'); gc.openPanel('station:market'); gc.hail = null; }}>💱 Торговать</Btn>}<Btn onClick={onClose}>Закрыть канал</Btn></div></Modal>;
+  return <Modal title={`Связь: ${h.name}`} onClose={onClose} w="w-[520px]">{(() => { const hi = gc.infos.get(h.id); const em = hi ? shipEmblemId(hi) : ''; return em ? <div className="flex items-center gap-2 mb-2 text-xs text-slate-300"><EmblemIcon id={em} size={28} /><span>{ORG[hi.fac]?.name || (hi.owner ? 'Фракция: ' + hi.owner : '')}</span></div> : null; })()}<div className="italic mb-3">{h.text}</div><div className="flex gap-2 flex-wrap">{h.offers.includes('dock') && <Btn onClick={() => { gc.cmd('dock', { id: 'g:' + h.id }); onClose(); }}>⚓ Запросить стыковку</Btn>}{h.offers.includes('recruit') && <Btn onClick={() => { gc.cmd('emp', { a: 'recruit_member', id: h.id }); onClose(); }}>🤝 Завербовать в рабочие (150 кр.)</Btn>}{h.offers.includes('trade') && <Btn onClick={() => { gc.cmd('market'); gc.openPanel('station:market'); gc.hail = null; }}>💱 Торговать</Btn>}<Btn onClick={onClose}>Закрыть канал</Btn></div></Modal>;
 }
 export function PauseMenu({ gc, onClose, onExit }: { gc: GameClient; onClose: () => void; onExit: () => void }) {
   const [d, setD] = useState<Diff>({ ...gc.diff }); const k = Object.keys(DIFF_LABELS) as (keyof Diff)[];
@@ -1896,15 +1944,15 @@ export function PauseMenu({ gc, onClose, onExit }: { gc: GameClient; onClose: ()
     <div className="font-semibold text-cyan-200 mt-3">Управление</div><Help /></div></Modal>;
 }
 export function Help() {
-  return <div className="text-xs grid grid-cols-2 gap-x-4 gap-y-0.5 text-slate-300"><div><b>W</b> вперёд · <b>S</b> тормоз · <b>A/D</b> повороты</div><div><b>Shift</b> форсаж · при зажатом Shift нажмите/держите <b>E</b> — быстрое взаимодействие (стыковка и т.п.)</div><div><b>V</b> (держать) — информация об объекте под курсором · <b>G</b> углы орудий · <b>K</b> экипаж</div><div><b>ЛКМ</b> огонь всех орудий · <b>ПКМ</b> инструмент</div><div><b>1–0</b> вкл/выкл модуль, выбор инструмента</div><div><b>E</b> взаимодействие · <b>F</b> встать с кресла</div><div><b>Tab</b> сеть/команда/PvP · <b>M</b> галактика · <b>N</b> карта системы</div><div><b>I</b> корабль · <b>T</b> цель · <b>Y</b> автопилот к метке/цели</div><div><b>X</b> отцепить трос · <b>колесо</b> масштаб · <b>H</b> подсказки</div><div>Пешком: <b>WASD</b>, мышь захвачена (взгляд как в шутере), <b>ЛКМ</b> выстрел, <b>E</b> использовать, <b>Esc</b> меню</div><div><b>J</b> окно состояния корабля · <b>Q</b> быстрый вылет со станции</div><div><b>B</b> — единое меню: Корабль, Ангар, Галактика (опасность / богатство / политическая / торговая), Система, Империя, Экипаж, Сеть</div><div>Прыжок: карта <b>M</b>, вдали от звезды</div><div><b>L</b> — сбросить ВСЕ приказы команды (даже бой) на 12 с, ещё раз — снять · <b>U</b> панель команды</div><div>Команда повторяет ваши намерения: ПКМ с буром (даже если не достали) — добывают у курсора; ЛКМ — бьют цель у прицела</div></div>;
+  return <div className="text-xs grid grid-cols-2 gap-x-4 gap-y-0.5 text-slate-300"><div><b>W</b> вперёд · <b>S</b> тормоз · <b>A/D</b> повороты</div><div><b>Shift</b> форсаж · при зажатом Shift нажмите/держите <b>E</b> — быстрое взаимодействие (стыковка и т.п.)</div><div><b>V</b> (держать) — информация об объекте под курсором · <b>G</b> углы орудий · <b>K</b> экипаж</div><div><b>ЛКМ</b> огонь всех орудий · <b>ПКМ</b> инструмент</div><div><b>1–0</b> вкл/выкл модуль, выбор инструмента</div><div><b>E</b> взаимодействие · <b>F</b> встать с кресла · <b>R</b> притянуть цель крюком · <b>X</b> отцепить</div><div><b>Tab</b> сеть/команда/PvP · <b>M</b> галактика · <b>N</b> карта системы</div><div><b>I</b> корабль · <b>T</b> цель · <b>Y</b> автопилот к метке/цели</div><div><b>X</b> отцепить трос · <b>колесо</b> масштаб · <b>H</b> подсказки</div><div>Пешком: <b>WASD</b>, мышь захвачена (взгляд как в шутере), <b>ЛКМ</b> выстрел, <b>E</b> использовать, <b>Esc</b> меню</div><div><b>J</b> окно состояния корабля · <b>Q</b> быстрый вылет со станции</div><div><b>B</b> — единое меню: Корабль, Ангар, Галактика (опасность / богатство / политическая / торговая), Система, Империя, Экипаж, Сеть</div><div>Прыжок: карта <b>M</b>, вдали от звезды</div><div><b>L</b> — сбросить ВСЕ приказы команды (даже бой) на 12 с, ещё раз — снять · <b>U</b> панель команды</div><div>Команда повторяет ваши намерения: ПКМ с буром (даже если не достали) — добывают у курсора; ЛКМ — бьют цель у прицела</div></div>;
 }
 export function ConnOverlay({ gc, onExit }: { gc: GameClient; onExit: () => void }) {
   if (gc.status === 'open' && (gc.me || gc.needShip)) return null;
   return <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 text-slate-200"><div className="text-center space-y-3 max-w-md">{gc.status === 'error' ? <><div className="text-rose-400 text-lg">{gc.error || 'Ошибка'}</div><Btn onClick={onExit}>В главное меню</Btn></> : gc.status === 'closed' ? <><div className="text-amber-300 text-lg">Соединение потеряно — переподключение…</div><div className="text-xs text-slate-400">Ваш корабль в безопасности: он неуязвим, пока вас нет.</div><Btn onClick={onExit}>В меню</Btn></> : <div className="animate-pulse text-cyan-200 text-lg">{gc.status === 'connecting' ? 'Подключение…' : 'Вход в мир…'}</div>}</div></div>;
 }
 export { DT_RU };
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\components\ShipStatus.tsx ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\components\ShipStatus.tsx ===
 // Сворачиваемое окно состояния корабля: контур (синий), оружие — цветом по ХП, корпусные модули — сокращениями в два ряда
 import { useEffect, useRef } from 'react';
 import type { GameClient } from '@/client/gc';
@@ -1942,8 +1990,8 @@ export function ShipStatus({ gc, open, toggle }: { gc: GameClient; open: boolean
     </div>
   );
 }
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\components\Team.tsx ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\components\Team.tsx ===
 // Панель команды: кто чем занят и сколько у кого корпуса/щита (данные приходят раз в 0.5 с)
 import type { GameClient } from '@/client/gc';
 
@@ -1982,8 +2030,8 @@ export function TeamPanel({ gc, open, toggle }: { gc: GameClient; open: boolean;
     </div>
   );
 }
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\game\data.ts ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\data.ts ===
 // Общие данные игры (клиент + сервер)
 import { ShipCls, CLS_LIST, CLS_RU, CLS_HULL0, MINER_MAX_TIER, MountDef, minerLayout, genericLayout, flagshipLayout, ShipLayout } from './ships';
 export { CLS_LIST, CLS_RU, MINER_MAX_TIER };
@@ -2191,8 +2239,8 @@ export const JUMP_SPOOL = 3, JUMP_MAX_TRANSIT = 12, JUMP_MIN_TRANSIT = 3;
 export const jumpTransit = (dist: number, jspeed: number) => Math.min(JUMP_MAX_TRANSIT, Math.max(JUMP_MIN_TRANSIT, JUMP_MIN_TRANSIT + dist / Math.max(0.01, jspeed)));
 export const angn = (a: number) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\game\emblem.ts ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\emblem.ts ===
 // Эмблемы фракций и компаний. Эмблема — набор простых фигур в квадрате −1…1 (формат удобен для экспорта из редактора).
 // registerEmblem() принимает данные из редактора (см. packdata.ts), drawEmblem() рисует на любом canvas-контексте.
 export type EmShape =
@@ -2207,6 +2255,8 @@ export const EMBLEM_OF: Record<string, string> = {}; // id организаци�
 export function registerEmblem(e: Emblem) { EMBLEMS[e.id] = e; }
 export const emblemOf = (org: string): string => EMBLEM_OF[org] || (org.startsWith('pf:') ? 'test' : '');
 export const TEST_EMBLEM = 'test';
+/** Эмблема фракции локального игрока (для предпросмотра кораблей); пусто — нет */
+export const PLAYER_EMBLEM = { id: '' };
 // ---- тестовая эмблема (красный кружок + синий квадрат) и встроенные эмблемы организаций
 registerEmblem({ id: TEST_EMBLEM, name: 'Тест: красный круг и синий квадрат', shapes: [{ t: 'rect', x: 0.12, y: 0.12, w: 1.1, h: 1.1, c: '#2f6bff', s: '#0a1a5a', lw: 0.06 }, { t: 'circle', x: -0.22, y: -0.22, r: 0.58, c: '#e5262a', s: '#5a0709', w: 0.06 }] });
 const tri = (c: string): EmShape => ({ t: 'poly', pts: [[0, -0.9], [0.8, 0.7], [-0.8, 0.7]], c });
@@ -2219,6 +2269,8 @@ registerEmblem({ id: 'em_qmn', name: 'КварцМайнинг', shapes: [{ t: '
 registerEmblem({ id: 'em_arg', name: 'Аргус Экспресс', shapes: [{ t: 'circle', x: 0, y: 0, r: 0.85, c: '#4d1f3a' }, { t: 'circle', x: 0, y: 0, r: 0.5, c: '#ff8fd0' }, { t: 'circle', x: 0, y: 0, r: 0.22, c: '#1a0a14' }, { t: 'circle', x: 0.08, y: -0.08, r: 0.07, c: '#fff' }] });
 registerEmblem({ id: 'em_omg', name: 'Омега Безопасность', shapes: [{ t: 'poly', pts: [[-0.8, -0.8], [0.8, -0.8], [0.8, 0.1], [0, 0.95], [-0.8, 0.1]], c: '#2a2d33', s: '#e0e0e0', lw: 0.09 }, { t: 'ring', x: 0, y: -0.1, r: 0.36, w: 0.13, c: '#e0e0e0' }] });
 void tri;
+// Эмблема «Коммунизм» — 4 полигона (из редактора, квадрат 100×100 → −1…1)
+registerEmblem({ id: 'emb_communnism', name: 'Коммунизм', shapes: [{t: 'poly', pts: [[0.162, 0.406], [0.322, 0.286], [-0.482, -0.786], [-0.642, -0.666]], c: '#e0452f'}, {t: 'poly', pts: [[0.072, 0.774], [0.43, 0.52], [0.61, 0.22], [0.528, 0.106], [-0.09, 0.546]], c: '#e0452f'}, {t: 'poly', pts: [[-0.488, 0.46], [-0.336, 0.614], [-0.502, 0.174], [-0.452, -0.172], [-0.16, -0.37], [0.192, -0.416], [0.498, -0.276], [0.54, -0.372], [0.18, -0.534], [-0.2, -0.462], [-0.542, -0.254], [-0.614, 0.21]], c: '#e0452f'}, {t: 'poly', pts: [[0.564, -0.252], [0.858, -0.606], [0.736, -0.708], [0.442, -0.354]], c: '#e0452f'}] });
 Object.assign(EMBLEM_OF, { f_ori: 'em_ori', f_fre: 'em_fre', f_veg: 'em_veg', f_iro: 'em_iro', c_trg: 'em_trg', c_qmn: 'em_qmn', c_arg: 'em_arg', c_omg: 'em_omg' });
 /** Рисует эмблему по центру (cx, cy) в квадрате со стороной size (px) */
 export function drawEmblem(ctx: CanvasRenderingContext2D, em: Emblem | string | undefined, cx: number, cy: number, size: number, alpha = 1) {
@@ -2241,8 +2293,8 @@ export function emblemBitmap(id: string, px = 64): HTMLCanvasElement | null {
   if (!EMBLEMS[id] || typeof document === 'undefined') return null; const k = id + '@' + px; let c = bmpCache.get(k);
   if (!c) { c = document.createElement('canvas'); c.width = c.height = px; drawEmblem(c.getContext('2d')!, id, px / 2, px / 2, px * 0.94); bmpCache.set(k, c); } return c;
 }
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\game\galaxy.ts ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\galaxy.ts ===
 // Детерминированная генерация галактики и систем (клиент и сервер получают одно и то же из seed)
 import { GOODS, ORGS, FACTIONS, CATS, ORE_LEVELS, RICH_TABLE, clamp } from './data';
 import { StKind, legacyKind, legacyLvl, stRadius } from './stbase';
@@ -2485,10 +2537,11 @@ export function starLight(sd: SystemData, x: number, y: number) {
   return { power: clamp(p, 0.05, 45), nearest: bi, dist: best, radBoost: rad };
 }
 export const radiationAt = (sd: SystemData, x: number, y: number) => sd.info.rad + starLight(sd, x, y).radBoost;
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\game\interior.ts ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\interior.ts ===
 // Интерьеры: кораблей (по типу/классу) и палубы галеона
-import { baseStats, ShipType, ShipCls } from './data';
+import { baseStats, ShipType, ShipCls, STAT_OVERRIDE } from './data';
+import { SHIP_ROOMS } from './myrooms';
 // Коды плиток: 0 пол · 1 стена · 2 окно · 4 ящики · 5 автодверь · 6 техстена · 7 табличка с эмблемой · 8 запертая дверь
 export const T_FLOOR = 0, T_WALL = 1, T_WIN = 2, T_CRATE = 4, T_DOOR = 5, T_TECH = 6, T_PLAQUE = 7, T_LOCK = 8;
 export type RObjKind = 'helm' | 'gun' | 'pass' | 'cargo' | 'hatch' | 'trade' | 'quest' | 'serv' | 'hangar' | 'shipdoor' | 'bench' | 'plant';
@@ -2587,8 +2640,28 @@ export const TEST_STATION_DEF: RoomDef = {
   spawn: [3.5, 6.5], hatch: [1.5, 6.5],
 };
 registerStationInterior('*', TEST_STATION_DEF);
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\game\models.ts ===
+
+// ---- Интерьеры из редактора: привязка к кораблям + число мест (стрелки/пассажиры) берётся из самого помещения
+for (const key in SHIP_ROOMS) {
+  registerShipInterior(key, SHIP_ROOMS[key]); const [, tier, cls] = key.split(':'); const rm = SHIP_INT.get(key)!;
+  const guns = rm.objs.filter(o => o.k === 'gun').length, pass = rm.objs.filter(o => o.k === 'pass').length;
+  const k = (cls === 'worker' || cls === 'cargo' || cls === 'mixed' ? cls : 'mixed') + tier; STAT_OVERRIDE[k] = { ...(STAT_OVERRIDE[k] || {}), gunSeats: guns, pass };
+}
+const isFloorTile = (r: Room, x: number, y: number) => { if (x < 0 || y < 0 || x >= r.w || y >= r.h) return false; return r.t[y * r.w + x] === T_FLOOR; };
+/** Ближайшая свободная точка пола (центр плитки с запасом от стен) к (x, y) — чтобы никто не оказался в стене */
+export function nearestFree(r: Room, x: number, y: number): [number, number] {
+  let best: [number, number] | null = null, bd = 1e9;
+  for (let ty = 0; ty < r.h; ty++) for (let tx = 0; tx < r.w; tx++) { if (!isFloorTile(r, tx, ty)) continue; const d = Math.hypot(tx + 0.5 - x, ty + 0.5 - y); if (d < bd) { bd = d; best = [tx + 0.5, ty + 0.5]; } }
+  return best || [r.spawn[0], r.spawn[1]];
+}
+/** Куда ставим абордажника: рядом со шлюзом, гарантированно на полу */
+export function boardPos(r: Room): [number, number] {
+  const c: [number, number][] = [[r.hatch[0] + 1, r.hatch[1]], [r.hatch[0], r.hatch[1] + 1], [r.hatch[0], r.hatch[1] - 1], [r.hatch[0] - 1, r.hatch[1]]];
+  for (const q of c) if (!roomSolid(r, q[0] - 0.3, q[1] - 0.3) && !roomSolid(r, q[0] + 0.3, q[1] + 0.3) && !roomSolid(r, q[0] - 0.3, q[1] + 0.3) && !roomSolid(r, q[0] + 0.3, q[1] - 0.3)) return q;
+  return nearestFree(r, r.hatch[0], r.hatch[1]);
+}
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\models.ts ===
 // Модели кораблей: контуры, зоны попаданий, физические границы и импорт/экспорт из редактора Ship Forge.
 // Чтобы подключить новые модели из редактора: положите экспортированный JSON в src/game/models/*.json — они применятся
 // автоматически и в игре, и в серверном воркере (см. src/game/models/README.txt). Можно также вызвать importModels(json) из кода.
@@ -2639,7 +2712,7 @@ export function zoneAt(lx: number): Zone { return lx < -0.5 ? 'eng' : lx > 0.55 
 export const ZONE_RU: Record<Zone, string> = { eng: 'двигатели', nav: 'навигация', hold: 'трюм', core: 'корпус' };
 
 // ---------- импорт из редактора (Ship Forge) ----------
-const toRaw = (o: any): Raw => ({ hull: o.hull || [], core: o.core || [], win: o.win || [], small: o.small || [], huge: o.huge || [], eng: o.engines || o.eng || [], fl: o.fl || [] });
+const toRaw = (o: any): Raw => ({ hull: o.hull || [], core: o.core || [], win: o.win || [], small: o.small || [], huge: o.huge || [], eng: o.engines || o.eng || [], fl: o.fl || [], ...(o.emb ? { emb: o.emb } : {}) });
 function fromDoc(d: any): { key: string; raw: Raw; ov: Record<string, number> } | null {
   if (!d || d.obj && d.obj !== 'ship') return null; const shapes: any[] = d.shapes || []; const by = (k: string) => shapes.filter(s => s.kind === k).map(s => s.pts.map((p: number[]) => [p[0], p[1]]));
   const mt: any[] = d.mounts || []; const m = (f: (a: any) => boolean) => mt.filter(f).map(a => [a.x, a.y, a.dir || 0, a.half ?? 180]);
@@ -2671,8 +2744,53 @@ export function exportModel(type: ShipType, tier: number, cls: ShipCls) {
 }
 // автозагрузка src/game/models/*.json (работает и в окне, и в воркере сервера)
 try { const files = (import.meta as any).glob ? (import.meta as any).glob('./models/*.json', { eager: true, import: 'default' }) as Record<string, any> : {}; for (const f in files) importModels(files[f]); } catch { /* нет моделей */ }
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\game\ships.ts ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\myrooms.ts ===
+// Интерьеры шахтёрских кораблей «Рабочий» (worker 1–5), собранные в редакторе помещений.
+// Привязка по ключу «тип:уровень:класс». Табличка с эмблемой — плитка 'E' в стене (показывает эмблему фракции владельца).
+import type { RoomDef } from './interior';
+
+const flat = (rows: string[]) => rows.map(r => '0'.repeat(r.length));
+
+const W1: RoomDef = {
+  id: 'worker1_room', name: 'Бурёнок', theme: 'miner', emblem: '',
+  rows: ['#WW##WW#', '#..##..#', '#..##..#', '#..DD..#', '#..##..#', '##E##E##'],
+  objs: [{ k: 'hatch', x: 1.5, y: 4.5, i: 0 }, { k: 'helm', x: 2.5, y: 1.5, i: 0 }, { k: 'pass', x: 5.5, y: 1.5, i: 1 }],
+  spawn: [1.5, 1.5], hatch: [1.5, 4.5],
+};
+const W2: RoomDef = {
+  id: 'worker2_room', name: 'Двойняшка', theme: 'miner', emblem: '',
+  rows: ['#WW###WW#', '#..###..#', '#..###..#', '#..D.D..#', '#..###..#', '#..###..#', '##E###E##'],
+  objs: [{ k: 'hatch', x: 1.5, y: 5.5, i: 0 }, { k: 'helm', x: 2.5, y: 1.5, i: 0 }, { k: 'gun', x: 6.5, y: 1.5, i: 1 }],
+  spawn: [1.5, 1.5], hatch: [1.5, 5.5],
+};
+const W3: RoomDef = {
+  id: 'worker3_room', name: 'Тяжеловес', theme: 'miner', emblem: '',
+  rows: ['#WWW######', '#...######', '#...###WW#', '#...###..#', '#...###..#', '#...D.D..#', '#...###..#', '#...###..#', '##E#####E#'],
+  objs: [{ k: 'hatch', x: 2.5, y: 7.5, i: 0 }, { k: 'helm', x: 2.5, y: 1.5, i: 0 }, { k: 'gun', x: 7.5, y: 3.5, i: 1 }],
+  spawn: [1.5, 1.5], hatch: [2.5, 7.5],
+};
+const W4: RoomDef = {
+  id: 'worker4_room', name: 'Трилистник', theme: 'miner', emblem: '',
+  rows: ['#####WWW#####', '#####...#####', '#####...##WW#', '#..##...##..#', '#..##...##..#', '#...D...D...#', '#..##...##..#', '#####...#####', '#####...#####', '#######E#####'],
+  objs: [{ k: 'helm', x: 6.5, y: 1.5, i: 0 }, { k: 'gun', x: 10.5, y: 3.5, i: 1 }, { k: 'gun', x: 2.5, y: 3.5, i: 2 }, { k: 'hatch', x: 5.5, y: 8.5, i: 0 }],
+  spawn: [5.5, 1.5], hatch: [5.5, 8.5],
+};
+const W5: RoomDef = {
+  id: 'worker5_room', name: 'Рассекатель', theme: 'miner', emblem: '',
+  rows: ['###########', '##.#####.##', '#..#####..#', '#..#####..#', '#..#####..#', '#..#####..#', '#..#WWW#..#', '#..#...#..#', '#..D...D..#', '#..#...#..#', '####...####', '#####E#####'],
+  objs: [{ k: 'hatch', x: 4.5, y: 10.5, i: 0 }, { k: 'helm', x: 5.5, y: 7.5, i: 0 }, { k: 'gun', x: 1.5, y: 3.5, i: 1 }, { k: 'gun', x: 9.5, y: 3.5, i: 2 }],
+  spawn: [4.5, 7.5], hatch: [4.5, 10.5],
+};
+for (const d of [W1, W2, W3, W4, W5]) d.floor = flat(d.rows);
+
+/** ключ «тип:уровень:класс» → помещение */
+export const SHIP_ROOMS: Record<string, RoomDef> = {
+  'miner:1:worker': W1, 'miner:2:worker': W2, 'miner:3:worker': W3, 'miner:4:worker': W4, 'miner:5:worker': W5,
+};
+export const ROOM_WORKER1_ROOM = W1, ROOM_WORKER2_ROOM = W2, ROOM_WORKER3_ROOM = W3, ROOM_WORKER4_ROOM = W4, ROOM_WORKER5_ROOM = W5;
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\ships.ts ===
 // Шахтёрские корабли: 3 класса × 5 уровней. Силуэты, точки модулей и углы обзора модулей.
 // Чертёж: x — вправо, y — вперёд (вверх на эскизе). Точки: [x, y, направление°(по часовой от «вперёд»), полуугол°].
 // Полуугол 180 = круговой обзор (модуль сверху корпуса). Меньше — корпус мешает, надо разворачиваться.
@@ -2689,10 +2807,13 @@ export const MINER_MAX_TIER = 5;
 export interface MountDef { x: number; y: number; dir: number; half: number; big: boolean; fl?: boolean }
 export interface EngineDef { x: number; y: number; w: number }
 export interface Poly { pts: [number, number][]; kind: 'hull' | 'core' | 'win' }
-export interface ShipLayout { polys: Poly[]; mounts: MountDef[]; engines: EngineDef[]; nSmall: number; nBig: number; hullSlots: number; ext: number }
+/** Место эмблемы на корпусе в долях радиуса: x вперёд, y вправо, s — сторона квадрата, rot — поворот (рад, по часовой) */
+export interface EmbPlace { x: number; y: number; s: number; rot: number }
+export interface ShipLayout { polys: Poly[]; mounts: MountDef[]; engines: EngineDef[]; nSmall: number; nBig: number; hullSlots: number; ext: number; emb: EmbPlace }
 type P = [number, number]; type M = [number, number, number, number];
-export interface Raw { hull: P[][]; core: P[][]; win: P[][]; small: M[]; huge: M[]; eng: [number, number, number][]; fl: M[] }
-const R = (hull: P[][], core: P[][], win: P[][], small: M[], huge: M[] = [], eng: [number, number, number][] = [], fl: M[] = []): Raw => ({ hull, core, win, small, huge, eng, fl });
+/** emb — место эмблемы на корпусе: [x вправо, y вперёд, размер, поворот°] (из редактора) */
+export interface Raw { hull: P[][]; core: P[][]; win: P[][]; small: M[]; huge: M[]; eng: [number, number, number][]; fl: M[]; emb?: M }
+const R = (hull: P[][], core: P[][], win: P[][], small: M[], huge: M[] = [], eng: [number, number, number][] = [], fl: M[] = [], emb?: M): Raw => ({ hull, core, win, small, huge, eng, fl, ...(emb ? { emb } : {}) });
 export const RAW: Record<string, Raw> = {
   cargo1: R([[[-32, 16], [32, 16], [15, -26], [-15, -26]]], [[[-12, 30], [12, 30], [15, -26], [-15, -26]]], [[[-9, 31], [9, 31], [9, 25], [-9, 25]]], [[-28, 13, -55, 90], [28, 13, 55, 90]]),
   cargo2: R([[[-34, 22], [34, 22], [34, -26], [-34, -26]]], [[[-12, 36], [12, 36], [14, -26], [-14, -26]]], [[[-10, 37], [10, 37], [10, 30], [-10, 30]]], [[-27, 18, -60, 90], [27, 18, 60, 90]]),
@@ -2704,14 +2825,21 @@ export const RAW: Record<string, Raw> = {
   mixed3: R([[[-34, 26], [34, 26], [40, -6], [20, -34], [-20, -34], [-40, -6]]], [[[-18, 46], [18, 46], [24, 28], [-24, 28]], [[-8, 28], [8, 28], [8, -34], [-8, -34]]], [[[-20, 45], [20, 45], [20, 40], [-20, 40]]], [[-16, 38, 0, 100], [16, 38, 0, 100], [-24, -4, 0, 180], [24, -4, 0, 180]]),
   mixed4: R([[[-20, 42], [20, 42], [46, 4], [46, -42], [-46, -42], [-46, 4]]], [[[-26, 44], [26, 44], [14, -40], [-14, -40]]], [[[-9, 47], [9, 47], [9, 42], [-9, 42]]], [[-16, 34, 0, 180], [16, 34, 0, 180]], [[0, 0, 0, 180]]),
   mixed5: R([[[-50, 0], [-30, 42], [30, 42], [50, 0], [46, -48], [-46, -48]]], [[[-26, 50], [26, 50], [26, 34], [-26, 34]], [[-12, 34], [12, 34], [14, -48], [-14, -48]]], [[[-28, 53], [28, 53], [28, 49], [-28, 49]], [[-28, 53], [-24, 53], [-24, 36], [-28, 36]], [[28, 53], [24, 53], [24, 36], [28, 36]]], [[0, 42, 0, 95], [-28, -4, 0, 180], [28, -4, 0, 180]], [[0, -8, 0, 180]]),
-  worker1: R([[[-30, -2], [30, -2], [36, -24], [-36, -24]]], [[[-26, 20], [-12, 20], [-12, -20], [-26, -20]], [[12, 20], [26, 20], [26, -20], [12, -20]]], [[[-25, 21], [-13, 21], [-13, 16], [-25, 16]], [[13, 21], [25, 21], [25, 16], [13, 16]]], [[-19, 2, 0, 180], [19, 2, 0, 180]]),
-  worker2: R([[[-26, 26], [26, 26], [38, 12], [38, -26], [-38, -26], [-38, 12]]], [[[-42, 30], [-26, 30], [-26, -30], [-42, -30]], [[26, 30], [42, 30], [42, -30], [26, -30]], [[-26, 6], [-14, 10], [14, 10], [26, 6], [26, -14], [14, -18], [-14, -18], [-26, -14]]], [[[-41, 32], [-27, 32], [-27, 26], [-41, 26]], [[27, 32], [41, 32], [41, 26], [27, 26]]], [[0, 22, 0, 50], [-34, 0, 0, 180], [34, 0, 0, 180]]),
-  worker3: R([[[-24, -10], [34, -10], [34, -36], [-24, -36]]], [[[-42, 38], [-6, 38], [-6, -36], [-42, -36]], [[12, 18], [36, 18], [36, -28], [12, -28]]], [[[-38, 41], [-10, 41], [-10, 35], [-38, 35]], [[14, 21], [34, 21], [34, 16], [14, 16]]], [[24, -4, 0, 180]], [[-24, 0, 0, 180]]),
-  worker4: R([[[-32, -12], [32, -12], [46, -46], [-46, -46]]], [[[-46, 20], [-30, 20], [-30, -28], [-46, -28]], [[-14, 46], [14, 46], [14, -32], [-14, -32]], [[30, 24], [46, 24], [46, -26], [30, -26]]], [[[-45, 23], [-31, 23], [-31, 18], [-45, 18]], [[-12, 49], [12, 49], [12, 43], [-12, 43]], [[31, 27], [45, 27], [45, 22], [31, 22]]], [[-38, -2, 0, 180], [38, -2, 0, 180]], [[0, 6, 0, 180]]),
-  worker5: R([[[-48, 42], [48, 42], [54, -50], [-54, -50]]], [[[-14, 48], [-44, 42], [-52, -32], [-14, -20]], [[14, 48], [44, 42], [52, -32], [14, -20]], [[-12, -14], [12, -14], [10, -48], [-10, -48]]], [[[-9, -16], [9, -16], [9, -22], [-9, -22]], [[-4, 50], [4, 50], [4, 46], [-4, 46]]], [[0, 40, 0, 50]], [[-30, 6, 0, 180], [30, 6, 0, 180]]),
+  worker1: R([[[-24, 15], [24, 15], [31, -20], [-31, -20]]], [[[-25, 25], [-9, 25], [-9, -21], [-25, -21]], [[9, 25], [25, 25], [25, -21], [9, -21]], [[-9, 7.1], [9, 7.1], [9, -9], [-9, -9]]], [[[-23, 23], [-11, 23], [-11, 20], [-23, 20]], [[11, 23], [23, 23], [23, 20], [11, 20]]], [[-17, 10, 0, 180], [17, 10, 0, 180]], [], [[0, -20, 14]], [], [0, -1, 14, 0]),
+  worker2: R([[[38, 20], [38, -20], [-38, -20], [-38, 20]]], [[[-45, 30], [-26, 30], [-26, -30], [-45, -30]], [[26, 30], [45, 30], [45, -30], [26, -30]], [[-26, 13], [-10, 7.8], [10, 7.8], [26, 13], [26, -13], [10, -7.8], [-10, -7.8], [-26, -13]]], [[[-43, 28], [-28, 28], [-28, 24], [-43, 24]], [[28, 28], [43, 28], [43, 24], [28, 24]]], [[0, 19, 0, 68], [-36, 0, 0, 180], [36, 0, 0, 180]], [], [[0, -21, 14]], [], [0, 0, 15, 0]),
+  worker3: R([[[-39, 21], [18, 12], [18, -24], [-39, -32]]], [[[-42, 38], [-10, 38], [-10, -36], [-42, -36]], [[11, 15], [30, 15], [30, -26], [11, -26]], [[-10, 2.9], [10, 2.9], [10, -12.9], [-10, -12.9]]], [[[-39, 35], [-13, 35], [-13, 31], [-39, 31]], [[14, 12], [27, 12], [27, 9], [14, 9]]], [[20, -6, 0, 180]], [[-27, 0, 0, 180]], [[-26, -36, 14]], [], [-26, -20, 26, 0]),
+  worker4: R([[[-34, 8], [0, 18], [34, 8], [40, -27], [0, -31], [-40, -27]]], [[[-26, 3.5], [26, 3.5], [26, -13.5], [-26, -13.5]], [[-42, 20], [-26, 20], [-26, -28], [-42, -28]], [[-14, 46], [14, 46], [14, -32], [-14, -32]], [[26, 20], [42, 20], [42, -30], [26, -30]]], [[[-40, 18], [-28, 18], [-28, 15], [-40, 15]], [[-11, 43], [11, 43], [11, 39], [-11, 39]], [[28, 18], [40, 18], [40, 15], [28, 15]]], [[-34, -3, 0, 180], [34, -3, 0, 180]], [[0, 5, 0, 180]], [[0, -32, 14]], [], [0, -17, 23, 0]),
+  worker5: R([[[-26, 55], [0, 40.9], [26, 55], [58, -52], [42, -52], [31, -48], [19, -59], [0, -62], [-19, -59], [-31, -48], [-42, -52], [-58, -52]]], [[[-15, 74], [-26, 68], [-33, 49], [-45, 40], [-54, -36], [-12, -5]], [[15, 74], [26, 68], [33, 49], [45, 40], [54, -36], [12, -5]], [[-12, -4], [-12, 9], [0, 3], [12, 9], [12, -4], [30, -24], [17.7, -20], [17, -32], [7.6, -47], [-7.6, -47], [-17, -32], [-17.7, -20], [-30, -24]]], [[[-9, -8], [0, -5], [9, -8], [16, -15], [10, -15], [0, -11], [-10, -15], [-16, -15]]], [], [[0, 36, 0, 27], [-31, 15, 0, 180], [31, 15, 0, 180]], [[0, -61, 14]], [], [0, -27, 22, 0]),
 };
 const rad = (d: number) => (d * Math.PI) / 180;
 const cache = new Map<string, ShipLayout>();
+const embPlace = (r: Raw, ext: number): EmbPlace => {
+  if (r.emb) return { x: r.emb[1] / ext, y: r.emb[0] / ext, s: r.emb[2] / ext, rot: rad(r.emb[3]) };
+  // по умолчанию: центр бронекорпуса, размер ~ четверть корабля
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const pl of r.core.length ? r.core : r.hull) for (const q of pl) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
+  return { x: ((y0 + y1) / 2) / ext, y: ((x0 + x1) / 2) / ext, s: Math.min(0.42, Math.max(0.2, Math.min(x1 - x0, y1 - y0) / ext * 0.5)), rot: 0 };
+};
+
 /** Раскладка шахтёра: координаты нормированы на радиус корабля (x — вперёд, y — вправо) */
 export function minerLayout(cls: ShipCls, tier: number): ShipLayout {
   const key = cls + Math.max(1, Math.min(MINER_MAX_TIER, tier)); const c = cache.get(key); if (c) return c;
@@ -2731,7 +2859,7 @@ export function minerLayout(cls: ShipCls, tier: number): ShipLayout {
     const wd = x1 - x0; eng = wd > 26 ? [[x0 + wd * 0.27, ry, Math.min(18, wd * 0.2)], [x0 + wd * 0.73, ry, Math.min(18, wd * 0.2)]] : [[(x0 + x1) / 2, ry, Math.max(8, wd * 0.5)]];
   }
   const engines: EngineDef[] = eng.map(e => ({ x: e[1] / ext, y: e[0] / ext, w: e[2] / ext }));
-  const L: ShipLayout = { polys, mounts, engines, nSmall: r.small.length, nBig: r.huge.length + (r.fl || []).length, hullSlots: CLS_HULL0[cls] + tier - 1, ext };
+  const L: ShipLayout = { polys, mounts, engines, nSmall: r.small.length, nBig: r.huge.length + (r.fl || []).length, hullSlots: CLS_HULL0[cls] + tier - 1, ext, emb: embPlace(r, ext) };
   cache.set(key, L); return L;
 }
 /** Подмена чертежа шахтёра (импорт из редактора) */
@@ -2744,7 +2872,7 @@ export function registerFlagship(raw: Raw) {
   const mounts: MountDef[] = []; const mk = (m: M, big: boolean, fl: boolean) => mounts.push({ x: m[1] / ext, y: m[0] / ext, dir: rad(m[2]), half: rad(m[3]), big, ...(fl ? { fl: true } : {}) });
   raw.small.forEach(m => mk(m, false, false)); raw.huge.forEach(m => mk(m, true, false)); (raw.fl || []).forEach(m => mk(m, true, true));
   const engines = (raw.eng.length ? raw.eng : [[-ext, 0, ext * 0.2]]).map(e => ({ x: e[1] / ext, y: e[0] / ext, w: e[2] / ext }));
-  FL = { polys, mounts, engines, nSmall: raw.small.length, nBig: raw.huge.length + (raw.fl || []).length, hullSlots: 16, ext: 1 };
+  FL = { polys, mounts, engines, nSmall: raw.small.length, nBig: raw.huge.length + (raw.fl || []).length, hullSlots: 16, ext: 1, emb: embPlace(raw, ext) };
 }
 /** Обычная раскладка для остальных типов кораблей: все модули с круговым обзором */
 export function genericLayout(n: number): MountDef[] {
@@ -2778,11 +2906,11 @@ export function flagshipLayout(): ShipLayout {
   for (const m of bg) mounts.push({ x: m[0], y: m[1], dir: 0, half: F, big: true });
   const fl: [number, number][] = [[0.38, 0], [-0.12, 0.12], [-0.12, -0.12]];
   for (const m of fl) mounts.push({ x: m[0], y: m[1], dir: 0, half: F, big: true, fl: true });
-  FL = { polys, mounts, engines: [[-0.95, 0.2, 0.16], [-0.95, -0.2, 0.16], [-0.95, 0, 0.2]].map(e => ({ x: e[0], y: e[1], w: e[2] })), nSmall: 8, nBig: 7, hullSlots: 16, ext: 1 };
+  FL = { polys, mounts, engines: [[-0.95, 0.2, 0.16], [-0.95, -0.2, 0.16], [-0.95, 0, 0.2]].map(e => ({ x: e[0], y: e[1], w: e[2] })), nSmall: 8, nBig: 7, hullSlots: 16, ext: 1, emb: { x: -0.1, y: 0, s: 0.3, rot: 0 } };
   return FL;
 }
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\game\stbase.ts ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\game\stbase.ts ===
 // Базовые данные станций, планет, фракций и стоимости строительства (общее для клиента и сервера, без зависимостей)
 export type StKind = 'trade' | 'military' | 'industry' | 'science';
 export const ST_KINDS: StKind[] = ['trade', 'military', 'industry', 'science'];
@@ -2856,8 +2984,8 @@ export function atWar(a: string, b: string) {
   return WARS.some(([p, q]) => (p === x && q === y) || (p === y && q === x));
 }
 export const WAR_FACS = ['f_ori', 'f_iro', 'f_veg'];
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\net\saves.ts ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\net\saves.ts ===
 // Сохранения миров и пилотов. Основное хранилище — JSON-файл на сервере (savegame.json) через /api/saves
 // (его обслуживает lan-server.mjs либо Next.js). Если API недоступно (например, страница открыта из файла) —
 // запасной вариант: localStorage браузера хоста. Мир целиком (включая пилотов по именам) лежит в поле data.
@@ -2898,8 +3026,8 @@ export async function createSave(name: string, seed: number, diff: any): Promise
   await writeSave(row); return row;
 }
 export async function deleteSave(id: number) { await api('/api/saves/' + id, { method: 'DELETE' }); localDelete(id); }
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\net\session.ts ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\net\session.ts ===
 // Сеть. Игровой мир живёт в Web Worker у хоста. Локальный игрок общается с ним напрямую (postMessage),
 // остальные игроки подключаются через ПРЯМОЙ WebSocket к lan-server.mjs (путь /ws-game на том же порту,
 // откуда открыта игра). Сервер только пересылает пакеты между хостом и гостями — без WebRTC, PeerJS и mDNS.
@@ -3021,8 +3149,8 @@ export function wsTransport(soft = false): Transport {
   t.close = () => { clearTimeout(to); done = true; try { ws?.close(); } catch { /* */ } };
   return t;
 }
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\server\ai.ts ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\server\ai.ts ===
 // Боты: спавн и поведение (рейдеры, торговцы, грузовики, шахтёры, патрули, галеоны)
 import { ShipType, ShipCls, CLS_LIST, MODS, ORGS, clamp, angn, mountsOf, modScale } from '../game/data';
 import { arcFull, inArc } from '../game/ships';
@@ -3031,13 +3159,15 @@ import { shipRoom, roomSolid } from '../game/interior';
 import { hooks, G, Ship, SysS, Player, mkShip, nid, rnd, pick, getSys, msg, addCargo, cargoFree } from './state';
 import { steer } from './sim';
 import { workerById, realMineRate, escortDock } from './crew';
+import { crewSpawns, crewCapacity } from './interiorai';
 import { liteOf, stnS, hostileTo, pfOf, tradeBonus } from './stations';
 import { atWar, WAR_FACS, WARS } from '../game/stbase';
 const GOODS_IDS = ['food1', 'food2', 'arms1', 'tech1', 'med1', 'food3', 'tech2', 'arms2', 'med2'];
 export function mkAI(role: string) { return { role, hostile: new Set<string>(), foe: 0, foeT: -99, state: 'go', t: 0, sgn: Math.random() < 0.5 ? 1 : -1, flipT: 0, errT: 0, ex: 0, ey: 0, wr: 900, ps: 1200, hadCrew: false, born: G.time, pause: 0, dest: null as null | { x: number; y: number; st?: string }, thinkT: Math.random(), beam: null as any, stay: 0, leader: 0, repT: 0 }; }
 function addCrew(b: Ship, n: number, zone: number) {
-  const room = shipRoom(b.type, b.tier, b.cls); b.crew = [];
-  for (let i = 0; i < n; i++) { let x = 3, y = 3; for (let k = 0; k < 40; k++) { x = 2 + Math.random() * (room.w - 4); y = 1.3 + Math.random() * (room.h - 2.6); if (!roomSolid(room, x, y)) break; } b.crew.push({ id: nid(), x, y, a: 0, hp: 30 + b.tier * 8, cd: Math.random(), sk: 0.7 + zone * 0.03 }); }
+  const room = shipRoom(b.type, b.tier, b.cls); b.crew = []; b.corpses = [];
+  const pts = crewSpawns(room, Math.min(n, crewCapacity(room))); // только на полу, подальше от шлюза, не друг на друге
+  for (const [x, y] of pts) b.crew.push({ id: nid(), x, y, a: Math.random() * 6.28, hp: 30 + b.tier * 8, cd: Math.random(), sk: 0.7 + zone * 0.03 });
   b.ai.hadCrew = true;
 }
 export function spawnBot(S: SysS, role: string, o: { type: ShipType; cls?: ShipCls; tier: number; fac: string; x: number; y: number; a?: number; weapons?: string[]; nw?: number; name?: string; wanted?: string }) {
@@ -3366,8 +3496,8 @@ function crewBrain(S: SysS, b: Ship, dt: number, lead: Ship | null) {
   ai.act = 'в пути'; if (ai.dest) steer(b, ai.dest.x, ai.dest.y, 0.9, 200); else b.bin.k = 2;
 }
 hooks.ai = aiTick; hooks.spawn = spawnTick;
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\server\crew.ts ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\server\crew.ts ===
 // Экипаж, известность и регистрация, рейсы работников (числами, редкое обновление), физическое присутствие рядом с игроком, сопровождение
 import { ORE_LEVELS, RICH_TABLE, MODS, GOODS, JUMP_SPOOL, jumpTransit, clamp, modScale, FAME_T, famLevel, regCost, maxWorkers, threat, riskRatio } from '../game/data';
 import { G, Player, Ship, Worker, msg, nid, rnd, pick, addCargo, cargoFree, getSys } from './state';
@@ -3659,8 +3789,8 @@ export function resetOrders(p: Player) {
   // эскорт, который уже вернулся/ждёт — тоже забывает приказ
   msg(p, `🧭 Все приказы сброшены (${n} кор.): бой, добыча и цели отменены на 12 с. L — снять режим досрочно`, 'g'); p.dirty = true;
 }
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\server\econ.ts ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\server\econ.ts ===
 // Экономика, рынок, квесты, ремонт, магазины, организация игрока
 import { slotNeed, GOODS, ORES, ORG, ORGS, ITEM_BASE, ITEM_NAME, MODS, TYPES, baseStats, modPrice, modMaxHp, MAX_LVL, clamp, shipName, ShipType, ShipCls, CLS_LIST, CLS_RU, maxTier, mountsOf, CATS, TYPE_RU, DOCK_RANGE } from '../game/data';
 import { Collision } from '../game/galaxy';
@@ -3906,15 +4036,218 @@ function applyUpgrade(s: Ship) {
   s.ver++;
 }
 export function upgradeTick() { for (const s of G.ships.values()) { const u = (s as any).upg; if (u && G.time >= u.t1) applyUpgrade(s); } }
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\server\net.ts ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\server\interiorai.ts ===
+// ИИ экипажа внутри кораблей: патруль, преследование по коридорам (поиск пути), уклонение от стрельбы (стрейф),
+// укрытия за углами и стенами (выглянул → выстрелил → спрятался), разведение друг с другом, чтобы никто никого не запирал.
+import { Room, roomSolid, roomMove, T_DOOR, T_FLOOR, boardPos, nearestFree } from '../game/interior';
+import { clamp } from '../game/data';
+import { G, Ship, Crew, Player } from './state';
+
+// ---------------- сетка проходимости и поиск пути
+const WALK = new WeakMap<Room, Uint8Array>();
+/** 0 — стена, 1 — пол, 2 — дверь */
+export function walkGrid(r: Room): Uint8Array {
+  let g = WALK.get(r); if (g) return g; g = new Uint8Array(r.w * r.h);
+  for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) g[y * r.w + x] = roomSolid(r, x + 0.5, y + 0.5) ? 0 : r.t[y * r.w + x] === T_DOOR ? 2 : 1;
+  WALK.set(r, g); return g;
+}
+const tileOf = (r: Room, x: number, y: number) => Math.max(0, Math.min(r.h - 1, Math.floor(y))) * r.w + Math.max(0, Math.min(r.w - 1, Math.floor(x)));
+/** Ближайшая проходимая плитка к точке (индекс) */
+function walkTile(r: Room, x: number, y: number): number {
+  const g = walkGrid(r), i = tileOf(r, x, y); if (g[i]) return i;
+  let b = -1, bd = 1e9; for (let t = 0; t < g.length; t++) if (g[t]) { const d = Math.hypot((t % r.w) + 0.5 - x, Math.floor(t / r.w) + 0.5 - y); if (d < bd) { bd = d; b = t; } }
+  return b;
+}
+const NB: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+/** Поле расстояний (в плитках) от точки до всех проходимых плиток; −1 — недостижимо. Диагонали не режут углы. */
+export function distField(r: Room, x: number, y: number): Int16Array {
+  const g = walkGrid(r), d = new Int16Array(r.w * r.h).fill(-1); const s = walkTile(r, x, y); if (s < 0) return d;
+  d[s] = 0; const q = [s];
+  for (let h = 0; h < q.length; h++) {
+    const c = q[h], cx = c % r.w, cy = (c / r.w) | 0;
+    for (const [dx, dy] of NB) {
+      const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= r.w || ny >= r.h) continue; const n = ny * r.w + nx; if (!g[n] || d[n] >= 0) continue;
+      if (dx && dy && (!g[cy * r.w + nx] || !g[ny * r.w + cx])) continue; d[n] = d[c] + 1; q.push(n);
+    }
+  }
+  return d;
+}
+/** Следующая точка пути из позиции (x,y) по полю расстояний; null — пришли/нет пути */
+function nextStep(r: Room, f: Int16Array, x: number, y: number): [number, number] | null {
+  const g = walkGrid(r), c = walkTile(r, x, y); if (c < 0 || f[c] <= 0) return null; const cx = c % r.w, cy = (c / r.w) | 0;
+  let best = -1, bv = f[c];
+  for (const [dx, dy] of NB) {
+    const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= r.w || ny >= r.h) continue; const n = ny * r.w + nx; if (!g[n] || f[n] < 0) continue;
+    if (dx && dy && (!g[cy * r.w + nx] || !g[ny * r.w + cx])) continue; if (f[n] < bv) { bv = f[n]; best = n; }
+  }
+  if (best < 0) return null; return [(best % r.w) + 0.5, ((best / r.w) | 0) + 0.5];
+}
+function nearestFreeNoDoor(r: Room, x: number, y: number): [number, number] {
+  const g = walkGrid(r); let b: [number, number] = [x, y], bd = 1e9; for (let t = 0; t < g.length; t++) if (g[t] === 1) { const tx = (t % r.w) + 0.5, ty = ((t / r.w) | 0) + 0.5, d = Math.hypot(tx - x, ty - y); if (d < bd) { bd = d; b = [tx, ty]; } } return b;
+}
+
+// ---------------- видимость (закрытая дверь прозрачна только если рядом кто-то стоит — как в рендере)
+const doorKey = (r: Room, tx: number, ty: number) => ty * r.w + tx;
+/** Множество открытых дверей: рядом с дверью кто-то есть (экипаж или игрок) */
+export function openDoors(s: Ship, r: Room, players: { ix: number; iy: number }[]): Set<number> {
+  const out = new Set<number>(); const act: [number, number][] = []; for (const c of s.crew) act.push([c.x, c.y]); for (const p of players) act.push([p.ix, p.iy]);
+  for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) if (r.t[y * r.w + x] === T_DOOR) for (const a of act) if (Math.hypot(a[0] - (x + 0.5), a[1] - (y + 0.5)) < 1.45) { out.add(doorKey(r, x, y)); break; }
+  return out;
+}
+const blocked = (r: Room, x: number, y: number, open: Set<number>) => {
+  if (roomSolid(r, x, y)) return true; const tx = Math.floor(x), ty = Math.floor(y); return r.t[ty * r.w + tx] === T_DOOR && !open.has(doorKey(r, tx, ty));
+};
+export function sight(r: Room, x0: number, y0: number, x1: number, y1: number, open: Set<number>): boolean {
+  const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy), n = Math.ceil(L / 0.12); for (let i = 1; i < n; i++) { const t = i / n; if (blocked(r, x0 + dx * t, y0 + dy * t, open)) return false; } return true;
+}
+/** Расстояние луча до стены/закрытой двери */
+export function rayDist(r: Room, x: number, y: number, a: number, max: number, open: Set<number>): number {
+  const dx = Math.cos(a), dy = Math.sin(a); let d = 0; while (d < max) { d += 0.08; if (blocked(r, x + dx * d, y + dy * d, open)) return d; } return max;
+}
+
+// ---------------- спавн экипажа: только на полу, не у шлюза, не слипаясь
+export function crewSpawns(r: Room, n: number): [number, number][] {
+  const g = walkGrid(r), ent = boardPos(r); const cand: [number, number][] = [];
+  for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) if (g[y * r.w + x] === 1 && r.t[y * r.w + x] === T_FLOOR) cand.push([x + 0.5, y + 0.5]);
+  const objs = r.objs.filter(o => o.k === 'hatch' || o.k === 'shipdoor');
+  let last: [number, number][] = [];
+  for (const minEnt of [4, 3, 2, 1, 0]) {
+    for (const minGap of [1.6, 1.2, 0.9]) {
+      const pool = cand.filter(c => Math.hypot(c[0] - ent[0], c[1] - ent[1]) >= minEnt && (minEnt === 0 || objs.every(o => Math.hypot(c[0] - o.x, c[1] - o.y) >= 1.0)));
+      for (let k = pool.length - 1; k > 0; k--) { const j = (Math.random() * (k + 1)) | 0; [pool[k], pool[j]] = [pool[j], pool[k]]; }
+      const pick: [number, number][] = []; for (const c of pool) { if (pick.length >= n) break; if (pick.every(p => Math.hypot(p[0] - c[0], p[1] - c[1]) >= minGap)) pick.push(c); }
+      last = pick; if (pick.length >= n) return pick.map(c => [c[0] + (Math.random() - 0.5) * 0.3, c[1] + (Math.random() - 0.5) * 0.3] as [number, number]);
+    }
+  }
+  return last.map(c => [c[0], c[1]] as [number, number]);
+}
+/** Сколько человек реально вместится в помещение */
+export function crewCapacity(r: Room) { const g = walkGrid(r); let n = 0; for (let i = 0; i < g.length; i++) if (g[i] === 1) n++; return Math.max(1, Math.floor(n / 3)); }
+
+export function killCrew(s: Ship, c: Crew) {
+  s.crew = s.crew.filter(x => x !== c); (s.corpses ||= []).push([+c.x.toFixed(2), +c.y.toFixed(2), +c.a.toFixed(2), c.id % 3]); if (s.corpses.length > 24) s.corpses.shift(); s.ver++;
+}
+
+// ---------------- основной цикл
+const SP = { walk: 1.5, run: 2.5, strafe: 2.15, dash: 3.7 };
+const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+interface Tgt { p: Player; d: number; los: boolean }
+const fieldCache = new Map<string, { t: number; f: Int16Array }>();
+function playerField(s: Ship, r: Room, p: Player): Int16Array {
+  const key = s.id + '|' + p.name, t = tileOf(r, p.ix, p.iy), e = fieldCache.get(key); if (e && e.t === t) return e.f;
+  const f = distField(r, p.ix, p.iy); fieldCache.set(key, { t, f }); if (fieldCache.size > 300) { const k = fieldCache.keys().next().value; if (k !== undefined) fieldCache.delete(k); } return f;
+}
+
+/** Выбор укрытия: плитка без прямой видимости от игрока, желательно у угла (можно выглянуть) и недалеко */
+function pickCover(s: Ship, r: Room, c: Crew, p: Player, open: Set<number>): boolean {
+  const g = walkGrid(r), mine = distField(r, c.x, c.y), pf = distField(r, p.ix, p.iy); const none = new Set<number>(); const cands: { t: number; sc: number }[] = [];
+  for (let t = 0; t < g.length; t++) {
+    if (g[t] !== 1 || mine[t] < 0 || mine[t] > 10) continue; const x = (t % r.w) + 0.5, y = ((t / r.w) | 0) + 0.5;
+    if (Math.hypot(x - p.ix, y - p.iy) < 2.4) continue; if (sight(r, p.ix, p.iy, x, y, none)) continue; // спрятаться = нет прямой видимости (двери считаем закрытыми)
+    if (s.crew.some(o => o !== c && (Math.hypot(o.x - x, o.y - y) < 0.9 || (o.st === 'cover' || o.st === 'peek') && Math.hypot((o.cvx ?? -9) - x, (o.cvy ?? -9) - y) < 1.1))) continue;
+    let peek = 0; for (const [dx, dy] of NB.slice(0, 4)) { const nx = (t % r.w) + dx, ny = ((t / r.w) | 0) + dy; if (nx >= 0 && ny >= 0 && nx < r.w && ny < r.h && g[ny * r.w + nx] && sight(r, p.ix, p.iy, nx + 0.5, ny + 0.5, open)) peek = 1; }
+    cands.push({ t, sc: mine[t] + (pf[t] < 0 ? 5 : 0) - peek * 2.5 + Math.random() * 1.5 });
+  }
+  if (!cands.length) return false; cands.sort((a, b) => a.sc - b.sc); const ch = cands[(Math.random() * Math.min(3, cands.length)) | 0];
+  c.cvx = (ch.t % r.w) + 0.5; c.cvy = ((ch.t / r.w) | 0) + 0.5; c.pf = distField(r, c.cvx, c.cvy); c.st = 'cover'; c.stT = 6; return true;
+}
+
+/** Передвижение с проверкой стен; возвращает пройденное расстояние */
+function step(r: Room, c: Crew, vx: number, vy: number, dt: number): number {
+  const ox = c.x, oy = c.y; const [nx, ny] = roomMove(r, c.x, c.y, vx * dt, vy * dt); c.x = nx; c.y = ny; return Math.hypot(nx - ox, ny - oy);
+}
+
+/** Один тик экипажа корабля. hurt(p, dmg) — попадание по игроку. */
+export function crewTick(s: Ship, r: Room, intr: Player[], dt: number, hurt: (p: Player, dmg: number) => void) {
+  dt = Math.min(dt, 0.12); const now = G.time; const g = walkGrid(r);
+  const live = intr.filter(p => p.seat < 0);
+  const open = openDoors(s, r, live);
+  // ---- восприятие
+  let seen: { x: number; y: number } | null = null; const tg = new Map<Crew, Tgt | null>();
+  for (const c of s.crew) {
+    if (c.mhp === undefined) { c.mhp = c.hp; c.st = 'patrol'; c.stT = rnd(0.2, 2); c.alert = 0; c.sd = Math.random() < 0.5 ? 1 : -1; c.flipT = 0; c.burst = 0; c.dodge = 0; c.stuck = 0; c.ghost = 0; c.coverHp = c.hp; c.fireT = -9; c.rep = 0; }
+    if (roomSolid(r, c.x, c.y)) { const [fx, fy] = nearestFree(r, c.x, c.y); c.x = fx; c.y = fy; } // страховка: никогда не стоим в стене
+    let best: Tgt | null = null; for (const p of live) { const d = Math.hypot(p.ix - c.x, p.iy - c.y); if (!best || d < best.d) best = { p, d, los: false }; }
+    if (best) best.los = best.d < 16 && sight(r, c.x, c.y, best.p.ix, best.p.iy, open);
+    tg.set(c, best);
+    if (best && best.los) { c.alert = 14; c.lx = best.p.ix; c.ly = best.p.iy; seen = { x: best.p.ix, y: best.p.iy }; }
+    else if (best && best.d < 5 && c.alert! <= 0) { c.alert = 8; c.lx = best.p.ix; c.ly = best.p.iy; }
+    if (best && now - best.p.lastIshoot < 1.0 && best.d < 13) { c.alert = Math.max(c.alert!, 10); c.lx = best.p.ix; c.ly = best.p.iy; } // услышали выстрел
+  }
+  if (seen) for (const c of s.crew) if (c.alert! < 6) { c.alert = 8; c.lx = seen.x; c.ly = seen.y; } // крик «тревога»
+
+  for (const c of s.crew) {
+    const T = tg.get(c) || null; c.alert! -= dt; c.stT! -= dt; c.flipT! -= dt; c.dodge! -= dt; c.ghost! -= dt; c.rep! -= dt; c.cd -= dt;
+    let vx = 0, vy = 0, want = 0; const px = T ? T.p.ix : c.lx ?? c.x, py = T ? T.p.iy : c.ly ?? c.y;
+    const aim = T ? Math.atan2(py - c.y, px - c.x) : c.a;
+    const alerted = c.alert! > 0 && !!T;
+    const leaveDoor = () => { const [fx, fy] = nearestFreeNoDoor(r, c.x, c.y); const a = Math.atan2(fy - c.y, fx - c.x); vx = Math.cos(a) * SP.walk; vy = Math.sin(a) * SP.walk; want = SP.walk; };
+    if (!alerted) { // ---- патруль
+      if (c.st !== 'patrol') { c.st = 'patrol'; c.pf = null; c.stT = rnd(0.3, 1.5); }
+      if (c.pf) { const n = nextStep(r, c.pf, c.x, c.y); if (n) { const a = Math.atan2(n[1] - c.y, n[0] - c.x); vx = Math.cos(a) * SP.walk; vy = Math.sin(a) * SP.walk; want = SP.walk; c.a = a; } else { c.pf = null; c.stT = rnd(1, 3.2); } }
+      else if (c.stT! <= 0) { const tiles: number[] = []; for (let t = 0; t < g.length; t++) if (g[t] === 1) tiles.push(t); const t = tiles[(Math.random() * tiles.length) | 0]; if (t !== undefined) c.pf = distField(r, (t % r.w) + 0.5, ((t / r.w) | 0) + 0.5); c.stT = 1; }
+      else if (g[tileOf(r, c.x, c.y)] === 2) leaveDoor(); // не стоим в дверях
+    } else if (T) {
+      const d = T.d; c.a = aim;
+      // ---- реакция на прицеливание игрока: уйти с линии огня
+      const bearing = Math.atan2(c.y - T.p.iy, c.x - T.p.ix); const da = Math.abs(((bearing - T.p.ia + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+      const aimedAt = T.los && d < 11 && da < 0.17; const shotAt = aimedAt && now - T.p.lastIshoot < 0.4;
+      if (aimedAt && c.dodge! <= 0 && Math.random() < (shotAt ? 0.9 : dt * 2.4)) { c.dodge = rnd(0.28, 0.5); c.sd = -(c.sd || 1); c.flipT = rnd(0.5, 1); }
+      const sdv = c.sd || 1, qx = -Math.sin(aim) * sdv, qy = Math.cos(aim) * sdv, fx = Math.cos(aim), fy = Math.sin(aim);
+      if (c.st === 'cover' && c.pf) { // бежим в укрытие
+        const n = nextStep(r, c.pf, c.x, c.y);
+        if (n) { const a = Math.atan2(n[1] - c.y, n[0] - c.x); vx = Math.cos(a) * SP.run; vy = Math.sin(a) * SP.run; want = SP.run; if (c.stT! <= 0) { c.st = 'engage'; c.pf = null; } else if (T.los && d < 3 && Math.random() < dt * 2) { c.st = 'engage'; c.pf = null; } }
+        else { c.st = 'peek'; c.stT = rnd(0.9, 2.3); c.pf = null; }
+      } else if (c.st === 'peek') { // сидим за углом: ждём, потом выглядываем
+        if (T.los && c.rep! <= 0) { if (d < 4.5) { c.st = 'engage'; c.burst = 0; } else if (!pickCover(s, r, c, T.p, open)) c.st = 'engage'; c.rep = 1.2; }
+        else if (c.stT! <= 0) { c.st = 'chase'; c.burst = 0; c.coverHp = c.hp; }
+        else if (g[tileOf(r, c.x, c.y)] === 2) leaveDoor();
+      } else if (T.los && d <= 11) { // ---- бой: стрейф + огонь
+        if (c.st !== 'engage') { c.st = 'engage'; c.burst = 0; c.pf = null; c.flipT = 0; }
+        if (c.flipT! <= 0) { if (Math.random() < 0.7) c.sd = -(c.sd || 1); c.flipT = rnd(0.35, 1.1); }
+        const radial = d > 8 ? 1 : d < 3.2 ? -1 : d < 4.5 ? -0.3 : 0;
+        const dashing = c.dodge! > 0; const sp = dashing ? SP.dash : SP.strafe;
+        vx = qx * sp + fx * radial * SP.run * 0.8; vy = qy * sp + fy * radial * SP.run * 0.8; want = sp;
+        if (c.cd <= 0 && !dashing) {
+          c.cd = rnd(0.7, 1.3); c.burst = (c.burst || 0) + 1; c.fireT = now;
+          const ch = clamp(0.62 * c.sk * G.diff.aiSkill - d * 0.03, 0.08, 0.85);
+          if (Math.random() < ch) hurt(T.p, 9 * G.diff.enemyDmg);
+          if (c.burst >= 2 + ((Math.random() * 2) | 0)) { c.burst = 0; c.cd = rnd(0.6, 1.1); if (Math.random() < 0.85) pickCover(s, r, c, T.p, open); }
+        }
+        if (c.st === 'engage' && c.hp < c.coverHp! - c.mhp! * 0.25 && c.rep! <= 0) { c.coverHp = c.hp; c.rep = 3; pickCover(s, r, c, T.p, open); } // ранили — прячемся
+      } else { // ---- нет прямой видимости: преследуем по пути
+        if (c.st !== 'chase') { c.st = 'chase'; c.pf = null; }
+        const f = playerField(s, r, T.p); const n = nextStep(r, f, c.x, c.y);
+        if (n) { const a = Math.atan2(n[1] - c.y, n[0] - c.x); vx = Math.cos(a) * SP.run * 0.92; vy = Math.sin(a) * SP.run * 0.92; want = SP.run; c.a = a; }
+        else if (d > 1.2) { const a = Math.atan2(py - c.y, px - c.x); vx = Math.cos(a) * SP.walk; vy = Math.sin(a) * SP.walk; want = SP.walk; }
+        if (T.d < 2.2) { vx *= 0.4; vy *= 0.4; }
+      }
+    }
+    // ---- движение, разведение, защита от застревания
+    let moved = 0; if (want > 0) moved = step(r, c, vx, vy, dt); c.mv = (c.mv || 0) * 0.7 + (moved / Math.max(dt, 1e-3)) * 0.3;
+    if (c.ghost! <= 0) {
+      let sx = 0, sy = 0;
+      for (const o of s.crew) { if (o === c) continue; const dx = c.x - o.x, dy = c.y - o.y, d2 = Math.hypot(dx, dy); if (d2 < 0.8) { const k = (0.8 - d2) / (d2 || 0.1); sx += dx * k; sy += dy * k; if (d2 < 0.05) { sx += Math.random() - 0.5; sy += Math.random() - 0.5; } } }
+      for (const p of live) { const dx = c.x - p.ix, dy = c.y - p.iy, d2 = Math.hypot(dx, dy); if (d2 < 0.85) { const k = (0.85 - d2) / (d2 || 0.1); sx += dx * k * 1.5; sy += dy * k * 1.5; } }
+      const sl = Math.hypot(sx, sy); if (sl > 0) { const m = Math.min(sl, 1) * 2.2; step(r, c, (sx / sl) * m, (sy / sl) * m, dt); }
+    }
+    if (want > 0.6) { if (moved < want * dt * 0.25) c.stuck! += dt; else c.stuck = Math.max(0, c.stuck! - dt * 2); } else c.stuck = Math.max(0, c.stuck! - dt);
+    if (c.stuck! > 0.55) { // застряли: проходим «сквозь» своих и меняем сторону
+      c.ghost = 1.0; c.sd = -(c.sd || 1); c.stuck = 0; c.flipT = 0.5; if (c.st === 'cover') { c.st = 'chase'; c.pf = null; }
+      const a = Math.random() * 6.283; step(r, c, Math.cos(a) * 2, Math.sin(a) * 2, 0.2);
+    }
+  }
+}
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\server\net.ts ===
 // Сетевой слой: команды клиентов, снапшоты, группы, PvP, чат
 import { TYPES, ShipType, ShipCls, CLS_LIST, DIFF_DEFAULT, START_CREDITS, DOCK_RANGE, ITEM_NAME, clamp, GOODS, ORG, Diff, MODS } from '../game/data';
 import { shipRoom, roomMove } from '../game/interior';
 import { G, Player, Ship, Conn, mkPlayer, mkShip, send, msg, getSys, shipInfo, cargoFree, takeCargo, addCargo, psys, pick, rnd, addRep, nid, cargoUsed, msgShip } from './state';
 import { upgLeft, startUpgrade, hostOf, hostInfo, marketData, doTrade, buyFuel, doRepair, shopData, buyMod, sellMod, upgradeMod, buyShip, selectShip, sellShip, questBoard, acceptQuest, abandonQuest, turnIn, swapMods, repOf } from './econ';
 import { crewCmd, crewData, cwList, resetOrders } from './crew';
-import { sit, stand, toggleMod, dockShip, undockShip, startJump, boardShip, unboard, captureShip, towShip, interiorShoot, respawn, canHit, quickLaunch, flagHelm, flagDeploy } from './sim';
+import { sit, stand, toggleMod, dockShip, undockShip, startJump, boardShip, unboard, captureShip, towShip, interiorShoot, respawn, canHit, quickLaunch, flagHelm, flagDeploy, hookInfo } from './sim';
 import { hail } from './ai';
 import { empCmd, empData, ST, dockRangeOf, pfOf, defendersOf } from './stations';
 import { isAllied } from '../game/stbase';
@@ -3997,6 +4330,12 @@ function cmd(p: Player, m: any) {
     case 'apoff': s.ap = null; break;
     case 'release': if (p.seat === 0 || s.owner === p.name) { s.link = null; s.astTow = null; for (const o of G.ships.values()) if (o.link?.to === s.id && o.link.kind === 'hook' && o.owner === p.name) o.link = null; } break;
     case 'tow': if (p.seat === 0) towShip(p, num(m.id) | 0); break;
+    case 'pull': { // лебёдка абордажного крюка: притянуть цель / остановить
+      const l = s.link; if (!l || l.kind !== 'hook' || !(p.seat === 0 || s.owner === p.name)) return msg(p, 'Нет зацепленной цели', 'w'); const t = G.ships.get(l.to); if (!t) return;
+      const on = m.on === undefined ? !l.pull : !!m.on; if (on === !!l.pull) return; const hi = hookInfo(s, t);
+      if (on && hi && Math.hypot(t.x - s.x, t.y - s.y) < s.st.radius + t.st.radius + 140) return msg(p, 'Цель уже рядом — можно абордировать', 'i');
+      l.pull = on; msgShip(s, on ? (hi && hi.rate < 12 ? `Лебёдка включена, но цель слишком тяжёлая для этого крюка (тяга ${hi.rate.toFixed(0)} м/с)` : `Лебёдка: притягиваем ${t.name}${hi ? ` (тяга ${hi.rate.toFixed(0)} м/с)` : ''}`) : 'Лебёдка остановлена', on ? 'g' : 'i'); break;
+    }
     case 'board': boardShip(p, num(m.id) | 0); break;
     case 'unboard': unboard(p); break;
     case 'capture': captureShip(p); break;
@@ -4110,7 +4449,7 @@ function snapOne(p: Player, doNet: boolean, netList: any[], force = false) {
     if (!force && docked && G.tick % 3 !== 0 && !p.dirty) return;
     const o: any = { t: 's', tm: G.time, k: G.tick, sys: s.sys };
     const st = s.st;
-    o.m = [Math.round(s.hull), Math.round(s.shield), Math.round(s.energy), r1(s.fuel), s.docked, p.seat, p.hall, r1(p.ix), r1(p.iy), Math.round(p.ihp), s.jump ? [s.jump.state, s.jump.t1 - G.time, s.jump.to, s.jump.t0] : 0, s.link ? [s.link.to, s.link.kind] : 0, s.ap ? 1 : 0, p.pvp ? 1 : 0, p.pvpTo ? [p.pvpTo.v ? 1 : 0, p.pvpTo.at - G.time] : 0, Math.round(p.credits), s.id, p.homeShip, Math.round(s.vx), Math.round(s.vy), r1(s.scanProg)];
+    o.m = [Math.round(s.hull), Math.round(s.shield), Math.round(s.energy), r1(s.fuel), s.docked, p.seat, p.hall, r1(p.ix), r1(p.iy), Math.round(p.ihp), s.jump ? [s.jump.state, s.jump.t1 - G.time, s.jump.to, s.jump.t0] : 0, s.link ? [s.link.to, s.link.kind, s.link.pull ? 1 : 0, Math.round(s.link.len), (() => { const t = G.ships.get(s.link!.to); return t ? hookInfo(s, t)?.rate ?? 0 : 0; })()] : 0, s.ap ? 1 : 0, p.pvp ? 1 : 0, p.pvpTo ? [p.pvpTo.v ? 1 : 0, p.pvpTo.at - G.time] : 0, Math.round(p.credits), s.id, p.homeShip, Math.round(s.vx), Math.round(s.vy), r1(s.scanProg)];
     const sig = fullSig(s, p);
     if (p.dirty || sig !== p.sig || G.time - p.lastFull > 3) {
       p.lastFull = G.time; p.dirty = false; p.sig = sig;
@@ -4133,7 +4472,7 @@ function snapOne(p: Player, doNet: boolean, netList: any[], force = false) {
         for (const t of S.list) {
           if (Math.abs(t.x - vx) > 9000 || Math.abs(t.y - vy) > 9000) continue;
           if (p.known.get(t.id) !== t.ver) { p.known.set(t.id, t.ver); info.push(shipInfo(t)); }
-          let fl = 0; if (t.thrust === 1) fl |= 1; if (t.thrust === 2) fl |= 2; if (G.time - t.hitT < 0.25) fl |= t.shield > 0 ? 4 : 8; if (t.shield > 1) fl |= 16; if (t.jump) fl |= 32; if (t.link) fl |= 64; if (t.ghost) fl |= 128; if (t.derelict) fl |= 256; if (t.human) fl |= 512;
+          let fl = 0; if (t.thrust === 1) fl |= 1; if (t.thrust === 2) fl |= 2; if (G.time - t.hitT < 0.25) fl |= t.shield > 0 ? 4 : 8; if (t.shield > 1) fl |= 16; if (t.jump) fl |= 32; if (t.link) fl |= 64; if (t.link?.pull) fl |= 1024; if (t.ghost) fl |= 128; if (t.derelict) fl |= 256; if (t.human) fl |= 512;
           let fm = 0; for (let i = 0; i < t.fireT.length; i++) if (G.time - t.fireT[i] < 0.12) fm |= 1 << i;
           const tl = t.tool || (t.ai && t.ai.beam) || null;
           ships.push([t.id, r1(t.x), r1(t.y), Math.round(t.vx), Math.round(t.vy), +t.a.toFixed(3), Math.round(t.hull / t.st.hullMax * 100), Math.round(t.shield / (t.st.shieldMax || 1) * 100), fl, +t.aimA.toFixed(2), fm, tl ? tl.kind : 0, tl ? Math.round(tl.tx) : 0, tl ? Math.round(tl.ty) : 0, t.link ? t.link.to : 0, +t.av.toFixed(2)]);
@@ -4150,19 +4489,20 @@ function snapOne(p: Player, doNet: boolean, netList: any[], force = false) {
     if (p.seat < 0 || p.hall) {
       const pl: any[] = []; for (const q of G.players.values()) if (q !== p && q.conn && q.ship === p.ship && q.hall === p.hall && q.seat < 0) pl.push([q.name, r1(q.ix), r1(q.iy), +q.ia.toFixed(2), Math.round(q.ihp)]);
       for (const q of G.players.values()) if (q !== p && q.conn && q.ship === p.ship && q.seat >= 0 && !p.hall) pl.push([q.name, -1, -1, 0, q.seat]);
-      o.room = { pl, crew: s.crew.map(c => [c.id, r1(c.x), r1(c.y), +c.a.toFixed(2), Math.round(c.hp)]) };
+      o.room = { pl, crew: s.crew.map(c => [c.id, r1(c.x), r1(c.y), +c.a.toFixed(2), Math.round(c.hp), Math.round(c.mhp || c.hp), G.time - (c.fireT ?? -9) < 0.25 ? 1 : 0, (c.mv || 0) > 0.8 ? 1 : 0]), dead: s.corpses || [] };
     }
     try { p.conn.send(JSON.stringify(o)); } catch { /* */ }
   }
 }
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\server\sim.ts ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\server\sim.ts ===
 // Физика, бой, инструменты, прыжки, стыковка, абордаж
 import { MODS, SHIELD_MUL, HULL_MUL, DType, modScale, modMaxHp, clamp, angn, ORG, ITEM_NAME, baseStats, FACTIONS, ORES, DOCK_RANGE, JUMP_SPOOL, jumpTransit, mountsOf as mountsOf2 } from '../game/data';
 import { astNear, starLight, radiationAt, applyDebris, moveAst, Ast } from '../game/galaxy';
 import { collisionPoly, circlePolyPush, zoneAt, hullSlotPos } from '../game/models';
 import { inArc } from '../game/ships';
-import { shipRoom, roomMove, roomRay } from '../game/interior';
+import { shipRoom, roomMove, roomRay, boardPos } from '../game/interior';
+import { crewTick, killCrew, openDoors, rayDist } from './interiorai';
 import { hooks, G, Ship, SysS, Player, Proj, send, msg, msgShip, occupants, calcStats, addCargo, cargoFree, mkShip, rnd, pick, addRep, nid, mountWorld, mountOf, getSys } from './state';
 import { stationsTick, stationHit, defenderHit } from './stations';
 import { upgradeTick, turnIn, hostInfo, questKill, questScan, orgTick, HostInfo } from './econ';
@@ -4368,17 +4708,36 @@ function astTowTick(S: SysS, dt: number) {
   }
 }
 // ---------- связи: крюк / буксир
-function linksTick(S: SysS, dt: number) {
+/** Мощность крюка: растёт с уровнем корабля и улучшением модуля */
+function hookPower(a: Ship, m: { lvl: number; id: string }) { return modScale(a.tier, m.lvl, m.id); }
+/** Скорость выбирания троса (м/с): мощный крюк тянет быстро, тяжёлая цель — медленно */
+export function hookRate(_a: Ship, b: Ship, sc: number) { return clamp((120 * sc) / Math.pow(Math.max(1, b.st.mass), 0.9), 4, 240); }
+export function hookInfo(a: Ship, b: Ship): { rate: number } | null { const l = a.link; if (!l || l.kind !== 'hook' || l.mi === undefined) return null; const m = a.hpm[l.mi]; if (!m) return null; return { rate: hookRate(a, b, hookPower(a, m)) }; }
+export function linksTick(S: SysS, dt: number) {
   for (const a of S.list) {
     const l = a.link; if (!l) continue; const b = G.ships.get(l.to);
     if (!b || b.sys !== a.sys || b.docked || b.ghost && l.kind === 'hook' || (a.jump && a.jump.state === 'transit')) { if (!(b && a.jump)) a.link = null; continue; }
     const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d, rr = a.st.radius + b.st.radius;
-    if (l.kind === 'hook') { l.len = Math.max(rr + 6, l.len - 110 * dt); if (d > 1700) { a.link = null; msgShip(a, 'Крюк оборван', 'w'); continue; } }
-    else l.len = rr + 40;
-    b.fresh = G.tick; if (l.kind === 'tow') a.fresh = G.tick - 1;
+    let cap = 500, taut = true;
+    if (l.kind === 'hook') {
+      // крюк — это модуль: пока он цел, трос держит; выбьют из строя — трос отцепляется
+      const hm = l.mi !== undefined ? a.hpm[l.mi] : null;
+      if (!hm || hm.hp <= 0 || hm.id !== 't_grapple') { a.link = null; msgShip(a, '⚠ Абордажный крюк выведен из строя — трос отцеплен', 'e'); continue; }
+      if (d > 1700) { a.link = null; msgShip(a, 'Крюк оборван', 'w'); continue; }
+      const sc = hookPower(a, hm); cap = 260 + 120 * sc; taut = d > l.len;
+      if (l.pull) { // лебёдка включена: чем мощнее крюк (и легче цель), тем быстрее выбирается трос
+        const cost = MODS.t_grapple.en! * sc * dt * 0.6;
+        if (!a.ai && a.energy < cost) { l.pull = false; msgShip(a, 'Лебёдка остановлена: не хватает энергии', 'w'); }
+        else {
+          if (!a.ai) a.energy -= cost; l.len = Math.max(rr + 6, l.len - hookRate(a, b, sc) * dt); cap = 380 + 220 * sc;
+          if (d < rr + 140) { l.pull = false; msgShip(a, 'Корабли сошлись вплотную — можно абордировать (E)', 'g'); }
+        }
+      }
+    } else l.len = rr + 40;
+    b.fresh = G.tick; a.fresh = G.tick - 1;
     const ma = a.st.mass, mb = b.st.mass; let wa = mb / (ma + mb), wb = ma / (ma + mb); if (l.kind === 'tow' && b.kind !== 'rock') { wa = 0.12; wb = 0.88; } else if (b.kind === 'rock') { wa = 0.3; wb = 0.7; }
-    const acc = clamp((d - l.len) * 2.2, -300, 500), rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
-    const ax = nx * (acc + rv * 1.2) * dt, ay = ny * (acc + rv * 1.2) * dt; a.vx += ax * wa; a.vy += ay * wa; b.vx -= ax * wb; b.vy -= ay * wb;
+    const acc = l.kind === 'hook' ? (taut ? clamp((d - l.len) * 2.2, 0, cap) : 0) : clamp((d - l.len) * 2.2, -300, 500), rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+    const damp = l.kind === 'hook' && !taut ? 0 : rv * 1.2; const ax = nx * (acc + damp) * dt, ay = ny * (acc + damp) * dt; a.vx += ax * wa; a.vy += ay * wa; b.vx -= ax * wb; b.vy -= ay * wb;
     if (l.kind === 'tow') { b.a += angn(a.a - b.a) * Math.min(1, dt * 2); }
     if (d < rr * 0.8) { const o = (rr * 0.8 - d) * 0.5; a.x -= nx * o; a.y -= ny * o; b.x += nx * o; b.y += ny * o; }
   }
@@ -4436,8 +4795,8 @@ function useTool(S: SysS, s: Ship, i: number, m: any, d: any, c: any, cp: Player
     s.tool = { kind: 3, tx: bt ? bt.x : mx + dx * range, ty: bt ? bt.y : my + dy * range };
     if (bt) {
       if (bt.human && s.human && !canHit(s, bt)) { if (cp && G.tick % 60 === 0) msg(cp, 'Крюк не цепляется: PvP не включён у обоих', 'w'); return; }
-      const own = bt.owner && bt.owner === s.owner; s.link = { to: bt.id, kind: bt.kind === 'rock' || own ? 'tow' : 'hook', len: Math.hypot(bt.x - s.x, bt.y - s.y) };
-      msgShip(s, s.link.kind === 'tow' ? `Буксировка: ${bt.name}` : `Абордажный крюк зацепил: ${bt.name}`, 'g'); if (bt.ai) { bt.ai.foe = s.id; for (const n of s.occ) bt.ai.hostile?.add(n); }
+      const own = bt.owner && bt.owner === s.owner; s.link = { to: bt.id, kind: bt.kind === 'rock' || own ? 'tow' : 'hook', len: Math.hypot(bt.x - s.x, bt.y - s.y), mi: i, pull: false };
+      msgShip(s, s.link.kind === 'tow' ? `Буксировка: ${bt.name}` : `Абордажный крюк зацепил: ${bt.name}. Рядом — абордаж (E), далеко — «Притянуть» (R).`, 'g'); if (bt.ai) { bt.ai.foe = s.id; for (const n of s.occ) bt.ai.hostile?.add(n); }
     }
   } else if (m.id === 't_scanner') {
     let bo: any = null, bd = range; const consider = (id: string, x: number, y: number, r: number, v: number, name: string) => { const dd = Math.hypot(x - s.x, y - s.y) - r; if (dd < bd) { bd = dd; bo = { id, x, y, v, name }; } };
@@ -4553,7 +4912,7 @@ export function killShip(t: Ship, att: Ship | null, cause = '') {
   if (t.owner) { const o = G.players.get(t.owner); if (o) o.fleet = o.fleet.filter(x => x !== t.id); }
   for (const p of [...G.players.values()]) if (p.ship === t.id) {
     const home = G.ships.get(p.homeShip);
-    if (p.homeShip && p.homeShip !== t.id && home && home.sys === t.sys && !home.docked) { p.ship = home.id; p.seat = -1; const r = shipRoom(home.type, home.tier, home.cls); p.ix = r.hatch[0] + 1; p.iy = r.hatch[1]; p.ihp = 50; msg(p, 'Корабль, на котором вы были, уничтожен. Вы вернулись на свой борт.', 'w'); }
+    if (p.homeShip && p.homeShip !== t.id && home && home.sys === t.sys && !home.docked) { p.ship = home.id; p.seat = -1; const r = shipRoom(home.type, home.tier, home.cls); [p.ix, p.iy] = boardPos(r); p.ihp = 50; msg(p, 'Корабль, на котором вы были, уничтожен. Вы вернулись на свой борт.', 'w'); }
     else respawn(p, cause || (att ? `Уничтожен: ${att.name}` : 'Корабль уничтожен'));
   }
 }
@@ -4660,17 +5019,17 @@ export function toggleMod(p: Player, idx: number) {
 export function boardShip(p: Player, tid: number) {
   const s = G.ships.get(p.ship), t = G.ships.get(tid); if (!s || !t || t.kind === 'rock' || s.id === t.id || t.sys !== s.sys || t.docked || s.docked) return;
   const linked = s.link?.to === t.id || t.link?.to === s.id; if (!linked) return msg(p, 'Нужно зацепить корабль абордажным крюком', 'w');
-  if (Math.hypot(t.x - s.x, t.y - s.y) > s.st.radius + t.st.radius + 160) return msg(p, 'Корабли ещё не сошлись — подождите, пока крюк подтянет цель', 'w');
+  if (Math.hypot(t.x - s.x, t.y - s.y) > s.st.radius + t.st.radius + 160) return msg(p, 'Корабли ещё не сошлись — нажмите «Притянуть» (R), чтобы выбрать трос', 'w');
   if (t.human && !canHit(s, t) && t.owner !== p.name && !(t.grp && t.grp === s.grp)) return msg(p, 'Абордаж игроков требует PvP у обоих', 'w');
   const o = s.seats.indexOf(p.name); if (o >= 0) s.seats[o] = null; if (s.owner === p.name || !G.ships.get(p.homeShip)) p.homeShip = s.id; p.ship = t.id; p.seat = -1; p.hail = null;
-  const r = shipRoom(t.type, t.tier, t.cls); p.ix = r.hatch[0] + 1; p.iy = r.hatch[1]; p.ia = 0; p.ihp = 100; p.dirty = true; p.known.clear();
+  const r = shipRoom(t.type, t.tier, t.cls); [p.ix, p.iy] = boardPos(r); p.ia = 0; p.ihp = 100; p.dirty = true; p.known.clear();
   if (t.ai && t.crew.length && t.fac !== 'pirate' && t.fac !== 'indep') for (const q of [p]) addRep(q, t.fac, -4);
   if (t.ai) { t.ai.foe = s.id; t.ai.hostile?.add(p.name); } msg(p, `Вы поднялись на борт: ${t.name}`, 'g');
 }
 export function unboard(p: Player) {
   const t = G.ships.get(p.ship), h = G.ships.get(p.homeShip); if (!t || !h || h.id === t.id) return msg(p, 'Это ваш корабль', 'i');
   if (h.sys !== t.sys || h.docked || Math.hypot(h.x - t.x, h.y - t.y) > h.st.radius + t.st.radius + 400) return msg(p, 'Ваш корабль слишком далеко', 'w');
-  p.ship = h.id; p.seat = -1; const r = shipRoom(h.type, h.tier, h.cls); p.ix = r.hatch[0] + 1; p.iy = r.hatch[1]; p.dirty = true; p.known.clear();
+  p.ship = h.id; p.seat = -1; const r = shipRoom(h.type, h.tier, h.cls); [p.ix, p.iy] = boardPos(r); p.dirty = true; p.known.clear();
 }
 export function captureShip(p: Player) {
   const t = G.ships.get(p.ship); if (!t || t.kind === 'rock' || t.owner === p.name) return; if (t.crew.length) return msg(p, 'На корабле ещё есть экипаж!', 'w');
@@ -4690,47 +5049,52 @@ export function interiorTick(dt: number) {
   for (const s of G.ships.values()) {
     if (!s.crew.length) continue; const room = shipRoom(s.type, s.tier, s.cls); const intr: Player[] = [];
     for (const p of G.players.values()) if (p.ship === s.id && p.conn && p.homeShip !== s.id) intr.push(p);
-    if (!intr.length) continue;
-    for (const c of s.crew) {
-      let tp: Player | null = null, bd = 99; for (const p of intr) { const d = Math.hypot(p.ix - c.x, p.iy - c.y); if (d < bd) { bd = d; tp = p; } } if (!tp) continue;
-      c.a = Math.atan2(tp.iy - c.y, tp.ix - c.x); const los = roomRay(room, c.x, c.y, c.a, 14) >= bd;
-      if (bd > 3.5 || !los) { const [nx, ny] = roomMove(room, c.x, c.y, Math.cos(c.a) * 1.7 * dt, Math.sin(c.a) * 1.7 * dt); c.x = nx; c.y = ny; }
-      c.cd -= dt; if (c.cd <= 0 && los && bd < 10) { c.cd = 0.8 + Math.random() * 0.6; const ch = clamp(0.6 * c.sk * G.diff.aiSkill - bd * 0.03, 0.08, 0.85); if (Math.random() < ch) { tp.ihp -= 9 * G.diff.enemyDmg; tp.dirty = true; if (tp.ihp <= 0) interiorDeath(tp); } }
-    }
+    if (!intr.length && !s.crew.some(c => c.st && c.st !== 'patrol')) continue; // без гостей на борту экипаж не симулируем (после ухода гостей он успокаивается и замирает)
+    crewTick(s, room, intr, dt, (tp, dmg) => { tp.ihp -= dmg; tp.dirty = true; if (tp.ihp <= 0) interiorDeath(tp); });
   }
   for (const s of G.ships.values()) if (s.ai && s.crew.length === 0 && !s.derelict && s.ai.hadCrew) { s.derelict = true; s.ai.role = 'derelict'; s.bin = { k: 0, ax: 0, ay: 0, f: 0 }; s.ver++; for (const p of occupants(s)) msg(p, 'Экипаж корабля нейтрализован! Займите штурвал, чтобы захватить его (E).', 'g'); }
 }
 function interiorDeath(p: Player) {
   const t = G.ships.get(p.ship), h = G.ships.get(p.homeShip); p.ihp = 100;
-  if (t && h && h.id !== t.id && h.sys === t.sys && !h.docked) { p.ship = h.id; p.seat = -1; const r = shipRoom(h.type, h.tier, h.cls); p.ix = r.hatch[0] + 1; p.iy = r.hatch[1]; p.ihp = 40; p.known.clear(); msg(p, 'Вас ранили и эвакуировали на ваш корабль', 'e'); }
+  if (t && h && h.id !== t.id && h.sys === t.sys && !h.docked) { p.ship = h.id; p.seat = -1; const r = shipRoom(h.type, h.tier, h.cls); [p.ix, p.iy] = boardPos(r); p.ihp = 40; p.known.clear(); msg(p, 'Вас ранили и эвакуировали на ваш корабль', 'e'); }
   else respawn(p, 'Вы погибли в перестрелке');
 }
 export function interiorShoot(p: Player, a: number) {
   if (G.time - p.lastIshoot < 0.25) return; p.lastIshoot = G.time; const s = G.ships.get(p.ship); if (!s || p.seat >= 0) return; const room = shipRoom(s.type, s.tier, s.cls);
-  const D = roomRay(room, p.ix, p.iy, a, 16), dx = Math.cos(a), dy = Math.sin(a); let best = D, tc: any = null, tp: Player | null = null;
-  for (const c of s.crew) { const ox = c.x - p.ix, oy = c.y - p.iy, al = ox * dx + oy * dy; if (al < 0 || al > best) continue; if (Math.abs(ox * dy - oy * dx) < 0.4) { best = al; tc = c; tp = null; } }
+  const open = openDoors(s, room, [p]); const D = rayDist(room, p.ix, p.iy, a, 16, open), dx = Math.cos(a), dy = Math.sin(a); let best = D, tc: any = null, tp: Player | null = null;
+  for (const c of s.crew) {
+    const ox = c.x - p.ix, oy = c.y - p.iy, al = ox * dx + oy * dy; if (al < 0 || al > best) continue;
+    const spd = c.mv || 0; const wid = c.dodge! > 0 ? 0.24 : 0.42 - 0.12 * Math.min(1, spd / 2.2); // бегущий/уворачивающийся человечек — сложнее мишень
+    if (Math.abs(ox * dy - oy * dx) < wid) { best = al; tc = c; tp = null; }
+  }
   for (const q of G.players.values()) if (q !== p && q.ship === s.id && q.conn) { const ox = q.ix - p.ix, oy = q.iy - p.iy, al = ox * dx + oy * dy; if (al < 0 || al > best) continue; if (Math.abs(ox * dy - oy * dx) < 0.4 && q.pvp && p.pvp && !(q.group && q.group === p.group)) { best = al; tp = q; tc = null; } }
-  if (tc) { tc.hp -= 22; send(p, { t: 'hit' }); if (tc.hp <= 0) { s.crew = s.crew.filter((x: any) => x !== tc); p.kills++; } }
+  if (tc) { tc.hp -= 22; tc.alert = 14; tc.lx = p.ix; tc.ly = p.iy; send(p, { t: 'hit' }); if (tc.hp <= 0) { killCrew(s, tc); p.kills++; send(p, { t: 'hit' }); } }
   else if (tp) { tp.ihp -= 22; tp.dirty = true; send(p, { t: 'hit' }); if (tp.ihp <= 0) { msg(p, `Вы победили ${tp.name} в перестрелке`, 'g'); interiorDeath(tp); } }
 }
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\server\state.ts ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\server\state.ts ===
 // Глобальное состояние мира на сервере: типы, фабрики, статы
 import { slotNeed, CLS_BONUS, ShipType, ShipCls, baseStats, MODS, STARTER, modScale, modPrice, lvlMul, modMaxHp, shipName, TYPES, Diff, DIFF_DEFAULT, clamp, mountsOf, maxTier } from '../game/data';
 import { Galaxy, genSystem, SystemData, hash, Collision, applyDebris } from '../game/galaxy';
 import '../game/models';
 export interface Mod { id: string; lvl: number; hp: number; on: boolean }
-export interface Crew { id: number; x: number; y: number; a: number; hp: number; cd: number; sk: number }
+export interface Crew {
+  id: number; x: number; y: number; a: number; hp: number; cd: number; sk: number;
+  /** Рантайм ИИ интерьера (необязательные поля): максимум хп, состояние, таймеры, цель-укрытие, поле расстояний */
+  mhp?: number; st?: 'patrol' | 'chase' | 'engage' | 'cover' | 'peek'; stT?: number; alert?: number; sd?: number; flipT?: number; burst?: number; dodge?: number; fireT?: number;
+  lx?: number; ly?: number; cvx?: number; cvy?: number; pf?: Int16Array | null; px?: number; py?: number; stuck?: number; ghost?: number; coverHp?: number; seeT?: number; mv?: number; rep?: number;
+}
 export interface Stats { hullMax: number; shieldMax: number; shieldRegen: number; energyMax: number; regen: number; solar: number; speed: number; accel: number; turn: number; cargoMax: number; fuelMax: number; range: number; jspeed: number; resL: number; resK: number; resE: number; radProt: number; repair: number; horizon: boolean; power: number; radius: number; mass: number; dps: number; wMul: number; iMul: number }
 export interface Ship {
   id: number; kind: 'ship' | 'rock'; type: ShipType; cls: ShipCls; tier: number; name: string; owner: string | null; fac: string; sys: number;
   x: number; y: number; vx: number; vy: number; a: number; av: number; hull: number; shield: number; energy: number; fuel: number;
   hpm: (Mod | null)[]; im: (Mod | null)[]; cargo: Record<string, number>; seats: (string | null)[]; st: Stats; ver: number;
-  ai: any; crew: Crew[]; link: { to: number; kind: 'hook' | 'tow'; len: number } | null; docked: string | null;
+  ai: any; crew: Crew[]; link: { to: number; kind: 'hook' | 'tow'; len: number; mi?: number; pull?: boolean } | null; docked: string | null;
   jump: { state: 'spool' | 'transit'; t0: number; t1: number; to: number; from: number } | null; ghost: boolean; lastHit: number; hitT: number;
   cd: number[]; fireT: number[]; bin: { k: number; ax: number; ay: number; f: number; tn?: number }; tool: { kind: number; tx: number; ty: number } | null;
   thrust: number; human: boolean; pvp: boolean; grp: string | null; occ: string[]; ap: { x: number; y: number } | null; value: number; fresh: number; derelict: boolean; scanProg: number; mineAcc: number; aimA: number; wanted: string;
   /** состояние зон корпуса (1 — цело): двигатели, навигация, трюм */ zd: { eng: number; nav: number; hold: number }; astTow: { id: number; len: number } | null;
+  /** тела убитых членов экипажа: [x, y, угол, вариант] */ corpses?: number[][];
 }
 export interface Quest { id: string; type: string; org: string; from: string; toSys: number; toSt: string; item: string; qty: number; prog: number; reward: number; rep: number; title: string; exp: number; spawned?: boolean; tag?: string; dl?: number; lim?: number; tid?: number }
 export interface Worker { id: number; name: string; sk: { pi: number; gu: number; mi: number; tr: number }; ship: number; job: '' | 'mine' | 'trade' | 'hunt'; st: 'idle' | 'go' | 'work' | 'stop' | 'back' | 'esc'; sys: number; home: string; tgt: number; route: number; ri: number; hi: number; path: number[]; pt: number[]; t: number; dur: number; cash: number; cap: number; res: string; paid: number; owed: boolean; esc: boolean; aggr: boolean; grp: number; earned: number; trips: number; rc: boolean }
@@ -4855,8 +5219,8 @@ export function mkPlayer(name: string): Player {
 export const sysOf = (s: Ship) => G.act.get(s.sys);
 export const ptype = (n: number) => TYPES[n % 4];
 export const hseed = (...n: number[]) => hash(G.seed, ...n);
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\server\stations.ts ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\server\stations.ts ===
 // Станции: строительство, бой, защитники, захват, сверхоружие, производство, фракции игроков, флагманы, ИИ-экспансия
 import { ORG, ITEM_BASE, ITEM_NAME, SHIELD_MUL, HULL_MUL, clamp, jumpTransit, DType, DOCK_RANGE } from '../game/data';
 import { genSystem, syncStation, markPlanetDead, sysOwnerOf, StationLite, Galaxy, Collision, orbitOf, orbitBlock, STAR_ORBIT_MAX } from '../game/galaxy';
@@ -5163,8 +5527,8 @@ export function loadStations(d: any) {
 }
 export const DOCK_PAD = 460;
 export const dockRangeOf = (id: string) => { const h = hostInfo(id); return ((h as any)?.r || 100) + DOCK_RANGE; };
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\server\worker.ts ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\server\worker.ts ===
 // Игровой сервер в Web Worker: вся симуляция идёт здесь, не блокируя интерфейс хоста.
 // Транспорт: главный поток пересылает сообщения (локальный игрок — напрямую, друзья — по WebRTC).
 import { G, resetWorld, mkPlayer, desShip, serShip } from './state';
@@ -5234,12 +5598,12 @@ ctx.onmessage = (ev: MessageEvent) => {
     case 'stop': if (loop) clearInterval(loop); loop = null; save(); break;
   }
 };
-..
-=== C:\Users\DSIML\Desktop\Новая папка (3)\src\utils\cn.ts ===
+...
+=== C:\Users\DSIML\Desktop\Новая папка (6)\src\utils\cn.ts ===
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
-..
+...

@@ -185,7 +185,7 @@ export function useProject() {
       selectModule: (id: string) => set({ ...P(), currentModuleId: id }),
       addModule: (m: ModuleDoc) => { begin(); const p = P(); set({ ...p, modules: [...p.modules, m], currentModuleId: m.id }); },
       createModule: (slot: ModSlot, cat: ModCat) => { begin(); const p = P(); const m = newModule(p.modules.map(x => x.key), slot, cat); set({ ...p, modules: [...p.modules, m], currentModuleId: m.id }); },
-      dupModule: () => { const p = P(); const c = p.modules.find(m => m.id === p.currentModuleId); if (!c) return; begin(); const m: ModuleDoc = JSON.parse(JSON.stringify(c)); m.id = uid(); m.visual.shapes.forEach(s => (s.id = uid())); m.name += ' (копия)'; m.key = uniqueModKey(c.key + '_copy', p.modules.map(x => x.key)); m.inGame = false; set({ ...p, modules: [...p.modules, m], currentModuleId: m.id }); },
+      dupModule: () => { const p = P(); const c = p.modules.find(m => m.id === p.currentModuleId); if (!c) return; begin(); const m: ModuleDoc = JSON.parse(JSON.stringify(c)); m.id = uid(); m.visual.shapes.forEach(s => (s.id = uid())); m.name += ' (копия)'; m.key = uniqueModKey(c.key + '_copy', p.modules.map(x => x.key)); m.inGame = false; m.gameLevels = 0; set({ ...p, modules: [...p.modules, m], currentModuleId: m.id }); },
       removeModule: (id: string) => { const p = P(); if (p.modules.length <= 1) return; begin(); const modules = p.modules.filter(m => m.id !== id); set({ ...p, modules, currentModuleId: p.currentModuleId === id ? modules[0].id : p.currentModuleId }); },
       importModules: (ms: ModuleDoc[], replace: boolean) => { if (!ms.length) return; begin(); const p = P(); const keys = replace ? [] : p.modules.map(m => m.key); const fixed = ms.map(m => { const k = uniqueModKey(m.key, keys); keys.push(k); return { ...m, key: k }; }); const modules = replace ? fixed : [...p.modules, ...fixed]; set({ ...p, modules, currentModuleId: fixed[0].id }); },
       resetModules: () => { begin(); const p = P(); const modules = presetModules(); set({ ...p, modules, currentModuleId: modules[0].id }); },
@@ -1485,7 +1485,7 @@ export default function Canvas(props: Props) {
     </div>
   );
 }
-.
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\FlightTest.tsx ===
 import { useEffect, useRef, useState } from 'react';
 import { MC, ShipDoc, ST_COL } from '../types';
@@ -1503,12 +1503,12 @@ const hash = (n: number) => { n = (n ^ 61) ^ (n >>> 16); n = (n + (n << 3)) | 0;
 function pathPoly(ctx: CanvasRenderingContext2D, pts: [number, number][]) { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); }
 
 /** Корпус документа в координатах чертежа (канва уже повёрнута/отражена вызывающим) */
-function drawBody(ctx: CanvasRenderingContext2D, d: ShipDoc, outline: string) {
+function drawBody(ctx: CanvasRenderingContext2D, d: ShipDoc, outline?: string) {
   const ext = docExt(d);
   for (const k of ['hull', 'core', 'win'] as const) for (const s of d.shapes) {
     if (s.kind !== k || s.pts.length < 3) continue;
     pathPoly(ctx, s.pts); ctx.fillStyle = MC[k]; ctx.fill();
-    if (k === 'hull') { ctx.strokeStyle = outline; ctx.lineWidth = ext * 0.035; ctx.lineJoin = 'round'; ctx.stroke(); }
+    if (k === 'hull' && outline) { ctx.strokeStyle = outline; ctx.lineWidth = ext * 0.035; ctx.lineJoin = 'round'; ctx.stroke(); }
     else { ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = ext * 0.02; ctx.lineJoin = 'round'; ctx.stroke(); }
   }
 }
@@ -1660,7 +1660,7 @@ export default function FlightTest({ doc, docs, onClose }: { doc: ShipDoc; docs:
       }
       ctx.globalCompositeOperation = 'source-over';
       for (const e of doc.engines) { ctx.fillStyle = '#0b2a3a'; ctx.strokeStyle = MC.engine; ctx.lineWidth = ext * 0.012; ctx.fillRect(e.x - e.w / 2, e.y - ext * 0.01, e.w, ext * 0.03); ctx.strokeRect(e.x - e.w / 2, e.y - ext * 0.01, e.w, ext * 0.03); }
-      drawBody(ctx, doc, '#7fb8e0');
+      drawBody(ctx, doc);
       if (doc.emblem && emblemDoc) { ctx.save(); ctx.translate(doc.emblem.x, doc.emblem.y); ctx.rotate((-doc.emblem.rot * Math.PI) / 180); ctx.scale(1, -1); drawEmblemDoc(ctx, emblemDoc, 0, 0, doc.emblem.size); ctx.restore(); }
       if (o.arcs) for (const t of turrets) {
         ctx.fillStyle = 'rgba(255,60,60,0.12)'; ctx.strokeStyle = 'rgba(255,70,70,0.5)'; ctx.lineWidth = ext * 0.01; ctx.beginPath();
@@ -1711,7 +1711,7 @@ export default function FlightTest({ doc, docs, onClose }: { doc: ShipDoc; docs:
     </div>
   );
 }
-.
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\ImportMulti.tsx ===
 import { useMemo, useRef, useState } from 'react';
 import type { ShipDoc } from '../types';
@@ -1828,7 +1828,7 @@ export function ImportModal({ onClose, onImport }: { onClose: () => void; onImpo
     </Modal>
   );
 }
-.
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\LayerList.tsx ===
 // Список слоёв: перетаскивание (в том числе нескольких выбранных слоёв сразу), мультивыбор Ctrl/Shift, видимость, замок, переименование.
 import { useRef, useState } from 'react';
@@ -1906,7 +1906,7 @@ export default function LayerList({ items, sel, setSel, onReorder, onToggle, onR
     </div>
   );
 }
-..
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\Modals.tsx ===
 import { useMemo, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -2119,7 +2119,7 @@ export function ClassesModal({ classes, ships, onClose, lib }: {
     </Modal>
   );
 }
-...
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\ModuleEditor.tsx ===
 // Режим «Модули»: библиотека модулей, рисование внешнего вида (точка крепления всегда на виду), все параметры, уровни, проверка, тест стрельбы.
 import { useMemo, useState } from 'react';
@@ -2132,9 +2132,10 @@ import AssetExport from './AssetExport';
 import ModuleTest from './ModuleTest';
 import {
   CAT_RU, DT_RU, DType, ModCat, ModSlot, ModuleDoc, PROJ_RU, ProjKind, SLOT_COLOR, SLOT_RU, SLOT_SHORT, STAT_DEFS, StatId, defaultLevels, dpsOf, effStat, exportModulesJson, exportModulesTs,
-  lvlMulOf, parseModulesJson, priceOf, validateModule, defaultVisual, KEY_RE, tierScale,
+  lvlMulOf, parseModulesJson, priceOf, validateModule, defaultVisual, KEY_RE, tierScale, gameLevelsOf, withLevelCount, MAX_LVL_EDITOR,
 } from '../lib/modules';
 import { uid, snapV } from '../lib/geom';
+import { partnerRef } from '../lib/edit';
 
 interface Props {
   mods: ModuleDoc[]; mod: ModuleDoc; store: ModStore; ships: ShipDoc[];
@@ -2146,6 +2147,9 @@ const TOOLS: { id: BTool; icon: string; label: string; key: string }[] = [
   { id: 'tri', icon: '△', label: 'Треугольник', key: 'T' }, { id: 'poly', icon: '⬠', label: 'N-угольник', key: 'N' }, { id: 'pen', icon: '✎', label: 'Перо', key: 'P' },
 ];
 const SLOTS: ModSlot[] = ['hp', 'hg', 'fl', 'sp', 'int'];
+/** ВАЖНО: компонент объявлен снаружи ModuleEditor — иначе он пересоздаётся при каждом рендере и поля теряют фокус после каждой буквы */
+const F = ({ l, children, hint }: { l: string; children: React.ReactNode; hint?: string }) => <label className="block"><span className="lbl" title={hint}>{l}</span>{children}</label>;
+
 type Tab = 'params' | 'levels' | 'look' | 'layers' | 'check';
 
 export default function ModuleEditor({ mods, mod, store, ships, lib }: Props) {
@@ -2186,6 +2190,15 @@ export default function ModuleEditor({ mods, mod, store, ships, lib }: Props) {
     if (!selShapes.length) return; const b = unionBox(selShapes); const c: Pt = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
     store.edit(m => ({ ...m, visual: { ...m.visual, muzzle: [m.visual.muzzle[0] - c[0], m.visual.muzzle[1] - c[1]], shapes: m.visual.shapes.map(s => ({ ...s, pts: s.pts.map(p => [p[0] - c[0], p[1] - c[1]] as Pt) })) } }));
   };
+  /** Покраска выбранных фигур; при включённой симметрии красится и зеркальная пара */
+  const paintSel = (c: string, first: boolean) => {
+    if (first) store.begin();
+    liveShapes(all => {
+      const ids = new Set(sel);
+      if (sym) for (const id of sel) { const s = all.find(x => x.id === id); const pr = s ? partnerRef(s as any, all as any) : null; if (pr?.otherId) ids.add(pr.otherId); }
+      return all.map(x => (ids.has(x.id) ? { ...x, color: c } : x));
+    });
+  };
   const reorder = (ids: string[]) => liveShapes(s => ids.map(i => s.find(x => x.id === i)!).filter(Boolean));
   const patch = (first: boolean, p: Partial<ModuleDoc>) => apply(first, m => ({ ...m, ...p }));
   const setStat = (id: StatId, v: number | undefined, first = true) => apply(first, m => { const st = { ...m.stats }; if (v === undefined) delete st[id]; else st[id] = v; return { ...m, stats: st }; });
@@ -2221,17 +2234,19 @@ export default function ModuleEditor({ mods, mod, store, ships, lib }: Props) {
   const list = mods.filter(m => !filter || (m.name + m.key).toLowerCase().includes(filter.toLowerCase()));
 
   /* ---------- UI ---------- */
-  const F = ({ l, children, hint }: { l: string; children: React.ReactNode; hint?: string }) => <label className="block"><span className="lbl" title={hint}>{l}</span>{children}</label>;
 
+  const gl = gameLevelsOf(mod), nNew = Math.max(0, mod.levels.length - gl);
   const levelCards = mod.levels.map((L, i) => {
     const lv = i + 1;
     const rel = STAT_DEFS.filter(s => s.cats.includes(mod.cat) && mod.stats[s.id] !== undefined);
     return (
-      <div key={i} className="rounded-lg border border-slate-700 bg-slate-900/40 p-2 space-y-1.5">
+      <div key={i} className={'rounded-lg border p-2 space-y-1.5 ' + (i + 1 > gl ? 'border-amber-500/40 bg-amber-950/10' : 'border-slate-700 bg-slate-900/40')}>
         <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-sky-300">Уровень модуля {lv}</span>
+          <span className={'text-xs font-semibold ' + (lv > gl ? 'text-amber-300' : 'text-sky-300')}>Уровень модуля {lv}</span>
+          {lv > gl ? <span className="text-[9px] px-1 rounded bg-amber-900/60 text-amber-300">новый — нет в игре</span> : <span className="text-[9px] px-1 rounded bg-sky-900/50 text-sky-300">в игре</span>}
           <span className="text-[10px] text-slate-500 ml-auto">авто ×{(1 + mod.lvlStep * i).toFixed(2)}</span>
           {Math.abs(L.mul - (1 + mod.lvlStep * i)) > 1e-6 && <button className="text-[10px] text-sky-400 hover:underline" onClick={() => store.edit(m => ({ ...m, levels: m.levels.map((x, k) => (k === i ? { ...x, mul: Math.round((1 + m.lvlStep * i) * 1000) / 1000 } : x)) }))}>сброс</button>}
+          {i === mod.levels.length - 1 && mod.levels.length > 1 && <button className="text-[10px] text-red-400 hover:underline" title="Удалить последний уровень" onClick={() => store.edit(m => withLevelCount(m, m.levels.length - 1))}>✕ удалить</button>}
         </div>
         <div className="grid grid-cols-2 gap-1.5">
           <NumField label="Множитель роста" value={L.mul} step={0.05} min={0} onChange={(v, f) => apply(f, m => ({ ...m, levels: m.levels.map((x, k) => (k === i ? { ...x, mul: v } : x)) }))} />
@@ -2281,6 +2296,7 @@ export default function ModuleEditor({ mods, mod, store, ships, lib }: Props) {
                     <ModThumb m={m} />
                     <span className="truncate flex-1">{m.name}</span>
                     {!m.inGame && <span className="text-[9px] px-1 rounded bg-emerald-900/60 text-emerald-300">new</span>}
+                    {m.inGame && m.levels.length > gameLevelsOf(m) && <span className="text-[9px] px-1 rounded bg-amber-900/60 text-amber-300" title="Есть новые уровни модуля (нет в игре)">+{m.levels.length - gameLevelsOf(m)} ур.</span>}
                   </button>
                 ))}
               </div>
@@ -2302,7 +2318,7 @@ export default function ModuleEditor({ mods, mod, store, ships, lib }: Props) {
           {TOOLS.map(t => <button key={t.id} className={'btn !px-2 ' + (tool === t.id ? 'on' : '')} title={`${t.label} (${t.key})`} onClick={() => setTool(t.id)}>{t.icon}<span className="hidden 2xl:inline ml-1">{t.label}</span></button>)}
           {tool === 'poly' && <label className="flex items-center gap-1 text-[11px] text-slate-400">углов <input type="number" min={3} max={16} className="inp !w-12" value={polyN} onChange={e => setPolyN(Math.max(3, Math.min(16, +e.target.value || 3)))} /></label>}
           <div className="w-px h-5 bg-slate-800 mx-1" />
-          <input type="color" value={color} onChange={e => { setColor(e.target.value); if (sel.length) { store.begin(); liveShapes(s => s.map(x => (sel.includes(x.id) ? { ...x, color: e.target.value } : x))); } }} className="w-7 h-6 p-0 bg-transparent border border-slate-600 rounded cursor-pointer" title="Цвет новых фигур (и выбранных)" />
+          <input type="color" value={color} onChange={e => { setColor(e.target.value); if (sel.length) paintSel(e.target.value, true); }} className="w-7 h-6 p-0 bg-transparent border border-slate-600 rounded cursor-pointer" title="Цвет новых фигур (и выбранных)" />
           <label className="flex items-center gap-1 text-[11px] text-slate-400">сетка
             <select className="inp !w-16" value={grid} onChange={e => setGrid(+e.target.value)}><option value={0.05}>0.05</option><option value={0.1}>0.1</option><option value={0.25}>0.25</option><option value={0.5}>0.5</option><option value={1}>1</option></select>
           </label>
@@ -2387,9 +2403,16 @@ export default function ModuleEditor({ mods, mod, store, ships, lib }: Props) {
           {tab === 'levels' && (
             <>
               <p className="text-[11px] text-slate-400 leading-snug">Игра считает значение так: <code>база × основание<sup>(ур. корабля − 1)</sup> × множитель уровня модуля</code> — модуль сам подстраивается под размер корабля. Здесь можно изменить каждый множитель и задать свои значения.</p>
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/40 p-2 text-xs">
+                <span className="text-slate-300">Уровней: <b className="text-white">{mod.levels.length}</b></span>
+                <span className="text-slate-500">в игре: {gl}{nNew > 0 ? <b className="text-amber-300"> · новых: {nNew}</b> : ''}</span>
+                <button className="btn ml-auto" disabled={mod.levels.length >= MAX_LVL_EDITOR} onClick={() => store.edit(m => withLevelCount(m, m.levels.length + 1))}>＋ уровень</button>
+                <button className="btn" disabled={mod.levels.length <= 1} onClick={() => store.edit(m => withLevelCount(m, m.levels.length - 1))}>− уровень</button>
+                {nNew > 0 && <button className="btn w-full" title="Отметьте после того, как применили патч в игре" onClick={() => store.edit(m => ({ ...m, gameLevels: m.levels.length }))}>✔ Все уровни уже внесены в игру</button>}
+              </div>
               <div className="grid grid-cols-2 gap-2">
                 <NumField label="Шаг роста за уровень" value={mod.lvlStep} step={0.05} min={0} onChange={(v, f) => apply(f, m => ({ ...m, lvlStep: v }))} />
-                <NumField label="Уровней модуля" value={mod.levels.length} step={1} min={1} max={10} onChange={(v, f) => apply(f, m => ({ ...m, levels: defaultLevels(Math.max(1, Math.min(10, Math.round(v))), m.lvlStep, m.levels) }))} />
+                <NumField label="Уровней модуля" value={mod.levels.length} step={1} min={1} max={MAX_LVL_EDITOR} onChange={(v, f) => apply(f, m => withLevelCount(m, v))} />
                 <NumField label="Рост от ур. корабля ×" value={mod.tierBase} step={0.05} min={1} onChange={(v, f) => patch(f, { tierBase: v })} />
                 <NumField label="Цена от ур. корабля ×" value={mod.priceBase} step={0.1} min={1} onChange={(v, f) => patch(f, { priceBase: v })} />
               </div>
@@ -2424,7 +2447,7 @@ export default function ModuleEditor({ mods, mod, store, ships, lib }: Props) {
               {selShapes.length > 0 && (
                 <div className="space-y-2 rounded-lg border border-sky-500/40 bg-sky-950/20 p-2">
                   <div className="text-xs font-semibold text-sky-300">Выбрано фигур: {selShapes.length}</div>
-                  <div><div className="lbl">Цвет</div><ColorField value={selShapes[0].color} onPick={(c, f) => { if (f) store.begin(); liveShapes(s => s.map(x => (sel.includes(x.id) ? { ...x, color: c } : x))); }} /></div>
+                  <div><div className="lbl">Цвет</div><ColorField value={selShapes[0].color} onPick={(c, f) => paintSel(c, !!f)} /></div>
                   <div className="grid grid-cols-2 gap-1">
                     <button className="btn" onClick={() => transformSel((p, c) => [2 * c[0] - p[0], p[1]])}>⇋ Отразить X</button>
                     <button className="btn" onClick={() => transformSel((p, c) => [p[0], 2 * c[1] - p[1]])}>⇵ Отразить Y</button>
@@ -2447,7 +2470,7 @@ export default function ModuleEditor({ mods, mod, store, ships, lib }: Props) {
                 <button className="btn" onClick={resetLook}>↺ Стандартный вид</button>
               </div>
               <div className="panel-h">Быстрые цвета</div>
-              <div className="flex flex-wrap gap-1">{['#10141c', '#2a3342', '#3a4150', '#8c9199', '#c8c8c8', '#e2e8f0', '#ff6a6a', '#ffa040', '#ffd24a', '#6aff8a', '#6af0ff', '#7ac8ff', '#b562ff', '#ff4fa8'].map(c => <button key={c} className="w-6 h-6 rounded border border-white/20" style={{ background: c }} onClick={() => { setColor(c); if (sel.length) { store.begin(); liveShapes(s => s.map(x => (sel.includes(x.id) ? { ...x, color: c } : x))); } }} />)}</div>
+              <div className="flex flex-wrap gap-1">{['#10141c', '#2a3342', '#3a4150', '#8c9199', '#c8c8c8', '#e2e8f0', '#ff6a6a', '#ffa040', '#ffd24a', '#6aff8a', '#6af0ff', '#7ac8ff', '#b562ff', '#ff4fa8'].map(c => <button key={c} className="w-6 h-6 rounded border border-white/20" style={{ background: c }} onClick={() => { setColor(c); if (sel.length) paintSel(c, true); }} />)}</div>
             </>
           )}
 
@@ -2498,7 +2521,7 @@ function ImportModules({ onClose, onImport }: { onClose: () => void; onImport: (
     </div>
   );
 }
-...
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\ModuleTest.tsx ===
 // Тест модуля: модуль стоит на точке крепления (корабля или сам по себе), его можно крутить и стрелять по мишеням.
 // Характеристики считаются теми же формулами, что и в игре (уровень корабля × уровень модуля).
@@ -2507,7 +2530,7 @@ import type { ShipDoc } from '../types';
 import { MC } from '../types';
 import { docExt } from '../lib/ship';
 import { isFlagDoc } from '../lib/classes';
-import { ModuleDoc, SLOT_COLOR, SLOT_SHORT, dpsOf, effStat, tierScale, turretFrac } from '../lib/modules';
+import { ModuleDoc, SLOT_COLOR, SLOT_SHORT, dpsOf, effStat, gameLevelsOf, tierScale, turretFrac } from '../lib/modules';
 
 interface Tgt { x: number; y: number; r: number; hp: number; max: number; flash: number; dead: number; vx: number; vy: number; seed: number }
 interface Proj { x: number; y: number; vx: number; vy: number; life: number; a: number; dmg: number; kind: string; col: string; len: number; w: number; trail: boolean; homing: number; pts: { x: number; y: number }[] }
@@ -2643,7 +2666,7 @@ export default function ModuleTest({ mod, ships, onClose }: { mod: ModuleDoc; sh
       ctx.save(); ctx.translate(s.sx, s.sy); ctx.rotate(s.shipAng);
       if (sh) {
         ctx.scale(k, -k);
-        for (const kind of ['hull', 'core', 'win'] as const) for (const shp of sh.shapes) { if (shp.kind !== kind || shp.pts.length < 3) continue; ctx.beginPath(); shp.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.fillStyle = MC[kind]; ctx.fill(); if (kind === 'hull') { ctx.strokeStyle = '#9fe8ff'; ctx.lineWidth = ext * 0.03; ctx.stroke(); } }
+        for (const kind of ['hull', 'core', 'win'] as const) for (const shp of sh.shapes) { if (shp.kind !== kind || shp.pts.length < 3) continue; ctx.beginPath(); shp.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.fillStyle = MC[kind]; ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = ext * 0.02; ctx.lineJoin = 'round'; ctx.stroke(); }
         ctx.scale(1 / k, -1 / k);
         // свободные точки крепления
         for (const q of sh.mounts) { if (q === mt) continue; ctx.fillStyle = (q.sp ? MC.sp : q.fl ? MC.fl : q.big ? MC.big : MC.small) + '88'; ctx.beginPath(); ctx.arc(q.x * k, -q.y * k, Math.max(2.2, R * turretFrac(q.sp ? 'sp' : q.fl ? 'fl' : q.big ? 'hg' : 'hp', flag)) * 0.6, 0, 6.3); ctx.fill(); }
@@ -2707,7 +2730,7 @@ export default function ModuleTest({ mod, ships, onClose }: { mod: ModuleDoc; sh
             <select className="inp" value={Math.min(mountIdx, mounts.length - 1)} onChange={e => setMountIdx(+e.target.value)}>{mounts.map((m, i) => <option key={m.id} value={i}>#{i + 1} · {m.sp ? 'особый' : m.fl ? 'флагм.' : m.big ? 'огромный' : 'малый'} · {m.half >= 179.5 ? '360°' : Math.round(m.half * 2) + '°'}</option>)}</select></label>}
           <div className="grid grid-cols-2 gap-2">
             <label className="block"><span className="lbl">Ур. корабля</span><input className="inp" type="number" min={1} max={12} value={tier} onChange={e => setTier(Math.max(1, Math.min(12, +e.target.value || 1)))} /></label>
-            <label className="block"><span className="lbl">Ур. модуля</span><select className="inp" value={lvl} onChange={e => setLvl(+e.target.value)}>{mod.levels.map((_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select></label>
+            <label className="block"><span className="lbl">Ур. модуля</span><select className="inp" value={lvl} onChange={e => setLvl(+e.target.value)}>{mod.levels.map((_, i) => <option key={i} value={i + 1}>{i + 1}{i + 1 > gameLevelsOf(mod) ? ' — новый' : ''}</option>)}</select></label>
           </div>
           <label className="block"><span className="lbl">Размер корабля (радиус): {radius}</span><input type="range" min={30} max={260} value={radius} onChange={e => setRadius(+e.target.value)} className="w-full accent-sky-400" />
             <span className="text-[10px] text-slate-500">Модуль подстраивается автоматически: калибр = {Math.round(radius * turretFrac(mod.slot, ship ? isFlagDoc(ship) : false) * 10) / 10} px.</span></label>
@@ -2736,7 +2759,7 @@ export default function ModuleTest({ mod, ships, onClose }: { mod: ModuleDoc; sh
     </div>
   );
 }
-...
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\Panels.tsx ===
 import { useEffect, useRef, useState } from 'react';
 import { EMB_MAX_POLYS, EMB_MAX_VERTS, Cls, Kind, KIND_COLOR, KIND_RU, MC, Mount, Pt, Sel, ShipDoc, StatKey, ST_COL, ST_KINDS, ST_RU, TYPE_CODE, TYPE_LIST, TYPE_RU, StKind } from '../types';
@@ -3243,7 +3266,7 @@ export function Validation({ issues, ship, setSel, rows, onPick }: { issues: Iss
 }
 
 void autoStats;
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\PatchModal.tsx ===
 import PATCHES from '../PATCHES.txt?raw';
 import { Modal, download } from './Modals';
@@ -3260,7 +3283,7 @@ export default function PatchModal({ onClose }: { onClose: () => void }) {
     </Modal>
   );
 }
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\RoomEditor.tsx ===
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ShipDoc } from '../types';
@@ -3278,6 +3301,9 @@ import { ShipThumb } from './ShipArt';
 type Tool = 'select' | 'area' | 'paint' | 'line' | 'rect' | 'box' | 'fill' | 'obj' | 'spawn' | 'hatch' | 'erase' | 'hullpoly' | 'hullell';
 type Brush = { t: 'tile'; code: number } | { t: 'floor'; id: number };
 type Cell = [number, number];
+
+/** Числовое поле. Объявлено на уровне модуля (а не внутри RoomEditor), иначе оно пересоздаётся при каждом рендере и теряет фокус */
+const NumIn = ({ v, on, begin, step = 0.5, w = 'w-full' }: { v: number; on: (n: number) => void; begin: () => void; step?: number; w?: string }) => <input type="number" step={step} className={'inp ' + w} value={Math.round(v * 100) / 100} onChange={e => { const n = parseFloat(e.target.value); if (isFinite(n)) on(n); }} onFocus={() => begin()} />;
 
 const TOOLS: { id: Tool; key: string; icon: string; label: string; hint: string }[] = [
   { id: 'select', key: 'V', icon: '➤', label: 'Выбор', hint: 'Выбрать и перетащить объект, маркер появления/люка' },
@@ -3631,7 +3657,6 @@ export default function RoomEditor({ room, store, docs, rooms, onWalk, onNewFor,
     const fp = (p: [number, number]): [number, number] => (axis === 'x' ? [r.w - p[0], p[1]] : [p[0], r.h - p[1]]);
     return { ...r, tiles, floor, spawn: fp(r.spawn), hatch: fp(r.hatch), objs: r.objs.map(o => { const q = fp([o.x, o.y]); return { ...o, x: q[0], y: q[1] }; }) };
   });
-  const NumIn = ({ v, on, step = 0.5, w = 'w-full' }: { v: number; on: (n: number) => void; step?: number; w?: string }) => <input type="number" step={step} className={'inp ' + w} value={Math.round(v * 100) / 100} onChange={e => { const n = parseFloat(e.target.value); if (isFinite(n)) on(n); }} onFocus={() => store.begin()} />;
 
   return (
     <div className="flex-1 min-h-0 flex">
@@ -3750,8 +3775,8 @@ export default function RoomEditor({ room, store, docs, rooms, onWalk, onNewFor,
                     </label>
                   )}
                   <div className="grid grid-cols-2 gap-1.5">
-                    <label><span className="lbl">X</span><NumIn v={sel === 'spawn' ? room.spawn[0] : sel === 'hatch' ? room.hatch[0] : selObj!.x} on={n => store.live(r => (sel === 'spawn' ? { ...r, spawn: [n, r.spawn[1]] } : sel === 'hatch' ? { ...r, hatch: [n, r.hatch[1]] } : { ...r, objs: r.objs.map(o => (o.id === sel ? { ...o, x: n } : o)) }))} /></label>
-                    <label><span className="lbl">Y</span><NumIn v={sel === 'spawn' ? room.spawn[1] : sel === 'hatch' ? room.hatch[1] : selObj!.y} on={n => store.live(r => (sel === 'spawn' ? { ...r, spawn: [r.spawn[0], n] } : sel === 'hatch' ? { ...r, hatch: [r.hatch[0], n] } : { ...r, objs: r.objs.map(o => (o.id === sel ? { ...o, y: n } : o)) }))} /></label>
+                    <label><span className="lbl">X</span><NumIn begin={store.begin} v={sel === 'spawn' ? room.spawn[0] : sel === 'hatch' ? room.hatch[0] : selObj!.x} on={n => store.live(r => (sel === 'spawn' ? { ...r, spawn: [n, r.spawn[1]] } : sel === 'hatch' ? { ...r, hatch: [n, r.hatch[1]] } : { ...r, objs: r.objs.map(o => (o.id === sel ? { ...o, x: n } : o)) }))} /></label>
+                    <label><span className="lbl">Y</span><NumIn begin={store.begin} v={sel === 'spawn' ? room.spawn[1] : sel === 'hatch' ? room.hatch[1] : selObj!.y} on={n => store.live(r => (sel === 'spawn' ? { ...r, spawn: [r.spawn[0], n] } : sel === 'hatch' ? { ...r, hatch: [r.hatch[0], n] } : { ...r, objs: r.objs.map(o => (o.id === sel ? { ...o, y: n } : o)) }))} /></label>
                   </div>
                   {selObj && <button className="btn danger w-full" onClick={() => { mutate(r => ({ ...r, objs: r.objs.filter(o => o.id !== sel) })); setSel(null); }}>Удалить объект</button>}
                 </div>
@@ -3856,7 +3881,7 @@ export default function RoomEditor({ room, store, docs, rooms, onWalk, onNewFor,
     </div>
   );
 }
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\RoomModals.tsx ===
 import { useMemo, useState } from 'react';
 import type { Project, ShipDoc } from '../types';
@@ -3907,14 +3932,14 @@ export function RoomExportModal({ room, rooms, docs, project, onClose }: { room:
     </Modal>
   );
 }
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\ShapeBoard.tsx ===
 // Универсальный холст для фигур (полигонов с цветом): рисование, выбор, мультивыбор (Shift/Ctrl + рамка), перенос,
 // правка вершин, масштаб и поворот выделенного. Используется в редакторе модулей и редакторе спрайтов.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Pt } from '../types';
 import { fitTemplate, pointInPoly, regularPoly, snapV, templatePts, distToSeg, matchMirror, mirrorPt } from '../lib/geom';
-import { partnerRef, writeShape, PartnerRef } from '../lib/edit';
+import { partnerRef, writeShape, PartnerRef, insertVertex, removeVertex } from '../lib/edit';
 
 export interface BShape { id: string; pts: Pt[]; color: string; name?: string; hidden?: boolean; locked?: boolean }
 export interface BPoint { id: string; x: number; y: number; color: string; label?: string; r?: number; drag?: boolean; shape?: 'ring' | 'cross' | 'diamond' }
@@ -4279,9 +4304,11 @@ export default function ShapeBoard(p: Props) {
     if (p.tool !== 'select' || selShapes.length !== 1) return;
     const w = toW(e); const s = selShapes[0]; const tol = 6 / view.z;
     // двойной клик: по ○ вершине — удалить, по ◆ середине ребра или по самому ребру — добавить вершину
-    for (let i = 0; i < s.pts.length; i++) if (scrDist(s.pts[i], w) < 9) { if (s.pts.length > 3) { p.begin(); p.live(a => a.map(sh => (sh.id === s.id ? { ...sh, pts: sh.pts.filter((_, k) => k !== i) } : sh))); } return; }
-    if (s.pts.length <= 24) for (let i = 0; i < s.pts.length; i++) { const m = edgeMid(s, i); if (scrDist(m, w) < 8) { p.begin(); p.live(arr => arr.map(sh => { if (sh.id !== s.id) return sh; const np = sh.pts.slice(); np.splice(i + 1, 0, m); return { ...sh, pts: np }; })); return; } }
-    for (let i = 0; i < s.pts.length; i++) { const a = s.pts[i], b = s.pts[(i + 1) % s.pts.length]; if (distToSeg(w, a, b) < tol) { p.begin(); p.live(arr => arr.map(sh => { if (sh.id !== s.id) return sh; const np = sh.pts.slice(); np.splice(i + 1, 0, snP(w)); return { ...sh, pts: np }; })); return; } }
+    // при включённой симметрии вершины добавляются / удаляются и у зеркальной пары
+    const pr = p.sym ? partnerRef(s as any, p.shapes as any) : null;
+    for (let i = 0; i < s.pts.length; i++) if (scrDist(s.pts[i], w) < 9) { if (s.pts.length > 3) { p.begin(); p.live(a => removeVertex(a, s.id, i, pr)); } return; }
+    if (s.pts.length <= 24) for (let i = 0; i < s.pts.length; i++) { const m = edgeMid(s, i); if (scrDist(m, w) < 8) { p.begin(); p.live(a => insertVertex(a, s.id, i, pr)); return; } }
+    for (let i = 0; i < s.pts.length; i++) { const a = s.pts[i], b = s.pts[(i + 1) % s.pts.length]; if (distToSeg(w, a, b) < tol) { const at = snP(w); p.begin(); p.live(arr => insertVertex(arr, s.id, i, pr, at)); return; } }
   };
 
   useEffect(() => {
@@ -4340,7 +4367,7 @@ export default function ShapeBoard(p: Props) {
     </div>
   );
 }
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\ShipArt.tsx ===
 import { EmblemSlot, Engine, Kind, MC, Mount, ShipDoc, ST_COL } from '../types';
 import { docExt, mountIndex } from '../lib/ship';
@@ -4417,7 +4444,8 @@ export function ShipArt({ doc, z = 1, hidden, selId, showArcs = true, showMounts
       <polygon key={s.id} points={s.pts.map(p => `${p[0]},${p[1]}`).join(' ')} fill={s.color || '#fff'} stroke="rgba(0,0,0,0.5)" strokeWidth={0.8 / Math.max(z, 0.2) * 0.6} strokeLinejoin="round" />
     ))}</g>;
   }
-  const stroke = outline ?? (doc.obj === 'station' ? ST_COL[doc.skind ?? 'trade'] : '#7fb8e0');
+  // Цветная обводка корпуса есть только у станций (цвет владельца). У кораблей её нет — только тонкая тёмная кромка, как у остальных слоёв
+  const stroke = outline ?? (doc.obj === 'station' ? ST_COL[doc.skind ?? 'trade'] : null);
   const kinds: Kind[] = ['hull', 'core', 'win'];
   const arcs = showArcs && doc.obj === 'ship';
   const preview = doc.emblemRef ? emblems?.find(e => e.obj === 'emblem' && (e.key === doc.emblemRef || e.id === doc.emblemRef)) ?? null : null;
@@ -4429,8 +4457,8 @@ export function ShipArt({ doc, z = 1, hidden, selId, showArcs = true, showMounts
           key={s.id}
           points={s.pts.map(p => `${p[0]},${p[1]}`).join(' ')}
           fill={MC[k]}
-          stroke={k === 'hull' ? stroke : 'rgba(0,0,0,0.55)'}
-          strokeWidth={ext * (k === 'hull' ? 0.045 : 0.025)}
+          stroke={k === 'hull' && stroke ? stroke : 'rgba(0,0,0,0.55)'}
+          strokeWidth={ext * (k === 'hull' && stroke ? 0.045 : 0.025)}
           strokeLinejoin="round"
         />
       )))}
@@ -4469,7 +4497,7 @@ export function ShipThumb({ doc, size = 56 }: { doc: ShipDoc; size?: number }) {
     </svg>
   );
 }
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\SpriteEditor.tsx ===
 // Режим «Спрайты»: люди, оружие и объекты из игры в виде слоёв-фигур, как в редакторе эмблем. Слои перетаскиваются, выделять можно рамкой и Ctrl/Shift.
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -4686,7 +4714,7 @@ function ImportSprites({ onClose, onImport }: { onClose: () => void; onImport: (
     </div>
   );
 }
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\WalkTest.tsx ===
 import { useEffect, useRef, useState } from 'react';
 import type { ShipDoc } from '../types';
@@ -4873,7 +4901,7 @@ export default function WalkTest({ room, docs, onClose }: { room: RoomDoc; docs:
     </div>
   );
 }
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\data\gameMods.ts ===
 // Модули игры (src/game/data.ts → MODS). Сгенерировано из исходников игры.
 export const GAME_MODS: Record<string, any>[] = [{"id":"w_pulse","name":"Импульсный лазер","slot":"hp","cat":"weapon","price":300,"desc":"Быстрый лазер. Хорош против щитов.","dmg":9,"cd":0.22,"spd":1500,"range":950,"en":3,"dt":"laser","recoil":0,"mass":2},
@@ -4911,7 +4939,7 @@ export const GAME_MODS: Record<string, any>[] = [{"id":"w_pulse","name":"Имп�
 {"id":"repair","name":"Ремонтные дроны","slot":"int","cat":"sys","price":600,"desc":"Чинят корпус и модули в полёте.","v":1},
 {"id":"jumpdrive","name":"Прыжковый усилитель","slot":"int","cat":"sys","price":900,"desc":"+10% дальность и скорость прыжка.","v":0.1},
 {"id":"horizon","name":"Щит горизонта событий","slot":"int","cat":"sys","price":150000,"desc":"Единственное, что позволяет пережить вход в Сердце — чёрную дыру.","v":1,"special":true}];
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\data\gameRaw.ts ===
 // Исходные чертежи шахтёров из игры (src/game/ships.ts → RAW). Координаты: x — вправо, y — вперёд.
 // Формат точки модуля: [x, y, направление°, полуугол°]
@@ -4935,7 +4963,7 @@ export const GAME_RAW: Record<string, RawShip> = {
   worker4: R([[[-32, -12], [32, -12], [46, -46], [-46, -46]]], [[[-46, 20], [-30, 20], [-30, -28], [-46, -28]], [[-14, 46], [14, 46], [14, -32], [-14, -32]], [[30, 24], [46, 24], [46, -26], [30, -26]]], [[[-45, 23], [-31, 23], [-31, 18], [-45, 18]], [[-12, 49], [12, 49], [12, 43], [-12, 43]], [[31, 27], [45, 27], [45, 22], [31, 22]]], [[-38, -2, 0, 180], [38, -2, 0, 180]], [[0, 6, 0, 180]]),
   worker5: R([[[-48, 42], [48, 42], [54, -50], [-54, -50]]], [[[-14, 48], [-44, 42], [-52, -32], [-14, -20]], [[14, 48], [44, 42], [52, -32], [14, -20]], [[-12, -14], [12, -14], [10, -48], [-10, -48]]], [[[-9, -16], [9, -16], [9, -22], [-9, -22]], [[-4, 50], [4, 50], [4, 46], [-4, 46]]], [[0, 40, 0, 50], [-30, 6, 0, 180]], [[30, 6, 0, 180]]),
 };
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\game\emblemBridge.ts ===
 // Мост между эмблемами редактора (полигоны в квадрате 100×100, у каждого свой цвет) и текстурами игры.
 import type { ShipDoc } from '../types';
@@ -4973,7 +5001,7 @@ export function emblemBitmap(id: string, px = 64): HTMLCanvasElement | null {
   drawEmblemDoc(c.getContext('2d')!, d, px / 2, px / 2, px * 0.94);
   return c;
 }
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\game\roomArt.ts ===
 // Отрисовка помещения в 2D (вид сверху) текстурами игры: стены, окна, двери, пол, спрайты объектов.
 import { TS, wallTex, windowTex, doorTex, crateTex, plaqueTex, floorTex, ceilTex, terminalSprite, seatSprite, doorObjSprite, cargoSprite, benchSprite, plantSprite } from './textures';
@@ -5076,7 +5104,7 @@ export function roomThumb(r: RoomDoc, size: number, emblemKey: string): string {
   const ctx = c.getContext('2d')!; drawRoom(ctx, r, { cell, ox: 0, oy: 0, w: c.width, h: c.height, mode: cell < 5 ? 'plan' : 'tex', emblemKey, objs: cell >= 5, markers: false });
   return c.toDataURL();
 }
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\game\textures.ts ===
 // Процедурные текстуры и спрайты для рейкастера интерьеров (пиксель-арт 64×64, всё рисуется кодом, без внешних картинок).
 // Набор готов к замене из редактора: registerTexture('wall:miner', canvas) подменяет любую текстуру.
@@ -5226,7 +5254,7 @@ export function weaponSprite(accent: string): Cv {
   });
 }
 export function flashSprite(): Cv { return sprite('flash', 24, 24, x => { const g = x.createRadialGradient(12, 12, 1, 12, 12, 12); g.addColorStop(0, 'rgba(255,255,230,1)'); g.addColorStop(0.35, 'rgba(255,220,120,0.9)'); g.addColorStop(1, 'rgba(255,120,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 24, 24); x.fillStyle = '#fff'; x.fillRect(11, 2, 2, 20); x.fillRect(2, 11, 20, 2); }); }
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\classes.ts ===
 import { ClassDef, ShipDoc } from '../types';
 
@@ -5258,7 +5286,7 @@ export function mountFrac(m: { big: boolean; fl?: boolean; sp?: boolean }, mode:
   if (mode === 'flag') return m.fl ? 0.1 : m.big ? 0.06 : 0.035;
   return m.fl || m.big ? 0.15 : 0.085;
 }
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\contour.ts ===
 // Контур корабля: объединение всех полигонов слоя «Корпус» → внешняя граница (и дыры), с упрощением.
 // Запекается в экспорт при включённой галочке «Сохранить контур» — игре не нужно считать объединение полигонов на лету.
@@ -5307,7 +5335,7 @@ export function computeContour(d: Pick<ShipDoc, 'shapes'>, dec = 1, eps = 0.35):
   for (const poly of core) poly.forEach((ring, i) => { if (i === 0) { const f = fix(ring); if (f.length >= 3) coreR.push(f); } });
   return { outline, holes, core: coreR, area: r2(area, 1), perimeter: r2(per, 1) };
 }
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\edit.ts ===
 import { Engine, Mount, Pt, Shape } from '../types';
 import { applySymShape, mountPartner, shapePartner } from './geom';
@@ -5363,10 +5391,10 @@ const mirrorEdge = (perm: number[], i: number, n: number) => {
   return -1;
 };
 
-/** Вставляет вершину в середину ребра i (и в зеркальное ребро, если включена симметрия) */
-export function insertVertex(shapes: Shape[], id: string, i: number, pr: PartnerRef | null): Shape[] {
+/** Вставляет вершину в середину ребра i (или в точку at на ребре) и в зеркальное ребро, если включена симметрия */
+export function insertVertex<T extends { id: string; pts: Pt[] }>(shapes: T[], id: string, i: number, pr: PartnerRef | null, at?: Pt): T[] {
   const s = shapes.find(x => x.id === id); if (!s) return shapes;
-  const n = s.pts.length, m = mid(s.pts[i], s.pts[(i + 1) % n]);
+  const n = s.pts.length; let m = at ?? mid(s.pts[i], s.pts[(i + 1) % n]);
   const ins = (pts: Pt[], at: number, p: Pt) => { const c = pts.slice(); c.splice(at + 1, 0, p); return c; };
   if (!pr) return shapes.map(x => (x.id === id ? { ...x, pts: ins(x.pts, i, m) } : x));
   if (pr.otherId) {
@@ -5374,13 +5402,14 @@ export function insertVertex(shapes: Shape[], id: string, i: number, pr: Partner
     return shapes.map(x => (x.id === id ? { ...x, pts: ins(x.pts, i, m) } : x.id === pr.otherId && e >= 0 ? { ...x, pts: ins(x.pts, e, [-m[0], m[1]]) } : x));
   }
   const e = mirrorEdge(pr.perm, i, n); let pts = s.pts;
+  if (e === i && at) m = mid(s.pts[i], s.pts[(i + 1) % n]); // ребро само себе зеркально — вершина строго на оси
   const list = e === i || e < 0 ? [i] : [i, e].sort((a, b) => b - a);
   for (const k of list) pts = ins(pts, k, k === i ? m : [-m[0], m[1]]);
   return shapes.map(x => (x.id === id ? { ...x, pts } : x));
 }
 
 /** Удаляет вершину (и зеркальную, если включена симметрия) */
-export function removeVertex(shapes: Shape[], id: string, i: number, pr: PartnerRef | null): Shape[] {
+export function removeVertex<T extends { id: string; pts: Pt[] }>(shapes: T[], id: string, i: number, pr: PartnerRef | null): T[] {
   const s = shapes.find(x => x.id === id); if (!s || s.pts.length <= 3) return shapes;
   if (!pr) return shapes.map(x => (x.id === id ? { ...x, pts: x.pts.filter((_, k) => k !== i) } : x));
   if (pr.otherId) {
@@ -5391,7 +5420,7 @@ export function removeVertex(shapes: Shape[], id: string, i: number, pr: Partner
   if (s.pts.length - rm.size < 3) return shapes;
   return shapes.map(x => (x.id === id ? { ...x, pts: x.pts.filter((_, k) => !rm.has(k)) } : x));
 }
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\exporter.ts ===
 import { ShipDoc, StatKey, TYPE_CODE, TYPE_RU, ST_RU, Kind } from '../types';
 import { docExt, engineCode, extOf, finalStats, shipKey, STAT_ORDER } from './ship';
@@ -5666,7 +5695,7 @@ if (raw) {
   // турели (raw.small / raw.big) и сверхоружие (raw.special) — позиции в том же масштабе k
 }
 // ─── src/server/stations.ts → turretTick(): точки выстрела — raw.small/raw.big вместо окружности st.r*0.7`;
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\geom.ts ===
 import { Pt, Shape, Mount, Engine } from '../types';
 
@@ -5813,7 +5842,7 @@ export function fitTemplate(tpl: Pt[], x0: number, y0: number, x1: number, y1: n
 
 export const snapV = (v: number, g: number) => (g > 0 ? Math.round(Math.round(v / g) * g * 1e6) / 1e6 + 0 : v); // без хвостов 0.30000000000000004 и без −0
 export const r2 = (v: number, d = 2) => { const k = Math.pow(10, d); const r = Math.round(v * k) / k; return Object.is(r, -0) ? 0 : r; };
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\importAny.ts ===
 // Универсальный разбор файла при импорте: корабли / станции / эмблемы (parseImport) и помещения (parseRooms).
 import type { ShipDoc } from '../types';
@@ -5883,7 +5912,7 @@ export function mergeParsed(list: Parsed[]): { ships: ShipDoc[]; rooms: RoomDoc[
   }
   return { ships: [...ships.values()], rooms: [...rooms.values()], dup };
 }
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\modules.ts ===
 // Модули (оружие, инструменты, системы, особые): модель данных, формулы уровней, пресеты из игры, экспорт.
 // Система координат модуля — «в калибрах турели»: (0,0) = ТОЧКА КРЕПЛЕНИЯ (центр поворота), +y = направление ствола (вверх), 1 ед. = радиус основания турели.
@@ -5946,6 +5975,8 @@ export interface ModuleDoc {
   /** основание цены от уровня корабля (в игре 2 / 1.6) */
   priceBase: number;
   levels: LevelDef[];
+  /** сколько уровней модуля уже есть в игре (всё выше — «новые уровни», нужен патч). По умолчанию: у модулей из игры — 4, у новых — 0 */
+  gameLevels?: number;
   /** особый модуль — на корабль ставится только один */
   unique?: boolean;
   visual: ModVisual;
@@ -5954,6 +5985,14 @@ export interface ModuleDoc {
 }
 
 export const MAX_LVL_GAME = 4;
+export const MAX_LVL_EDITOR = 12;
+/** Сколько уровней этого модуля уже существует в игре */
+export const gameLevelsOf = (m: Pick<ModuleDoc, 'gameLevels' | 'inGame'>) => m.gameLevels ?? (m.inGame ? MAX_LVL_GAME : 0);
+/** Приводит число уровней модуля к n (новые уровни считаются по формуле, существующие значения сохраняются) */
+export const withLevelCount = (m: ModuleDoc, n: number): ModuleDoc => {
+  const k = Math.max(1, Math.min(MAX_LVL_EDITOR, Math.round(n)));
+  return { ...m, levels: k <= m.levels.length ? m.levels.slice(0, k) : defaultLevels(k, m.lvlStep, m.levels) };
+};
 export const KEY_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 export function uniqueModKey(base: string, taken: string[]) { let k = base, n = 2; while (taken.includes(k)) k = base + n++; return k; }
 export const clone = <T,>(o: T): T => JSON.parse(JSON.stringify(o));
@@ -5998,7 +6037,7 @@ export function newModule(taken: string[] = [], slot: ModSlot = 'hp', cat: ModCa
   const big = slot !== 'hp' && slot !== 'int';
   return {
     id: uid(), key: k, name: slot === 'sp' ? 'Особый модуль' : 'Новый модуль', desc: '', slot, cat, price: 500, dt, stats, scaled: cat === 'weapon' ? ['dmg'] : ['v'],
-    lvlStep: 0.25, tierBase: big ? 1.45 : 2, priceBase: big ? 1.6 : 2, levels: defaultLevels(MAX_LVL_GAME, 0.25), unique: slot === 'sp' ? true : undefined,
+    lvlStep: 0.25, tierBase: big ? 1.45 : 2, priceBase: big ? 1.6 : 2, levels: defaultLevels(MAX_LVL_GAME, 0.25), gameLevels: 0, unique: slot === 'sp' ? true : undefined,
     visual: defaultVisual(k, slot, cat, dt), inGame: false,
   };
 }
@@ -6028,7 +6067,7 @@ function specialExamples(): ModuleDoc[] {
 
 /** Миграция старых сохранений: «Рой дронов-шахтёров» заменяется на «Беспилотный шахтёр» (id сохраняется) */
 export function migrateModules(mods: ModuleDoc[]): ModuleDoc[] {
-  return mods.map(m => (m.key === 'sp_miner_drones' ? { ...autoMinerModule(), id: m.id } : m));
+  return mods.map(m => { const x = m.key === 'sp_miner_drones' ? { ...autoMinerModule(), id: m.id } : m; return x.gameLevels === undefined ? { ...x, gameLevels: gameLevelsOf(x) } : x; });
 }
 
 export function presetModules(): ModuleDoc[] {
@@ -6041,7 +6080,7 @@ function presetModulesGame(): ModuleDoc[] {
     const big = !!g.big;
     return {
       id: uid(), key: g.id, name: g.name, desc: g.desc || '', slot, cat, price: g.price, dt: g.dt, stats, scaled: cat === 'weapon' ? ['dmg'] : ['v'],
-      lvlStep: 0.25, tierBase: big ? 1.45 : 2, priceBase: big ? 1.6 : 2, levels: defaultLevels(MAX_LVL_GAME, 0.25), visual: defaultVisual(g.id, slot, cat, g.dt), inGame: true,
+      lvlStep: 0.25, tierBase: big ? 1.45 : 2, priceBase: big ? 1.6 : 2, levels: defaultLevels(MAX_LVL_GAME, 0.25), gameLevels: MAX_LVL_GAME, visual: defaultVisual(g.id, slot, cat, g.dt), inGame: true,
     } as ModuleDoc;
   });
 }
@@ -6090,6 +6129,9 @@ export function validateModule(m: ModuleDoc, all: ModuleDoc[]): ModIssue[] {
   if (m.visual.shapes.length === 0) w('Нет ни одной фигуры — модуль будет невидим.');
   if (m.visual.shapes.length && !m.visual.shapes.some(s => s.pts.some(p => Math.hypot(p[0], p[1]) < 3.5))) w('Фигуры далеко от точки крепления (0,0) — модуль «парит» отдельно от корабля.');
   if (m.cat === 'weapon' && near(m.visual.muzzle)) w('Дульный срез совпадает с точкой крепления — снаряды вылетят из центра.');
+  const gl = gameLevelsOf(m);
+  if (m.levels.length > gl) i(gl === 0 ? `Модуль новый — все ${m.levels.length} ур. новые: нужен патч «Модули» (registerModDef + MOD_EXTRA).` : `Уровни ${gl + 1}…${m.levels.length} новые (в игре у модуля только ${gl}). Нужен патч «Новые уровни модулей» (MOD_EXTRA.levels / maxLevel).`);
+  if (m.levels.length < gl) w(`В игре у модуля уже ${gl} ур., а в редакторе осталось ${m.levels.length} — лишние уровни пропадут из экспорта. Верните уровни или поправьте игру.`);
   if (m.levels.some((l, k) => k > 0 && l.mul < m.levels[k - 1].mul)) w('Множитель уровня меньше, чем у предыдущего — прокачка ухудшает модуль?');
   return o;
 }
@@ -6111,7 +6153,9 @@ export function moduleDefTs(m: ModuleDoc): string {
 export function moduleExtraTs(m: ModuleDoc): string {
   const lv = m.levels.map(l => ({ mul: l.mul, price: l.price, ...(Object.keys(l.over).length ? { over: l.over } : {}) }));
   const v = m.visual;
-  return `  ${m.key}: {\n    scaled: ${JSON.stringify(m.scaled)}, tierBase: ${m.tierBase}, priceBase: ${m.priceBase}, lvlStep: ${m.lvlStep},\n    levels: ${JSON.stringify(lv)},\n    visual: { // координаты в калибрах турели: (0,0) — точка крепления, +y — ствол\n      shapes: [${v.shapes.map(s => `['${s.color}', ${pts(s.pts)}]`).join(', ')}],\n      muzzle: [${num(v.muzzle[0])}, ${num(v.muzzle[1])}],\n      proj: ${JSON.stringify(v.proj)},\n    },\n  },`;
+  const gl = gameLevelsOf(m);
+  const lvNote = m.levels.length > gl ? `    // ⚠ ${gl === 0 ? 'модуль новый — все уровни новые' : `уровни ${gl + 1}…${m.levels.length} новые (в игре сейчас ${gl})`}\n` : '';
+  return `  ${m.key}: {\n${lvNote}    maxLevel: ${m.levels.length}, gameLevels: ${gl},\n    scaled: ${JSON.stringify(m.scaled)}, tierBase: ${m.tierBase}, priceBase: ${m.priceBase}, lvlStep: ${m.lvlStep},\n    levels: ${JSON.stringify(lv)},\n    visual: { // координаты в калибрах турели: (0,0) — точка крепления, +y — ствол\n      shapes: [${v.shapes.map(s => `['${s.color}', ${pts(s.pts)}]`).join(', ')}],\n      muzzle: [${num(v.muzzle[0])}, ${num(v.muzzle[1])}],\n      proj: ${JSON.stringify(v.proj)},\n    },\n  },`;
 }
 
 export function exportModulesTs(mods: ModuleDoc[]): string {
@@ -6126,9 +6170,9 @@ export function exportModulesJson(mods: ModuleDoc[]) {
 
 export function parseModulesJson(text: string): ModuleDoc[] {
   const j = JSON.parse(text); const arr: any[] = Array.isArray(j) ? j : j.modules ?? (j.visual ? [j] : []);
-  return arr.filter(x => x && x.key && x.visual).map(x => ({ ...clone(x), id: uid() } as ModuleDoc));
+  return arr.filter(x => x && x.key && x.visual).map(x => { const c = clone(x) as ModuleDoc; return { ...c, id: uid(), gameLevels: c.gameLevels ?? gameLevelsOf(c) } as ModuleDoc; });
 }
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\room.ts ===
 // Помещения: модель данных, плитки и объекты игры, импорт/экспорт RoomDef, автогенерация по кораблю, проверка, коллизии.
 import type { ShipDoc } from '../types';
@@ -6551,7 +6595,7 @@ export function shapeFromShip(r: RoomDoc, ship: ShipDoc, cells = 26): RoomDoc {
   const out = wallAround({ ...r, w, h, tiles, floor, objs: [], spawn: [w / 2, mid + 0.5], hatch: [3.5, mid + 0.5] });
   return out;
 }
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\ship.ts ===
 import { EMB_MAX_POLYS, EMB_MAX_VERTS, ClassDef, Cls, Engine, EmblemSlot, Kind, Mount, Pt, Shape, ShipDoc, StatKey, TYPE_CODE, TYPE_HULL0, TYPE_LIST, TYPE_RU } from '../types';
 import { GAME_RAW, RawShip } from '../data/gameRaw';
@@ -6888,7 +6932,7 @@ export function parseGameEmblems(text: string): ShipDoc[] {
   }
   return out;
 }
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\sprite.ts ===
 // Спрайты (люди, оружие от первого лица, объекты интерьера): фигуры + цвета, как в редакторе эмблем.
 // Пресеты «снимаются» с кода игры: рисующие функции прогоняются с записью прямоугольников R(...), каждый становится фигурой-слоем.
@@ -6976,7 +7020,7 @@ export function parseSpritesJson(text: string): SpriteDoc[] {
   const j = JSON.parse(text); const arr: any[] = Array.isArray(j) ? j : j.sprites ?? (j.shapes ? [j] : []);
   return arr.filter(x => x && Array.isArray(x.shapes) && x.w && x.h).map(x => ({ ...JSON.parse(JSON.stringify(x)), id: uid() } as SpriteDoc));
 }
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\station.ts ===
 import { Mount, Pt, Shape, ShipDoc, StKind, ST_KINDS, ST_RU } from '../types';
 import { uid } from './geom';
@@ -7064,7 +7108,7 @@ export function newStationDoc(k: StKind, l: number): ShipDoc {
   };
 }
 export const presetStations = (): ShipDoc[] => ST_KINDS.flatMap(k => [1, 2, 3].map(l => newStationDoc(k, l)));
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\validate.ts ===
 import { EMB_MAX_POLYS, EMB_MAX_VERTS, ShipDoc, ST_RU } from '../types';
 import { docExt, extOf, mountRank, shipKey } from './ship';
@@ -7212,7 +7256,7 @@ export function validateAll(docs: ShipDoc[]): LibRow[] {
     return { doc, issues, errs: issues.filter(i => i.level === 'err').length, warns: issues.filter(i => i.level === 'warn').length };
   });
 }
-....
+echo ..
 === C:\Users\DSIML\Desktop\Новая папка (6)\src\utils\cn.ts ===
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -7220,4 +7264,4 @@ import { twMerge } from "tailwind-merge";
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
-....
+echo ..
