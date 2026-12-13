@@ -2,9 +2,13 @@
 /// <reference types="vite/client" />
 
 
+
+
 === C:\Users\DSIML\Desktop\ships3\src\App.tsx ===
 import Game from "@/components/App";
 export default function App() { return <Game />; }
+
+
 
 
 === C:\Users\DSIML\Desktop\ships3\src\main.tsx ===
@@ -20,10 +24,14 @@ createRoot(document.getElementById("root")!).render(
 );
 
 
+
+
 === C:\Users\DSIML\Desktop\ships3\src\index.css ===
 @import "tailwindcss";
 
 html, body, #root { height: 100%; margin: 0; background: #000; color: #e2e8f0; overflow: hidden; }
+
+
 
 
 === C:\Users\DSIML\Desktop\ships3\src\client\fps.ts ===
@@ -211,7 +219,8 @@ function buildSky(gc: GameClient, sp: { x: number; y: number; a: number }, H0: n
   }
   sc.setTransform(1, 0, 0, 1, 0, 0);
 }
-.
+
+
 === C:\Users\DSIML\Desktop\ships3\src\client\fx.ts ===
 // Экранные эффекты: старт игры (выход из гиперпространства), прибытие, взлёт со станции, зарядка прыжка
 import { GameClient } from './gc';
@@ -262,7 +271,8 @@ export function drawFx(gc: GameClient, ctx: CanvasRenderingContext2D, W: number,
   // --- вход в туннель (первые мгновения полёта)
   if (me.jump && me.jump[0] === 'transit') { const el = me.tm - me.jump[3] + (now - gc.lastSnapAt) / 1000; if (el < 0.5) flash(ctx, W, H, (0.5 - el) * 1.6, '200,230,255'); }
 }
-.
+
+
 === C:\Users\DSIML\Desktop\ships3\src\client\gc.ts ===
 // Клиентское ядро: соединение, состояние мира, ввод, команды
 import { EMBLEM_OF, PLAYER_EMBLEM, TEST_EMBLEM } from '@/game/emblem';
@@ -306,6 +316,8 @@ export class GameClient {
     tr.onerror = e => { if (this.tr !== tr) return; this.error = e; this.status = 'error'; this.closedByUs = true; this.notify(true); };
     tr.onclose = () => { if (this.tr !== tr || this.closedByUs) return; this.status = 'closed'; this.notify(true); if (this.retries++ < 30) setTimeout(() => { if (!this.closedByUs) this.connect(); }, Math.min(4000, 600 + this.retries * 300)); };
   }
+  /** React StrictMode (dev) запускает эффект дважды: cleanup закрывает клиент, затем эффект стартует снова — переподключаемся */
+  revive() { if (!this.intentional || this.status === 'error') return; this.intentional = false; this.closedByUs = false; this.retries = 0; clearInterval(this.pingTimer); this.pingTimer = setInterval(() => this.send({ t: 'ping', c: Date.now() }), 2000); this.connect(); this.notify(true); }
   close() { this.intentional = true; this.closedByUs = true; clearInterval(this.pingTimer); try { this.tr?.close(); } catch { /* */ } }
   onMsg(m: any) {
     switch (m.t) {
@@ -462,7 +474,8 @@ export class GameClient {
 }
 const STAR_NAMES: Record<string, string> = { yellow: 'Жёлтый карлик', red: 'Красный карлик', blue: 'Голубой гигант', white: 'Белый карлик', binary: 'Двойная звезда', neutron: 'Нейтронная звезда', remnant: 'Остаток сверхновой', blackhole: 'Чёрная дыра', bh_final: 'Сердце — чёрная дыра' };
 export const modName = (id: string) => MODS[id]?.name || id;
-.
+
+
 === C:\Users\DSIML\Desktop\ships3\src\client\render.ts ===
 // 2D-рендер космоса: звёзды, планеты, корабли, эффекты, миникарта
 import { hullSlotPos as _hsp } from '@/game/models';
@@ -710,7 +723,8 @@ export function drawHullHud(gc: GameClient, ctx: CanvasRenderingContext2D, W: nu
   const pc = gc.full?.parcel; if (pc) { const tx = x0, ty = y0 - 8; ctx.font = 'bold 12px ui-monospace,monospace'; ctx.fillStyle = pc.st === 1 ? `rgba(255,120,90,${0.7 + 0.3 * Math.sin(now / 150)})` : '#ffd24a'; ctx.fillText(pc.st === 1 ? '📦 Бандиты требуют посылку — E: отдать по-хорошему' : '📦 Странная посылка на борту — доставьте на станцию', tx, ty); }
   ctx.restore();
 }
-.
+
+
 === C:\Users\DSIML\Desktop\ships3\src\client\shipart.ts ===
 // Отрисовка корпусов кораблей: шахтёры (по чертежам с модулями и углами обзора) и обычные силуэты. Используется в бою и в предпросмотре.
 import { minerLayout, flagshipLayout, ShipCls, arcFull, MountDef } from '@/game/ships';
@@ -768,7 +782,8 @@ export function drawPreview(ctx: CanvasRenderingContext2D, W: number, H: number,
   if (o.labels !== false) { ctx.font = 'bold 11px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; mts.forEach((m, i) => { const k = kk; const sx = W / 2 + m.y * R * k, sy = H / 2 + 6 - m.x * R * k; ctx.fillStyle = '#04120a'; ctx.fillText(String(i + 1), sx, sy + 0.5); }); }
   ctx.fillStyle = 'rgba(160,200,240,0.6)'; ctx.font = '10px ui-monospace,monospace'; ctx.textAlign = 'left'; ctx.fillText('▲ нос', 6, 12);
 }
-.
+
+
 === C:\Users\DSIML\Desktop\ships3\src\client\territory.ts ===
 // Политическая карта: территории строятся ВЕРШИНАМИ — многоугольниками (диаграмма Вороного систем), а не пикселями.
 // Каждая система получает владельца по влиянию станций, затем несколько проходов «голосования соседей» убирают вкрапления и дыры.
@@ -832,7 +847,8 @@ export function computeTerritory(g: Galaxy, pol: string[], sig: string): Territo
   }
   return { owners, covered: lab, own, count, centroid: cen, fills, borders, sig };
 }
-.
+
+
 === C:\Users\DSIML\Desktop\ships3\src\client\textures.ts ===
 // Процедурные текстуры и спрайты для рейкастера интерьеров (пиксель-арт 64×64, всё рисуется кодом, без внешних картинок).
 // Набор готов к замене из редактора: registerTexture('wall:miner', canvas) подменяет любую текстуру.
@@ -988,7 +1004,8 @@ export function weaponSprite(accent: string): Cv {
   });
 }
 export function flashSprite(): Cv { return sprite('flash', 24, 24, x => { const g = x.createRadialGradient(12, 12, 1, 12, 12, 12); g.addColorStop(0, 'rgba(255,255,230,1)'); g.addColorStop(0.35, 'rgba(255,220,120,0.9)'); g.addColorStop(1, 'rgba(255,120,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 24, 24); x.fillStyle = '#fff'; x.fillRect(11, 2, 2, 20); x.fillRect(2, 11, 20, 2); }); }
-.
+
+
 === C:\Users\DSIML\Desktop\ships3\src\components\App.tsx ===
 import { useEffect, useRef, useState } from "react";
 import Game from "@/components/Game";
@@ -1119,7 +1136,8 @@ export default function App() {
     </main>
   );
 }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\components\Crew.tsx ===
 // Экипаж: найм, навыки, назначения, сопровождение, торговые пути
 import { useEffect, useRef, useState } from 'react';
@@ -1270,7 +1288,8 @@ export function RouteEditor({ gc, onClose }: { gc: GameClient; onClose: () => vo
     </div>
   </Modal>;
 }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\components\Empire.tsx ===
 import { useEffect, useState } from 'react';
 import { GameClient } from '@/client/gc';
@@ -1362,7 +1381,8 @@ function RenameBox({ name, onSave }: { name: string; onSave: (n: string) => void
   const [v, setV] = useState('');
   return <span className="inline-flex gap-1 items-center"><input value={v} onChange={ev => setV(ev.target.value)} placeholder={name} maxLength={32} className="bg-slate-800 rounded px-2 py-0.5 text-xs w-44" /><Btn dis={v.trim().length < 2} onClick={() => { onSave(v.trim()); setV(''); }}>✏ Переименовать</Btn></span>;
 }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\components\Game.tsx ===
 
 import { useEffect, useReducer, useRef, useState } from 'react';
@@ -1391,6 +1411,7 @@ export default function Game({ factory, name, hostKey, session, onExit }: { fact
   if (!gcRef.current && typeof window !== 'undefined') { gcRef.current = new GameClient(factory, name, hostKey); if (session) gcRef.current.peerInfo = () => ({ state: session.lanState, error: session.lanError, players: session.remotes.size }); }
   const gc = gcRef.current!;
   useEffect(() => {
+    gc.revive();
     gc.onPanel = (p: string) => setPanel(p); (window as any).__gc = gc; const unsub = gc.subscribe(() => bump()); const offS = session ? session.onChange(() => { gc.roomCode = session.address; bump(); }) : () => {}; if (session) gc.roomCode = session.address; const canvas = cv.current!, ctx = canvas.getContext('2d')!; let raf = 0, last = performance.now(), lastShoot = 0;
     const resize = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; gc.W = canvas.width; gc.H = canvas.height; }; resize(); window.addEventListener('resize', resize);
     const loop = () => {
@@ -1517,7 +1538,8 @@ export default function Game({ factory, name, hostKey, session, onExit }: { fact
   );
 }
 function JumpBar({ gc }: { gc: GameClient }) { const j = gc.me.jump; const el = gc.me.tm - j[3] + (performance.now() - gc.lastSnapAt) / 1000; const rem = Math.max(0, j[1] - (performance.now() - gc.lastSnapAt) / 1000); const p = el / (el + rem || 1); return <div className="w-72 mx-auto mt-1"><div className="text-xs text-cyan-200">Гиперпереход → {gc.galaxy.systems[j[2]].name} · осталось {Math.round(rem)} с</div><div className="h-2 bg-slate-800 rounded overflow-hidden"><div className="h-full bg-cyan-400" style={{ width: `${p * 100}%` }} /></div></div>; }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\components\Hub.tsx ===
 // Единое меню (клавиша B): вкладки вместо россыпи отдельных окон
 import { useState } from 'react';
@@ -1546,7 +1568,8 @@ export function Hub({ gc, tab, setTab, onClose }: { gc: GameClient; tab: string;
     <EmbedCtx.Provider value={true}>{body}</EmbedCtx.Provider>
   </Modal>;
 }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\components\Lan.tsx ===
 // Панель хоста: как подключить друзей по локальной сети / кабелю (прямой WebSocket, без интернета)
 import type { HostSession } from '@/net/session';
@@ -1571,7 +1594,8 @@ export function LanInvite({ session, onClose }: { session: HostSession; onClose:
     </div>
   );
 }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\components\Panels.tsx ===
 
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
@@ -2056,7 +2080,8 @@ function Hangar({ gc }: { gc: GameClient }) {
     </div>
   );
 }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\components\ShipStatus.tsx ===
 // Сворачиваемое окно состояния корабля: контур (синий), оружие — цветом по ХП, корпусные модули — сокращениями в два ряда
 import { useEffect, useRef } from 'react';
@@ -2095,7 +2120,8 @@ export function ShipStatus({ gc, open, toggle }: { gc: GameClient; open: boolean
     </div>
   );
 }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\components\Team.tsx ===
 // Панель команды: кто чем занят и сколько у кого корпуса/щита (данные приходят раз в 0.5 с)
 import type { GameClient } from '@/client/gc';
@@ -2135,7 +2161,8 @@ export function TeamPanel({ gc, open, toggle }: { gc: GameClient; open: boolean;
     </div>
   );
 }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\game\data.ts ===
 // Общие данные игры (клиент + сервер)
 import { ShipCls, CLS_LIST, CLS_RU, CLS_HULL0, MINER_MAX_TIER, MountDef, minerLayout, genericLayout, flagshipLayout, ShipLayout } from './ships';
@@ -2378,7 +2405,8 @@ export const JUMP_SPOOL = 3, JUMP_MAX_TRANSIT = 12, JUMP_MIN_TRANSIT = 3;
 export const jumpTransit = (dist: number, jspeed: number) => Math.min(JUMP_MAX_TRANSIT, Math.max(JUMP_MIN_TRANSIT, JUMP_MIN_TRANSIT + dist / Math.max(0.01, jspeed)));
 export const angn = (a: number) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\game\emblem.ts ===
 // Эмблемы фракций и компаний. Эмблема — набор простых фигур в квадрате −1…1 (формат удобен для экспорта из редактора).
 // registerEmblem() принимает данные из редактора (см. packdata.ts), drawEmblem() рисует на любом canvas-контексте.
@@ -2432,7 +2460,8 @@ export function emblemBitmap(id: string, px = 64): HTMLCanvasElement | null {
   if (!EMBLEMS[id] || typeof document === 'undefined') return null; const k = id + '@' + px; let c = bmpCache.get(k);
   if (!c) { c = document.createElement('canvas'); c.width = c.height = px; drawEmblem(c.getContext('2d')!, id, px / 2, px / 2, px * 0.94); bmpCache.set(k, c); } return c;
 }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\game\galaxy.ts ===
 // Детерминированная генерация галактики и систем (клиент и сервер получают одно и то же из seed)
 import { GOODS, ORGS, FACTIONS, CATS, ORE_LEVELS, RICH_TABLE, clamp } from './data';
@@ -2676,7 +2705,8 @@ export function starLight(sd: SystemData, x: number, y: number) {
   return { power: clamp(p, 0.05, 45), nearest: bi, dist: best, radBoost: rad };
 }
 export const radiationAt = (sd: SystemData, x: number, y: number) => sd.info.rad + starLight(sd, x, y).radBoost;
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\game\interior.ts ===
 // Интерьеры: кораблей (по типу/классу) и палубы галеона
 import { baseStats, ShipType, ShipCls, STAT_OVERRIDE } from './data';
@@ -2799,7 +2829,8 @@ export function boardPos(r: Room): [number, number] {
   for (const q of c) if (!roomSolid(r, q[0] - 0.3, q[1] - 0.3) && !roomSolid(r, q[0] + 0.3, q[1] + 0.3) && !roomSolid(r, q[0] - 0.3, q[1] + 0.3) && !roomSolid(r, q[0] + 0.3, q[1] - 0.3)) return q;
   return nearestFree(r, r.hatch[0], r.hatch[1]);
 }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\game\models.ts ===
 // Модели кораблей: контуры, зоны попаданий, физические границы и импорт/экспорт из редактора Ship Forge.
 // Чтобы подключить новые модели из редактора: положите экспортированный JSON в src/game/models/*.json — они применятся
@@ -2883,7 +2914,8 @@ export function exportModel(type: ShipType, tier: number, cls: ShipCls) {
 }
 // автозагрузка src/game/models/*.json (работает и в окне, и в воркере сервера)
 try { const files = (import.meta as any).glob ? (import.meta as any).glob('./models/*.json', { eager: true, import: 'default' }) as Record<string, any> : {}; for (const f in files) importModels(files[f]); } catch { /* нет моделей */ }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\game\myrooms.ts ===
 // Интерьеры шахтёрских кораблей «Рабочий» (worker 1–5), собранные в редакторе помещений.
 // Привязка по ключу «тип:уровень:класс». Табличка с эмблемой — плитка 'E' в стене (показывает эмблему фракции владельца).
@@ -2928,7 +2960,8 @@ export const SHIP_ROOMS: Record<string, RoomDef> = {
   'miner:1:worker': W1, 'miner:2:worker': W2, 'miner:3:worker': W3, 'miner:4:worker': W4, 'miner:5:worker': W5,
 };
 export const ROOM_WORKER1_ROOM = W1, ROOM_WORKER2_ROOM = W2, ROOM_WORKER3_ROOM = W3, ROOM_WORKER4_ROOM = W4, ROOM_WORKER5_ROOM = W5;
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\game\ships.ts ===
 // Шахтёрские корабли: 3 класса × 5 уровней. Силуэты, точки модулей и углы обзора модулей.
 // Чертёж: x — вправо, y — вперёд (вверх на эскизе). Точки: [x, y, направление°(по часовой от «вперёд»), полуугол°].
@@ -3064,7 +3097,8 @@ export function flagshipLayout(cls: ShipCls = 'mixed', tier = 1): ShipLayout {
   FL = { polys, mounts, engines: [[-0.95, 0.2, 0.16], [-0.95, -0.2, 0.16], [-0.95, 0, 0.2]].map(e => ({ x: e[0], y: e[1], w: e[2] })), nSmall: 8, nBig: 7, hullSlots: 16, ext: 1, emb: { x: -0.1, y: 0, s: 0.3, rot: 0 } };
   return FL;
 }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\game\stbase.ts ===
 // Базовые данные станций, планет, фракций и стоимости строительства (общее для клиента и сервера, без зависимостей)
 export type StKind = 'trade' | 'military' | 'industry' | 'science';
@@ -3139,7 +3173,8 @@ export function atWar(a: string, b: string) {
   return WARS.some(([p, q]) => (p === x && q === y) || (p === y && q === x));
 }
 export const WAR_FACS = ['f_ori', 'f_iro', 'f_veg'];
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\net\saves.ts ===
 // Сохранения миров и пилотов. Основное хранилище — JSON-файл на сервере (savegame.json) через /api/saves
 // (его обслуживает lan-server.mjs либо Next.js). Если API недоступно (например, страница открыта из файла) —
@@ -3181,7 +3216,8 @@ export async function createSave(name: string, seed: number, diff: any): Promise
   await writeSave(row); return row;
 }
 export async function deleteSave(id: number) { await api('/api/saves/' + id, { method: 'DELETE' }); localDelete(id); }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\net\session.ts ===
 // Сеть. Игровой мир живёт в Web Worker у хоста. Локальный игрок общается с ним напрямую (postMessage),
 // остальные игроки подключаются через ПРЯМОЙ WebSocket к lan-server.mjs (путь /ws-game на том же порту,
@@ -3304,10 +3340,10 @@ export function wsTransport(soft = false): Transport {
   t.close = () => { clearTimeout(to); done = true; try { ws?.close(); } catch { /* */ } };
   return t;
 }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\server\ai.ts ===
 // Боты: спавн и поведение (рейдеры, торговцы, грузовики, шахтёры, патрули, галеоны)
-import { regSpawner } from './extra';
 import { ShipType, ShipCls, CLS_LIST, MODS, ORGS, clamp, angn, mountsOf, modScale } from '../game/data';
 import { arcFull, inArc } from '../game/ships';
 import { hashf, astNear } from '../game/galaxy';
@@ -3660,8 +3696,9 @@ function crewBrain(S: SysS, b: Ship, dt: number, lead: Ship | null) {
   if (mode === 'stop') { ai.act = '🛒 у станции'; if (ai.dest) steer(b, ai.dest.x, ai.dest.y, 0.7, 700); else b.bin.k = 2; return; }
   ai.act = 'в пути'; if (ai.dest) steer(b, ai.dest.x, ai.dest.y, 0.9, 200); else b.bin.k = 2;
 }
-hooks.ai = aiTick; hooks.spawn = spawnTick; regSpawner(spawnBot as any);
-..
+hooks.ai = aiTick; hooks.spawn = spawnTick; hooks.spawner = spawnBot as any;
+
+
 === C:\Users\DSIML\Desktop\ships3\src\server\crew.ts ===
 // Экипаж, известность и регистрация, рейсы работников (числами, редкое обновление), физическое присутствие рядом с игроком, сопровождение
 import { ORE_LEVELS, RICH_TABLE, MODS, GOODS, JUMP_SPOOL, jumpTransit, clamp, modScale, FAME_T, famLevel, regCost, maxWorkers, threat, riskRatio } from '../game/data';
@@ -3954,7 +3991,8 @@ export function resetOrders(p: Player) {
   // эскорт, который уже вернулся/ждёт — тоже забывает приказ
   msg(p, `🧭 Все приказы сброшены (${n} кор.): бой, добыча и цели отменены на 12 с. L — снять режим досрочно`, 'g'); p.dirty = true;
 }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\server\econ.ts ===
 // Экономика, рынок, квесты, ремонт, магазины, организация игрока
 import { setVariant, deliveryQuote } from './extra';
@@ -4203,18 +4241,16 @@ function applyUpgrade(s: Ship) {
   s.ver++;
 }
 export function upgradeTick() { for (const s of G.ships.values()) { const u = (s as any).upg; if (u && G.time >= u.t1) applyUpgrade(s); } }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\server\extra.ts ===
 // Дополнительные механики: хранилище модулей, перестановка модулей за доплату, детали корабля, боеприпасы,
 // смена стартовой станции, доставка кораблей, событие «Опасный груз», защита от разрушения стартовой станции.
-import { G, Player, Ship, Mod, msg, msgShip, refreshShip, getSys, rnd, addRep } from './state';
+import { G, hooks, Player, Ship, Mod, msg, msgShip, refreshShip, getSys, rnd, addRep } from './state';
 import { MODS, modPrice, modMaxHp, slotNeed, mountsOf, PARTS, PART_MAX, PART_KEYS, partCost, AMMO_PRICE, clamp } from '../game/data';
 import { hostInfo, HostInfo, repOf } from './econ';
 
 export const START_COST = 500;
-type Spawner = (S: any, role: string, o: any) => Ship;
-let spawner: Spawner | null = null;
-export const regSpawner = (f: Spawner) => { spawner = f; };
 
 const stHost = (p: Player): HostInfo | null => { const s = G.ships.get(p.ship); if (!s || !s.docked || !s.docked.startsWith('st:')) return null; return hostInfo(s.docked); };
 const mine = (p: Player) => { const s = G.ships.get(p.ship); return s && s.owner === p.name ? s : null; };
@@ -4323,11 +4359,11 @@ export function parley(p: Player) {
 }
 function ambushTick(p: Player) {
   const pc = p.parcel; if (!pc) return; const s = G.ships.get(p.ship); if (!s || s.docked || s.jump) return;
-  if (pc.st === 0 && G.time >= pc.amb && spawner) {
+  if (pc.st === 0 && G.time >= pc.amb && hooks.spawner) {
     const S = G.act.get(s.sys); if (!S) return; const zone = G.galaxy.systems[s.sys]?.zone || 1; const n = 3 + Math.min(3, Math.floor(zone / 3)); pc.st = 1; pc.sys = s.sys; pc.amb = G.time;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 6.283 + Math.random(), d = rnd(4200, 5500);
-      const b = spawner(S, 'pirate', { type: i % 3 === 2 ? 'scout' : 'military', tier: clamp(Math.round(zone * 0.45 + rnd(-0.6, 0.6)), 1, 5), fac: 'pirate', x: s.x + Math.cos(a) * d, y: s.y + Math.sin(a) * d, a: a + Math.PI, weapons: ['w_cannon', 'w_pulse'], name: 'Бандит' });
+      const b = hooks.spawner(S, 'pirate', { type: i % 3 === 2 ? 'scout' : 'military', tier: clamp(Math.round(zone * 0.45 + rnd(-0.6, 0.6)), 1, 5), fac: 'pirate', x: s.x + Math.cos(a) * d, y: s.y + Math.sin(a) * d, a: a + Math.PI, weapons: ['w_cannon', 'w_pulse'], name: 'Бандит' });
       b.ai.parley = { tid: s.id, until: G.time + 80, ang: a, done: false };
     }
     msgShip(s, '⚠ Бандиты окружают вас: «Отдай посылку по-хорошему — и никто не пострадает». Нажмите E, чтобы договориться (или готовьтесь к бою).', 'e'); p.dirty = true;
@@ -4346,7 +4382,8 @@ export function extraTick(dt: number) {
   }
   for (const p of G.players.values()) { if (p.home && !hostInfo(p.home.st)) { const h = nearestHost(p.home.sys); if (h) p.home = { sys: h.sys, st: h.id }; } }
 }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\server\interiorai.ts ===
 // ИИ экипажа внутри кораблей: патруль, преследование по коридорам (поиск пути), уклонение от стрельбы (стрейф),
 // укрытия за углами и стенами (выглянул → выстрелил → спрятался), разведение друг с другом, чтобы никто никого не запирал.
@@ -4549,7 +4586,8 @@ export function crewTick(s: Ship, r: Room, intr: Player[], dt: number, hurt: (p:
     }
   }
 }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\server\net.ts ===
 // Сетевой слой: команды клиентов, снапшоты, группы, PvP, чат
 import { unmountMod, mountMod, sellStored, setVariant, upgradePart, buyAmmo, setAmmo, laserMode, setStart, orderDelivery, parley, grabParcel, findSpawnHost, deliveryQuote } from './extra';
@@ -4816,7 +4854,8 @@ function snapOne(p: Player, doNet: boolean, netList: any[], force = false) {
     try { p.conn.send(JSON.stringify(o)); } catch { /* */ }
   }
 }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\server\sim.ts ===
 // Физика, бой, инструменты, прыжки, стыковка, абордаж
 import { MODS, varOf, SCAN_RANGE, SHIELD_MUL, HULL_MUL, DType, modScale, modMaxHp, clamp, angn, ORG, ITEM_NAME, baseStats, FACTIONS, ORES, DOCK_RANGE, JUMP_SPOOL, jumpTransit, mountsOf as mountsOf2 } from '../game/data';
@@ -5445,7 +5484,8 @@ export function interiorShoot(p: Player, a: number) {
   if (tc) { tc.hp -= 22; tc.alert = 14; tc.lx = p.ix; tc.ly = p.iy; send(p, { t: 'hit' }); if (tc.hp <= 0) { killCrew(s, tc); p.kills++; send(p, { t: 'hit' }); } }
   else if (tp) { tp.ihp -= 22; tp.dirty = true; send(p, { t: 'hit' }); if (tp.ihp <= 0) { msg(p, `Вы победили ${tp.name} в перестрелке`, 'g'); interiorDeath(tp); } }
 }
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\server\state.ts ===
 // Глобальное состояние мира на сервере: типы, фабрики, статы
 import { slotNeed, CLS_BONUS, ShipType, ShipCls, baseStats, MODS, STARTER, modScale, modPrice, lvlMul, modMaxHp, shipName, TYPES, Diff, DIFF_DEFAULT, clamp, mountsOf, maxTier, LEGACY_MAP } from '../game/data';
@@ -5493,7 +5533,7 @@ export interface World {
 }
 export const G: World = { galaxy: null as any, seed: 0, name: '', saveId: 0, diff: { ...DIFF_DEFAULT }, time: 0, ships: new Map(), players: new Map(), act: new Map(), nextId: 1, groups: new Map(), events: [], impact: new Map(), claimed: new Set(), looted: new Set(), cols: [], colT: 0, hostKey: '', ready: false, tick: 0, ptick: 0 };
 export const nid = () => G.nextId++;
-export const hooks: { ai: (S: SysS, dt: number) => void; spawn: (S: SysS, dt: number) => void } = { ai: () => {}, spawn: () => {} };
+export const hooks: { ai: (S: SysS, dt: number) => void; spawn: (S: SysS, dt: number) => void; spawner: ((S: any, role: string, o: any) => Ship) | null } = { ai: () => {}, spawn: () => {}, spawner: null };
 export function resetWorld(seed: number, name: string, saveId: number, diff: Diff) {
   G.galaxy = new Galaxy(seed); G.seed = seed; G.name = name; G.saveId = saveId; G.diff = { ...DIFF_DEFAULT, ...diff }; G.time = 0; G.ships.clear(); G.players.clear(); G.act.clear(); G.nextId = 1; G.groups.clear(); G.events = []; G.impact.clear(); G.claimed.clear(); G.looted.clear(); G.cols = []; G.colT = 700 + Math.random() * 600; G.ready = true; G.tick = 0;
 }
@@ -5599,7 +5639,8 @@ export function mkPlayer(name: string): Player {
 export const sysOf = (s: Ship) => G.act.get(s.sys);
 export const ptype = (n: number) => TYPES[n % 4];
 export const hseed = (...n: number[]) => hash(G.seed, ...n);
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\server\stations.ts ===
 // Станции: строительство, бой, защитники, захват, сверхоружие, производство, фракции игроков, флагманы, ИИ-экспансия
 import { ORG, ITEM_BASE, ITEM_NAME, SHIELD_MUL, HULL_MUL, clamp, jumpTransit, DType, DOCK_RANGE } from '../game/data';
@@ -5907,7 +5948,8 @@ export function loadStations(d: any) {
 }
 export const DOCK_PAD = 460;
 export const dockRangeOf = (id: string) => { const h = hostInfo(id); return ((h as any)?.r || 100) + DOCK_RANGE; };
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\server\worker.ts ===
 // Игровой сервер в Web Worker: вся симуляция идёт здесь, не блокируя интерфейс хоста.
 import { extraTick } from './extra';
@@ -5979,7 +6021,8 @@ ctx.onmessage = (ev: MessageEvent) => {
     case 'stop': if (loop) clearInterval(loop); loop = null; save(); break;
   }
 };
-..
+
+
 === C:\Users\DSIML\Desktop\ships3\src\utils\cn.ts ===
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -5987,4 +6030,5 @@ import { twMerge } from "tailwind-merge";
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
-..
+
+
