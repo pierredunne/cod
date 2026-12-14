@@ -1,4 +1,11 @@
+=== C:\Users\DSIML\Desktop\ships3\src\vite-env.d.ts ===
+/// <reference types="vite/client" />
+declare module '*?raw' { const s: string; export default s; }
+declare module '*?worker&inline' { const W: { new (): Worker }; export default W; }
+
+
 === C:\Users\DSIML\Desktop\ships3\src\App.tsx ===
+import "@/game/boot";
 import Game from "@/components/App";
 export default function App() { return <Game />; }
 
@@ -18,8 +25,6 @@ createRoot(document.getElementById("root")!).render(
 
 === C:\Users\DSIML\Desktop\ships3\src\index.css ===
 @import "tailwindcss";
-
-html, body, #root { height: 100%; margin: 0; background: #000; color: #e2e8f0; overflow: hidden; }
 
 
 === C:\Users\DSIML\Desktop\ships3\src\client\fps.ts ===
@@ -327,7 +332,9 @@ import '@/game/models';
 import { astNear, Galaxy, genSystem, SystemData, starLight, applyDebris, Collision, syncStation, markPlanetDead, StationLite, moveAst } from '@/game/galaxy';
 import { KIND_RU, PROLE_RU, planetRole, planetProducts, stHullMax, stShieldMax } from '@/game/stbase';
 import { ITEM_NAME, TYPE_RU, CLS_RU, LVL_NAME } from '@/game/data';
-import { shipRoom, hallRoom, Room, RObj } from '@/game/interior';
+import { hasClsType } from '@/game/custom';
+import { shipRoom, hallRoom, Room, RObj, DECOR_KINDS } from '@/game/interior';
+import '@/game/uniques';
 import { furnish, moveFurn, Furniture, FObj } from '@/game/furnish';
 import { PARTS, PART_MAX, modMaxHp } from '@/game/data';
 import { ORG, orgColor, MODS, DOCK_RANGE, angn } from '@/game/data';
@@ -346,7 +353,7 @@ export class GameClient {
   crew: any = null; cw: any[] = []; bt: any[] = []; showArcs = false; quick: any = null; quickDone = false; lastQuick = 0; mouseSeen = false;
   onPanel?: (p: string) => void; emp: any = null; locked = false; sws: any[] = []; pfs: any[] = []; hover: any = null; hoverKey = '';
   talk: { id: number; name: string; spec: string; role: 'crew' | 'pax'; col: number; lines: string[]; idx: number; t0: number; idxAt: number } | null = null; furnCache: { key: string; f: Furniture } | null = null;
-  listeners = new Set<() => void>(); lastNotify = 0; waypoint: { x: number; y: number } | null = null; target = 0; newsList: { text: string; t: number }[] = []; sentKey = '';
+  listeners = new Set<() => void>(); lastNotify = 0; waypoint: { x: number; y: number; sig?: boolean } | null = null; signals: { uid: string; sys: number; sysName: string; x: number; y: number; id: number }[] = []; target = 0; newsList: { text: string; t: number }[] = []; sentKey = '';
   constructor(factory: () => Transport, name: string, key: string) { this.factory = factory; this.name = name; this.key = key; this.connect(); this.pingTimer = setInterval(() => this.send({ t: 'ping', c: Date.now() }), 2000); }
   subscribe(f: () => void) { this.listeners.add(f); return () => { this.listeners.delete(f); }; }
   notify(force = false) { const n = performance.now(); if (!force && n - this.lastNotify < 60) return; this.lastNotify = n; this.listeners.forEach(f => f()); }
@@ -382,6 +389,7 @@ export class GameClient {
       case 'hail': this.hail = m; break; case 'diff': this.diff = m.diff; break;
       case 'dead': this.dead = m; this.fxStart = performance.now(); break; case 'win': this.win = m; break; case 'hit': this.hitMark = performance.now(); break;
       case 'arrive': this.ships.clear(); this.projs = []; this.drops = []; this.fxArrive = performance.now(); break;
+      case 'sig': { this.signals = m.list || []; const sg = this.signals.find(q => q.sys === this.sysId); if (sg) { if (!this.waypoint || this.waypoint.sig) this.waypoint = { x: sg.x, y: sg.y, sig: true }; } else if (this.waypoint?.sig) this.waypoint = null; break; }
       case 'pong': this.ping = Date.now() - m.c; break;
     }
     this.notify(m.t !== 's' || !!m.full);
@@ -429,7 +437,7 @@ export class GameClient {
     if (!this.sd || !this.me) return null; const w = this.aimWorld(), now = performance.now(), z = this.zoom, pad = 14 / z; const hy = (x: number, y: number) => Math.hypot(x - w.x, y - w.y); const own = this.ownShip(); const op = own ? this.pos(own, now) : { x: this.camx, y: this.camy, a: 0 }; const dist = (x: number, y: number) => Math.round(Math.hypot(x - op.x, y - op.y));
     const ROLE: Record<string, string> = { trader: 'торговец', hauler: 'грузоперевозчик', miner: 'шахтёр', patrol: 'патруль', pirate: 'рейдер', galleon: 'галеон-рынок', defender: 'защитник станции', guard: 'эскорт флотилии', war: 'боевой флот', escort: 'сопровождение', crew: 'работник', derelict: 'брошен, без экипажа' };
     let bs: any = null, bd = 1e9; for (const s of this.ships.values()) { const i = this.infos.get(s.id); if (!i) continue; const p = this.pos(s, now); const d = hy(p.x, p.y) - i.r; if (d < pad && d < bd) { bd = d; bs = { s, i, p }; } }
-    if (bs) { const { s, i, p } = bs; const lines: string[] = []; if (i.kind === 'rock') { lines.push('Гигантский метеорит — можно отбуксировать и продать'); } else { lines.push(`${TYPE_RU[i.type as keyof typeof TYPE_RU]}${i.type === 'miner' ? ' (' + CLS_RU[i.cls as keyof typeof CLS_RU] + ')' : ''}, ур. ${i.tier}`); lines.push(`Принадлежность: ${i.owner ? 'пилот ' + i.owner : ORG[i.fac]?.name || (i.fac === 'pirate' ? 'рейдеры' : 'независимый')}`); if (i.role) lines.push(`Роль: ${ROLE[i.role] || i.role}`); }
+    if (bs) { const { s, i, p } = bs; const lines: string[] = []; if (i.kind === 'rock') { lines.push('Гигантский метеорит — можно отбуксировать и продать'); } else { lines.push(`${TYPE_RU[i.type as keyof typeof TYPE_RU]}${hasClsType(i.type) ? ' (' + CLS_RU[i.cls as keyof typeof CLS_RU] + ')' : ''}, ур. ${i.tier}`); if (i.role === 'derelict' && i.type.startsWith('u:')) lines.push('⚠ Обломки без хода: экипаж погиб, реактор мёртв. Возьмите на буксир и довезите до станции.'); lines.push(`Принадлежность: ${i.owner ? 'пилот ' + i.owner : ORG[i.fac]?.name || (i.fac === 'pirate' ? 'рейдеры' : 'независимый')}`); if (i.role) lines.push(`Роль: ${ROLE[i.role] || i.role}`); }
       lines.push(`Корпус ${s.hull}% · щит ${s.shield}%`); lines.push(`Скорость ${Math.round(Math.hypot(s.vx, s.vy))} · дистанция ${dist(p.x, p.y)} м`); if (s.fl & 256) lines.push('Без экипажа — можно захватить'); if (i.type === 'flagship') lines.push('ФЛАГМАН: огромный корабль, ангар, флагманские орудия'); if (i.wanted) lines.push('🎯 Цель задания'); return { title: i.name, col: this.relColor(s.id), lines }; }
     for (const st of this.sd.stations) { if (hy(st.x, st.y) < st.r + pad) { const lines = [`${KIND_RU[st.kind]} станция, уровень ${st.lvl}`, `Владелец: ${ORG[st.owner]?.name || (st.owner === 'indep' ? 'независимая' : st.owner)}`]; if (st.dead) lines.push('💥 РАЗРУШЕНА'); else if (st.bp < 1) lines.push(`🏗 Строится: ${Math.round(st.bp * 100)}%`); else { lines.push(`Корпус ${Math.round(st.hp * 100)}% (${Math.round(stHullMax(st.kind, st.lvl) * st.hp)}) · щит ${Math.round(st.sp * 100)}% (${Math.round(stShieldMax(st.kind, st.lvl) * st.sp)})`); lines.push(`Защитники в строю: ${st.df || 0}${st.al ? ' · 🚨 ТРЕВОГА' : ''}`); lines.push(`Тех. уровень ${st.tech} · дистанция ${dist(st.x, st.y)} м`); if (st.kind === 'military') lines.push(`Сверхоружие: заряд ${Math.round(st.chg * 100)}%`); if (st.planet) { const pl = this.sd.planets.find(q => q.id === st.planet); if (pl) { const role = planetRole(this.sd.id, pl.idx, pl.kind); lines.push(`Орбита: ${pl.name} (${PROLE_RU[role]}) — добыча: ${planetProducts(this.sd.id, pl.idx, role, this.sd.info.zone).map(x => ITEM_NAME[x[0]] || x[0]).join(', ')}`); } } else if (st.dyn) lines.push('Орбита звезды: ничего не добывает'); } return { title: st.name, col: ORG[st.owner]?.color || '#bfc8d6', lines }; } }
     for (const d of this.sd.derelicts) if (hy(d.x, d.y) < 60 + pad) return { title: d.name, col: '#8a8a98', lines: ['Брошенный дрейфующий корабль. Можно обыскать (E) вблизи.', `дистанция ${dist(d.x, d.y)} м`] };
@@ -508,6 +516,7 @@ export class GameClient {
     const f = this.full?.ship; if (!f) return { name: '?', state: 0, frac: 1, hpText: '', lines: [] }; const mx = modMaxHp(f.tier);
     const wrap = (t: string) => { const out: string[] = []; let line = ''; for (const w of t.split(' ')) { if ((line + ' ' + w).trim().length > 42) { out.push(line); line = w; } else line = (line + ' ' + w).trim(); } if (line) out.push(line); return out.slice(0, 3); };
     if (fo.src === 'part') {
+      if (fo.i < 0) { const bmv = (f.bm || []).find((m: any) => m.id === fo.id); const fr = bmv ? Math.max(0, bmv.hp) / mx : 1; const X: Record<string, [string, string]> = { tank: ['Топливный отсек', `Топливо: ${Math.round(this.me?.fuel ?? 0)}/${f.st.fuelMax}`], hold: ['Грузовое хранилище', 'Состояние = грузоподъёмность'], battery: ['Встроенная батарея', `Энергия: ${Math.round(this.me?.energy ?? 0)}/${f.st.energyMax}`] }; const q = X[fo.id] || [fo.id, '']; return { name: q[0], state: fr < 0.34 ? 2 : fr < 0.75 ? 1 : 0, frac: fr, hpText: fr >= 0.98 ? 'Состояние: исправен' : `Состояние: ${Math.round(fr * 100)}%`, lines: [q[1], 'Базовый модуль корпуса'] }; }
       const lvl = (f.parts || {})[fo.id] || 1, P = (PARTS as any)[fo.id], zd = f.zd || { eng: 1, nav: 1, hold: 1 }; const frac = fo.id === 'en' ? zd.eng : fo.id === 'nv' ? zd.nav : 1; const lines = [`Уровень улучшения ${lvl}/${PART_MAX}`, ...wrap(P.desc)];
       if (fo.id === 'rc' && this.me) lines.push(`Энергия: ${Math.round(this.me.energy)}/${f.st.energyMax}`); if (fo.id === 'en') lines.push(`Тяга: ${Math.round(zd.eng * 100)}%`); if (fo.id === 'nv') lines.push(`Навигация: ${Math.round(zd.nav * 100)}%`); lines.push('Улучшается на станции (верфь)');
       return { name: P.name, state: frac < 0.34 ? 2 : frac < 0.75 ? 1 : 0, frac, hpText: frac >= 0.98 ? 'Состояние: исправен' : `Состояние: ${Math.round(frac * 100)}%`, lines };
@@ -535,7 +544,7 @@ export class GameClient {
   walkTarget(): { obj: RObj; label: string; run: () => void } | null {
     const room = this.curRoom(); if (!room || !this.walking) return null; let best: any = null, bd = 1.7, kind = '';
     const consider = (o: any, k: string, ox: number, oy: number) => { const d = Math.hypot(ox - this.ix, oy - this.iy); if (d > bd) return; const da = Math.abs(((Math.atan2(oy - this.iy, ox - this.ix) - this.ia + Math.PI * 3) % (Math.PI * 2)) - Math.PI); if (d > 0.8 && da > 1.0) return; bd = d; best = o; kind = k; };
-    for (const o of room.objs) { if (o.k === 'hatch' && room.hatchWall) consider(o, 'obj', room.hatchWall[0], room.hatchWall[1]); else consider(o, 'obj', o.x, o.y); }
+    for (const o of room.objs) { if (DECOR_KINDS.has(o.k)) continue; if (o.k === 'hatch' && room.hatchWall) consider(o, 'obj', room.hatchWall[0], room.hatchWall[1]); else consider(o, 'obj', o.x, o.y); }
     for (const q of this.room.fk || []) consider({ k: 'folk', x: q[1], y: q[2], i: q[0], fk: q }, 'folk', q[1], q[2]);
     for (const fo of this.furn().objs) consider({ k: fo.k === 'radar' ? 'radar' : 'fmod', x: fo.x, y: fo.y, i: 0, fo }, 'furn', fo.x, fo.y);
     if (!best) return null; const o: any = best; const me = this.me;
@@ -575,7 +584,8 @@ import { hullSlotPos as _hsp } from '@/game/models';
 import { SHAPES as _SH } from './shipart';
 import { MODS as _MODS, modMaxHp as _mmh, LASER_MODES as _LM, LASER_COL as _LC, AMMO_NAMES as _AN, VARIANTS as _VR } from '@/game/data';
 import { drawEmblem, emblemOf } from '@/game/emblem';
-import { minerLayout, flagshipLayout } from '@/game/ships';
+import { layoutOf } from '@/game/ships';
+import { hasLayoutType } from '@/game/custom';
 import { GameClient, CShip } from './gc';
 import { angn, MODS, LASER_COL } from '@/game/data';
 import { astNear, STAR_KINDS, hash, StarObj } from '@/game/galaxy';
@@ -598,7 +608,7 @@ export function shipEmblemId(i: any): string {
 /** Рисует эмблему на корпусе в месте, заданном чертежом (x вперёд, y вправо, в долях радиуса). Контекст — в системе координат корабля. */
 function drawHullEmblem(ctx: CanvasRenderingContext2D, i: any, r: number) {
   const id = shipEmblemId(i); if (!id) return;
-  const pl = i.type === 'flagship' ? flagshipLayout().emb : i.type === 'miner' ? minerLayout(i.cls || 'mixed', i.tier).emb : { x: -0.08, y: 0, s: 0.42, rot: 0 };
+  const pl = layoutOf(i.type, i.tier, i.cls || 'mixed')?.emb ?? { x: -0.08, y: 0, s: 0.42, rot: 0 };
   const px = pl.s * r; if (px < 4) return; ctx.save(); ctx.translate(pl.x * r, pl.y * r); ctx.rotate(pl.rot + Math.PI / 2); // «верх» эмблемы смотрит на нос
   ctx.globalAlpha *= 0.93; drawEmblem(ctx, id, 0, 0, px); ctx.restore();
 }
@@ -606,7 +616,7 @@ export function drawShip(gc: GameClient, ctx: CanvasRenderingContext2D, s: CShip
   const r = i.r, own = gc.me && s.id === gc.me.shipId; const col = own ? '#9fe8ff' : gc.relColor(s.id); const fl = s.fl; const dim = fl & 128 ? 0.55 : 1;
   ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.globalAlpha = dim;
   if (i.kind === 'rock') { ctx.fillStyle = '#5b4a3a'; ctx.strokeStyle = '#c9a86a'; ctx.lineWidth = 3; ctx.beginPath(); for (let k = 0; k < 11; k++) { const an = (k / 11) * 6.283, rr = r * (1 + 0.25 * Math.sin(k * 2.7 + i.id)); ctx.lineTo(Math.cos(an) * rr, Math.sin(an) * rr); } ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#ffd24a'; for (let k = 0; k < 6; k++) { ctx.fillRect(Math.cos(k * 2.1) * r * 0.5, Math.sin(k * 1.3) * r * 0.5, 7, 7); } ctx.restore(); return; }
-  const eng = i.type === 'miner' || i.type === 'flagship'; if (!eng && fl & 3) { const len = r * (fl & 2 ? 1.9 : 1.1) * (0.8 + 0.2 * Math.sin(now / 40 + s.id)); const g = ctx.createLinearGradient(-r, 0, -r - len, 0); g.addColorStop(0, fl & 2 ? 'rgba(255,200,120,0.95)' : 'rgba(110,190,255,0.9)'); g.addColorStop(1, 'rgba(80,120,255,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-r * 0.85, r * 0.28); ctx.lineTo(-r - len, 0); ctx.lineTo(-r * 0.85, -r * 0.28); ctx.fill(); }
+  const eng = hasLayoutType(i.type); if (!eng && fl & 3) { const len = r * (fl & 2 ? 1.9 : 1.1) * (0.8 + 0.2 * Math.sin(now / 40 + s.id)); const g = ctx.createLinearGradient(-r, 0, -r - len, 0); g.addColorStop(0, fl & 2 ? 'rgba(255,200,120,0.95)' : 'rgba(110,190,255,0.9)'); g.addColorStop(1, 'rgba(80,120,255,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-r * 0.85, r * 0.28); ctx.lineTo(-r - len, 0); ctx.lineTo(-r * 0.85, -r * 0.28); ctx.fill(); }
   const mts = mountsOf(i.type, i.tier, i.cls || 'mixed');
   if (eng) drawMinerBody(ctx, i.cls || 'mixed', i.tier, r, col, !!(fl & 8), light, a, fl & 2 ? 2 : fl & 1 ? 1 : 0, i.type);
   else {
@@ -821,7 +831,8 @@ function drawBeams(ctx: CanvasRenderingContext2D, s: CShip, i: any, p: { x: numb
 
 === C:\Users\DSIML\Desktop\ships3\src\client\shipart.ts ===
 // Отрисовка корпусов кораблей: шахтёры (по чертежам с модулями и углами обзора) и обычные силуэты. Используется в бою и в предпросмотре.
-import { minerLayout, flagshipLayout, ShipCls, arcFull, MountDef } from '@/game/ships';
+import { layoutOf, ShipCls, arcFull, MountDef } from '@/game/ships';
+import { hasLayoutType } from '@/game/custom';
 import { mountsOf, ShipType } from '@/game/data';
 import { GENERIC_SHAPES } from '@/game/models';
 import { drawEmblem, PLAYER_EMBLEM } from '@/game/emblem';
@@ -830,7 +841,7 @@ export const MC = { hull: '#2f333b', core: '#8c9199', win: '#ff9b2e', small: '#3
 const hexA = (hex: string, a: number) => { const n = parseInt(hex.slice(1), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
 /** Корпус шахтёра в текущей системе координат (x вперёд), радиус r */
 export function drawMinerBody(ctx: CanvasRenderingContext2D, cls: ShipCls, tier: number, r: number, stroke: string, hit: boolean, light?: any, a = 0, thrust: 0 | 1 | 2 = 0, type = 'miner') {
-  const L = type === 'flagship' ? flagshipLayout() : minerLayout(cls, tier); ctx.lineJoin = 'round';
+  const L = layoutOf(type, tier, cls)!; ctx.lineJoin = 'round';
   // двигатели (thrust: 0 | 1 | 2 — с форсажем)
   for (const e of L.engines) {
     const fl = (thrust ? 0.5 + 0.5 * Math.random() : 0.12) * (thrust === 2 ? 1.8 : 1) * r * 0.5;
@@ -864,8 +875,8 @@ export function drawPreview(ctx: CanvasRenderingContext2D, W: number, H: number,
   ctx.strokeStyle = 'rgba(90,140,200,0.12)'; ctx.lineWidth = 1; for (let x = 0; x < W; x += 24) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); } for (let y = 0; y < H; y += 24) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
   const R = Math.min(W, H) * 0.36, mts = mountsOf(type, tier, cls);
   ctx.save(); ctx.translate(W / 2, H / 2 + 6); ctx.rotate(-Math.PI / 2); // нос вверх
-  const big = type === 'miner' || type === 'flagship'; if (big) drawMinerBody(ctx, cls, tier, R, '#7fb8e0', false, undefined, 0, 0, type); else drawGenericBody(ctx, type, R * 0.85, '#7fb8e0', false);
-  { const em = o.emblem ?? PLAYER_EMBLEM.id; if (em) { const pl = type === 'flagship' ? flagshipLayout().emb : type === 'miner' ? minerLayout(cls, tier).emb : { x: -0.08, y: 0, s: 0.42, rot: 0 }; const k0 = big ? 1 : 0.85; ctx.save(); ctx.translate(pl.x * R * k0, pl.y * R * k0); ctx.rotate(pl.rot + Math.PI / 2); drawEmblem(ctx, em, 0, 0, pl.s * R * k0, 0.93); ctx.restore(); } }
+  const big = hasLayoutType(type); if (big) drawMinerBody(ctx, cls, tier, R, '#7fb8e0', false, undefined, 0, 0, type); else drawGenericBody(ctx, type, R * 0.85, '#7fb8e0', false);
+  { const em = o.emblem ?? PLAYER_EMBLEM.id; if (em) { const pl = layoutOf(type, tier, cls)?.emb ?? { x: -0.08, y: 0, s: 0.42, rot: 0 }; const k0 = big ? 1 : 0.85; ctx.save(); ctx.translate(pl.x * R * k0, pl.y * R * k0); ctx.rotate(pl.rot + Math.PI / 2); drawEmblem(ctx, em, 0, 0, pl.s * R * k0, 0.93); ctx.restore(); } }
   const kk = big ? 1 : 0.85; if (o.arcs !== false) for (let i = 0; i < mts.length; i++) drawArc(ctx, { ...mts[i], x: mts[i].x * R * kk, y: mts[i].y * R * kk }, R * 0.5, o.sel === i ? 0.36 : 0.15); // сектора обзора — поверх корпуса
   mts.forEach((m, i) => {
     const x = m.x * R * kk, y = m.y * R * kk, rr = Math.max(4, R * (m.fl ? 0.17 : m.big ? 0.15 : 0.085)); ctx.fillStyle = m.fl ? '#ffb04a' : m.big ? MC.big : MC.small; ctx.strokeStyle = o.sel === i ? '#fff' : 'rgba(0,0,0,0.7)'; ctx.lineWidth = o.sel === i ? 2.5 : 1.5;
@@ -1194,6 +1205,8 @@ export function moduleSprite(kind: string, state: number, accent = '#6fd0ff'): C
       case 'plate': { plinth(); R(x, '#12151a', 3, 8, 22, 22); for (let i = 0; i < 3; i++) { R(x, shade('#8a93a3', 0.7 + i * 0.12), 4 + i * 2, 6 + i * 3, 18, 22 - i * 3); R(x, 'rgba(255,255,255,0.2)', 4 + i * 2, 6 + i * 3, 18, 1); R(x, '#14161a', 6 + i * 2, 10 + i * 3, 2, 2); R(x, '#14161a', 18 + i * 2, 10 + i * 3, 2, 2); } for (let i = 0; i < 6; i++) R(x, i % 2 ? '#d8b020' : '#16181c', 5 + i * 3, 27, 3, 2); break; }
       case 'pvo': { plinth(); R(x, '#242a35', 5, 18, 18, 12); R(x, '#05080c', 7, 20, 14, 7); x.strokeStyle = '#ff5a4a'; x.lineWidth = 1; x.beginPath(); x.arc(14, 23.5, 3, 0, 6.283); x.moveTo(9, 23.5); x.lineTo(19, 23.5); x.moveTo(14, 20); x.lineTo(14, 27); x.stroke(); R(x, '#3a4350', 12, 10, 4, 8); x.strokeStyle = '#9aa3b0'; x.lineWidth = 2; x.beginPath(); x.moveTo(14, 12); x.lineTo(8, 4); x.moveTo(14, 12); x.lineTo(20, 4); x.stroke(); R(x, '#ff5a4a', 6, 2, 3, 3); R(x, '#ff5a4a', 19, 2, 3, 3); break; }
       case 'horizon': { plinth(); R(x, '#1b1426', 5, 8, 18, 22); const g = x.createRadialGradient(14, 17, 1, 14, 17, 9); g.addColorStop(0, '#000'); g.addColorStop(0.6, '#3a1a6a'); g.addColorStop(1, '#b562ff'); x.fillStyle = g; x.beginPath(); x.arc(14, 17, 9, 0, 6.283); x.fill(); x.strokeStyle = '#d9a8ff'; x.lineWidth = 1; x.beginPath(); x.ellipse(14, 17, 12, 3, 0.3, 0, 6.283); x.stroke(); break; }
+      case 'tank': { plinth(); R(x, '#242a35', 5, 12, 18, 18); const g = x.createLinearGradient(6, 0, 22, 0); g.addColorStop(0, '#6a4a10'); g.addColorStop(0.5, '#ffc04a'); g.addColorStop(1, '#6a4a10'); x.fillStyle = g; x.beginPath(); x.ellipse(14, 12, 8, 5, 0, 0, 6.283); x.fill(); x.fillRect(6, 12, 16, 14); x.beginPath(); x.ellipse(14, 26, 8, 4, 0, 0, 6.283); x.fill(); R(x, 'rgba(255,255,255,0.3)', 9, 12, 2, 14); R(x, '#3a4350', 12, 5, 4, 5); R(x, '#ffd24a', 12, 3, 4, 2); break; }
+      case 'hold': { plinth(); R(x, '#242a35', 3, 10, 22, 20); R(x, '#323a47', 4, 11, 20, 18); for (let i = 0; i < 3; i++) { R(x, '#1a1f28', 5, 12 + i * 6, 18, 4); R(x, '#5a6a80', 6, 13 + i * 6, 16, 2); } R(x, '#ffd24a', 21, 11, 2, 2); break; }
       case 'tool': { plinth(); R(x, '#242a35', 6, 18, 16, 12); R(x, '#323a47', 7, 19, 14, 3); x.fillStyle = '#ffb84a'; x.beginPath(); x.moveTo(14, 2); x.lineTo(19, 18); x.lineTo(9, 18); x.fill(); for (let i = 0; i < 4; i++) { R(x, '#8a5a1a', 10 + (i % 2), 6 + i * 3, 8 - (i % 2) * 2, 1); } R(x, '#ff6a3a', 5, 24, 2, 2); break; }
       default: { // оружейный шкаф/казённик: цвет ствола по семейству
         const col = kind.startsWith('w:laser') ? '#ff5a5a' : kind.startsWith('w:ball') ? '#d0d0d0' : kind.startsWith('w:launch') ? '#ffa040' : kind.startsWith('w:rail') ? '#6ab8ff' : kind.startsWith('w:wave') ? '#c07bff' : '#aab';
@@ -1231,6 +1244,7 @@ import { useEffect, useRef, useState } from "react";
 import Game from "@/components/Game";
 import { DIFF_PRESETS } from "@/game/data";
 import { HostSession, wsTransport, randomKey, fetchLanInfo, LanInfo, Transport } from "@/net/session";
+import { ShipImport } from "@/components/ShipImport";
 import { SaveMeta, listSaves, createSave, deleteSave, getSave } from "@/net/saves";
 
 const Btn = ({ children, onClick, dis, cls = "" }: { children: React.ReactNode; onClick?: () => void; dis?: boolean; cls?: string }) => (
@@ -1265,7 +1279,7 @@ const NO_INFO: LanInfo = { lan: false, isLocal: true, hostOnline: false, urls: [
 export default function App() {
   const [info, setInfo] = useState<LanInfo | null>(null);
   const [claim, setClaim] = useState(false); // гость решил стать хостом (хоста в сети ещё нет)
-  const [view, setView] = useState<"main" | "single">("main");
+  const [view, setView] = useState<"main" | "single" | "ships">("main");
   const [name, setName] = useState("Пилот");
   const [saves, setSaves] = useState<SaveMeta[]>([]);
   const [newName, setNewName] = useState("Мой мир");
@@ -1332,6 +1346,7 @@ export default function App() {
           {info && !isGuest && view === "main" && (
             <div className="grid gap-3">
               <Btn onClick={() => setView("single")} cls="text-lg py-3">▶ Играть (выбрать или создать мир)</Btn>
+              <Btn onClick={() => setView("ships")} cls="py-2.5">🛠 Импорт кораблей (.ts из редактора)</Btn>
               <div className="text-xs text-white/80 mt-2 leading-relaxed">
                 {info.lan
                   ? <>Вы — <b>хост</b>: мир работает в этой вкладке, а друзья открывают в браузере адрес {info.urls.length ? <b className="text-cyan-200">{info.urls.join(" или ")}</b> : "вашего ПК"}, вводят имя и жмут «Войти в игру». Сохранения лежат в savegame.json рядом с сервером.</>
@@ -1340,6 +1355,7 @@ export default function App() {
               </div>
             </div>
           )}
+          {info && !isGuest && view === "ships" && <ShipImport onBack={() => setView("main")} />}
           {info && !isGuest && view === "single" && (
             <div className="space-y-4">
               <div><div className="font-semibold text-cyan-200 mb-2">Сохранённые миры</div>
@@ -1636,6 +1652,7 @@ import { drawFx } from '@/client/fx';
 import type { Transport, HostSession } from '@/net/session';
 import { MODS, ORG, TYPE_RU, DOCK_RANGE, ShipType, mountsOf, angn, CLS_RU } from '@/game/data';
 import { inArc } from '@/game/ships';
+import { hasClsType } from '@/game/custom';
 import { STAR_KINDS } from '@/game/galaxy';
 import { LanInvite } from './Lan';
 import { EmpirePanel } from './Empire';
@@ -1723,7 +1740,7 @@ export default function Game({ factory, name, hostKey, session, onExit }: { fact
       <canvas ref={cv} className="absolute inset-0 w-full h-full block" />
       {me && f && st && <>
         <div className="absolute top-2 left-2 w-72 bg-slate-950/70 border border-cyan-900/70 rounded p-2 space-y-1 pointer-events-none">
-          <div className="text-xs text-cyan-200 font-semibold flex justify-between"><span>{f.name} · {TYPE_RU[f.type as ShipType]}{f.type === 'miner' ? ` (${CLS_RU[f.cls as keyof typeof CLS_RU]})` : ''} {f.tier}{full?.cheat && <b className="ml-1 text-fuchsia-300">SLOP</b>}</span><span className="text-amber-300">💰 {Math.round(me.credits).toLocaleString('ru')} <span className="text-fuchsia-300" title="Уровень известности">★{famLevel(full?.fame || 0)}</span></span></div>
+          <div className="text-xs text-cyan-200 font-semibold flex justify-between"><span>{f.name} · {TYPE_RU[f.type as ShipType]}{hasClsType(f.type) ? ` (${CLS_RU[f.cls as keyof typeof CLS_RU]})` : ''} {f.tier}{full?.cheat && <b className="ml-1 text-fuchsia-300">SLOP</b>}</span><span className="text-amber-300">💰 {Math.round(me.credits).toLocaleString('ru')} <span className="text-fuchsia-300" title="Уровень известности">★{famLevel(full?.fame || 0)}</span></span></div>
           <Bar v={me.hull} max={st.hullMax} c="#e04848" label="Корпус" /><Bar v={me.shield} max={st.shieldMax} c="#4aa8ff" label="Щит" /><Bar v={me.energy} max={st.energyMax} c="#ffd24a" label="Энергия" /><Bar v={me.fuel} max={st.fuelMax} c="#5dff8a" label="Топливо" />
           <div className="text-[10px] text-slate-400 flex justify-between"><span>v {Math.round(Math.hypot(me.vx, me.vy))}</span><span>трюм {Object.values(f.cargo as Record<string, number>).reduce((a: number, b: any) => a + b, 0)}/{st.cargoMax}</span>{L && <span style={{ color: L.star.color }}>☀×{L.power.toFixed(1)}</span>}<span>{me.pvp ? <b className="text-rose-400">PvP</b> : 'мир'}</span></div>
           {st.crewMul < 0.999 && <div className="text-[11px] text-rose-300">👥 Экипаж {st.crewHave}/{st.crewReq}: все параметры −{Math.round((1 - st.crewMul) * 100)}% (наймите людей на станции)</div>}
@@ -1735,6 +1752,7 @@ export default function Game({ factory, name, hostKey, session, onExit }: { fact
         <div className="absolute top-2 left-1/2 -translate-x-1/2 text-center pointer-events-none">
           <div className="text-sm text-cyan-100 font-semibold drop-shadow">{zone?.name}{zone ? <span className="text-xs text-slate-400"> · {STAR_KINDS[zone.star].name}</span> : null}</div>
           {zone && <div className="text-[11px] text-slate-300">зона {zone.zone} · богатство {zone.rich} · рейдеры {zone.raiders} · радиация {zone.rad} · враждебность {zone.host}</div>}
+          {gc.signals.map(sg => { const same = sg.sys === gc.sysId; return <div key={sg.uid} className="text-[11px] text-rose-300 animate-pulse">📡 Сигнал о помощи — {same ? `${Math.round(Math.hypot(sg.x - gc.camx, sg.y - gc.camy))} м от вас (метка на карте, Y — автопилот)` : `система ${sg.sysName} (открыть карту галактики)`}</div>; })}
           {gc.col && gc.col.sys === gc.sysId && <div className="text-[11px] text-orange-300 animate-pulse">🪐 {gc.col.name || 'Столкновение планет'}: редкие метеориты · осталось {Math.max(0, Math.round(gc.col.until - me.tm))} с — стрелка на краю экрана указывает на поле</div>}
           {!!me.jump && me.jump[0] === 'spool' && <div className="text-amber-300 text-sm animate-pulse">⚡ Прыжок через {Math.max(0, me.jump[1] - (performance.now() - gc.lastSnapAt) / 1000).toFixed(1)} с (попадания срывают прыжок)</div>}
           {!!me.jump && me.jump[0] === 'transit' && <JumpBar gc={gc} />}
@@ -1847,8 +1865,9 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { ShipSchematic, ModuleDetail } from './ShipSchematic';
 import { BASE_RU } from '@/game/basemods';
 import { GameClient } from '@/client/gc';
+import { hasClsType, isUnique, customHas } from '@/game/custom';
 import { slotNeed, GOODS, ORGS, ORG, ITEM_NAME, MODS, TYPES, TYPE_RU, TYPE_DESC, CATS, baseStats, shipName, modPrice, MAX_LVL, orgColor, DIFF_LABELS, DIFF_PRESETS, Diff, ShipType, ShipCls, DT_RU, JUMP_SPOOL, jumpTransit, CLS_LIST, CLS_RU, maxTier, mountsOf, RICH_TABLE, LVL_COL, LVL_NAME, slotLabelOf, clamp } from '@/game/data';
-import { CLS_DESC, arcText } from '@/game/ships';
+import { CLS_DESC, CLS_RU_TYPE, arcText } from '@/game/ships';
 import { VARIANTS, VAR_LIST, LASER_MODES, LASER_COL, AMMO_NAMES, AMMO_PRICE, PARTS, PART_KEYS, PART_MAX, partCost, modScale } from '@/game/data';
 import { STAR_KINDS, sysOwnerOf, GAL_W, GAL_H } from '@/game/galaxy';
 import { KIND_COL, KIND_ICON, KIND_RU, KIND_DESC } from '@/game/stbase';
@@ -1886,7 +1905,7 @@ export function ShipPreview({ type, cls, tier, mods, sel, size = 260 }: { type: 
   useEffect(() => { const c = ref.current!; drawPreview(c.getContext('2d')!, c.width, c.height, type, cls, tier, { mods, sel }); });
   return <canvas ref={ref} width={size} height={size} className="rounded border border-slate-700 bg-black" style={{ width: size, height: size }} />;
 }
-const clsTitle = (t: ShipType, c: ShipCls) => (t === 'miner' ? `${TYPE_RU[t]} · ${CLS_RU[c]}` : TYPE_RU[t]);
+const clsTitle = (t: ShipType, c: ShipCls) => (isUnique(t) ? `${TYPE_RU[t]} · ${CLS_RU_TYPE[c]}` : hasClsType(t) ? `${TYPE_RU[t]} · ${CLS_RU[c]}` : TYPE_RU[t]);
 export function StatsTable({ type, cls, tier, cmp }: { type: ShipType; cls: ShipCls; tier: number; cmp?: { type: ShipType; cls: ShipCls; tier: number } | null }) {
   const b = baseStats(type, tier, cls), c = cmp ? baseStats(cmp.type, cmp.tier, cmp.cls) : null;
   const rows: [string, number, number | null, (v: number) => string, boolean?][] = [
@@ -1909,11 +1928,11 @@ export function ShipSelect({ gc }: { gc: GameClient }) {
     <div className="absolute inset-0 z-40 bg-slate-950/95 overflow-auto p-6">
       <h2 className="text-2xl text-cyan-200 font-bold mb-1 text-center">Выберите свой первый корабль</h2>
       <p className="text-center text-slate-400 mb-4">Класс I, 500 кредитов на счету. Шахтёры делятся на грузовые, смешанные и рабочие.</p>
-      <div className="flex gap-2 justify-center mb-3">{TYPES.map(x => <Btn key={x} onClick={() => setT(x)} cls={`!px-4 !py-1.5 text-sm ${t === x ? '!bg-cyan-700' : ''}`}>{TYPE_RU[x]}</Btn>)}</div>
-      {t === 'miner' && <div className="flex gap-2 justify-center mb-3">{CLS_LIST.map(x => <Btn key={x} onClick={() => setCls(x)} cls={`!px-4 ${cls === x ? '!bg-emerald-700' : ''}`}>{CLS_RU[x]}</Btn>)}</div>}
+      <div className="flex gap-2 justify-center mb-3">{TYPES.filter(x => CLS_LIST.some(c => customHas(x, c, 1))).map(x => <Btn key={x} onClick={() => { setT(x); if (!customHas(x, cls, 1)) setCls(CLS_LIST.find(c => customHas(x, c, 1))!); }} cls={`!px-4 !py-1.5 text-sm ${t === x ? '!bg-cyan-700' : ''}`}>{TYPE_RU[x]}</Btn>)}</div>
+      {hasClsType(t) && <div className="flex gap-2 justify-center mb-3">{CLS_LIST.filter(x => customHas(t, x, 1)).map(x => <Btn key={x} onClick={() => setCls(x)} cls={`!px-4 ${cls === x ? '!bg-emerald-700' : ''}`}>{CLS_RU[x]}</Btn>)}</div>}
       <div className="max-w-4xl mx-auto grid md:grid-cols-[280px_1fr] gap-5 border border-cyan-800/60 rounded-lg p-4 bg-slate-900/60">
         <div className="space-y-2"><ShipPreview type={t} cls={cls} tier={1} size={270} /><MountList type={t} cls={cls} tier={1} /></div>
-        <div className="flex flex-col"><div className="text-xl text-cyan-100 font-semibold">{clsTitle(t, cls)} · «{shipName(t, 1, cls)}»</div><p className="text-sm text-slate-300 my-2">{TYPE_DESC[t]}{t === 'miner' ? ' ' + CLS_DESC[cls] : ''}</p>
+        <div className="flex flex-col"><div className="text-xl text-cyan-100 font-semibold">{clsTitle(t, cls)} · «{shipName(t, 1, cls)}»</div><p className="text-sm text-slate-300 my-2">{TYPE_DESC[t]}{hasClsType(t) ? ' ' + CLS_DESC[cls] : ''}</p>
           <StatsTable type={t} cls={cls} tier={1} /><div className="text-[11px] text-slate-500 mt-2">Красные сектора — углы обзора модулей: модуль на корпусе сбоку стреляет только в свой сектор, корабль надо разворачивать. Зелёные точки — малые модули, фиолетовые — огромные.</div>
           <div className="mt-3"><Btn onClick={() => gc.send({ t: 'create', type: t, cls })} cls="py-2 text-sm">Взять «{shipName(t, 1, cls)}»</Btn></div></div>
       </div>
@@ -1964,13 +1983,13 @@ function Market({ gc }: { gc: GameClient }) {
 }
 function Shipyard({ gc }: { gc: GameClient }) {
   const s = gc.shop; const cur = gc.full?.ship; const [ty, setTy] = useState<ShipType>('miner'); const [cls, setCls] = useState<ShipCls>('mixed'); const [tier, setTier] = useState(1); if (!s) return <div>Загрузка…</div>;
-  const list: any[] = s.ships.filter((x: any) => x.type === ty && (ty !== 'miner' || x.cls === cls)); const pick = list.find(x => x.tier === tier) || list[0];
+  const list: any[] = s.ships.filter((x: any) => x.type === ty && (!hasClsType(ty) || x.cls === cls)); const pick = list.find(x => x.tier === tier) || list[0];
   const credits = gc.me?.credits || 0; const curHere = s.fleet.find((f: any) => f.cur);
   return (
     <div className="grid md:grid-cols-[250px_1fr_250px] gap-4">
       <div>
         <div className="flex gap-1 mb-2 flex-wrap">{TYPES.map(t => <Btn key={t} onClick={() => { setTy(t); setTier(1); }} cls={ty === t ? '!bg-cyan-700' : ''}>{TYPE_RU[t]}</Btn>)}</div>
-        {ty === 'miner' && <div className="flex gap-1 mb-2">{CLS_LIST.map(c => <Btn key={c} onClick={() => setCls(c)} cls={cls === c ? '!bg-emerald-700' : ''}>{CLS_RU[c]}</Btn>)}</div>}
+        {hasClsType(ty) && <div className="flex gap-1 mb-2">{CLS_LIST.map(c => <Btn key={c} onClick={() => setCls(c)} cls={cls === c ? '!bg-emerald-700' : ''}>{CLS_RU[c]}</Btn>)}</div>}
         <div className="space-y-1">{list.map((x: any) => { const b = baseStats(x.type, x.tier, x.cls); return <button key={x.tier} onClick={() => setTier(x.tier)} className={`w-full text-left border rounded p-1.5 text-xs ${pick && pick.tier === x.tier ? 'border-cyan-400 bg-cyan-900/30' : 'border-slate-700 hover:border-slate-500'}`}><div className="flex justify-between"><b>{x.name}</b><span className="text-amber-300">{fmt(x.price)}</span></div><div className="text-slate-400">ур. {x.tier} · корпус {fmt(b.hull)} · трюм {fmt(b.cargo)} · <span className="text-emerald-400">●{b.nSmall}</span> <span className="text-fuchsia-400">●{b.nBig}</span> · кор. {b.slots}</div></button>; })}
           {!list.length && <div className="text-slate-500 text-xs">На этой станции такие корабли не продаются (нужен более высокий тех. уровень).</div>}</div>
         <div className="text-[11px] text-slate-500 mt-2">Тех. уровень станции {s.tech}: доступны корабли до класса {s.tech}{s.cheat ? ' (SLOP: без ограничений)' : ''}. Модули между кораблями не переносятся.</div>
@@ -1979,7 +1998,7 @@ function Shipyard({ gc }: { gc: GameClient }) {
         <div><div className="text-cyan-100 font-semibold mb-1">{pick.name} <span className="text-slate-400 text-xs">{clsTitle(pick.type, pick.cls)} · ур. {pick.tier}</span></div><ShipPreview type={pick.type} cls={pick.cls} tier={pick.tier} size={250} />
           <div className="mt-2"><MountList type={pick.type} cls={pick.cls} tier={pick.tier} /></div></div>
         <div><div className="text-xs text-slate-400 mb-1">Сравнение с текущим кораблём{cur ? `: ${cur.name}` : ''}</div><StatsTable type={pick.type} cls={pick.cls} tier={pick.tier} cmp={cur ? { type: cur.type, cls: cur.cls || 'mixed', tier: cur.tier } : null} />
-          {pick.type === 'miner' && <div className="text-[11px] text-slate-400 mt-1">{CLS_DESC[pick.cls as ShipCls]}</div>}
+          {hasClsType(pick.type) && <div className="text-[11px] text-slate-400 mt-1">{CLS_DESC[pick.cls as ShipCls]}</div>}
           <div className="mt-3 text-amber-300 text-lg font-semibold">{fmt(pick.price)} кр.</div>
           <div className="flex flex-col gap-1 mt-1 items-start"><Btn dis={credits < pick.price} onClick={() => gc.cmd('buyShip', { type: pick.type, cls: pick.cls, tier: pick.tier })}>Купить (старый — в ангар)</Btn>
             <Btn dis={!curHere || credits + (s.curShipValue || 0) < pick.price} onClick={() => gc.cmd('buyShip', { type: pick.type, cls: pick.cls, tier: pick.tier, trade: true })}>Купить с зачётом старого (+{fmt(s.curShipValue || 0)})</Btn></div></div>
@@ -2110,6 +2129,7 @@ export function GalaxyMap({ gc, onClose }: { gc: GameClient; onClose: () => void
     if (mode === 'trade') { const hf = tradeField(g, good); ctx.save(); ctx.imageSmoothingEnabled = true; ctx.globalAlpha = 0.22; ctx.drawImage(hf, sx(0), sy(0), GAL_W * v.s, GAL_H * v.s); ctx.restore(); ctx.font = '13px sans-serif'; for (const pi of g.producers[good]) { const q = g.systems[pi]; const x = sx(q.x), y = sy(q.y); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 9, 0, 6.283); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.fillText('★', x - 5, y - 11); } ctx.lineWidth = 1; }
     for (const s of g.systems) { const x = sx(s.x), y = sy(s.y); if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue; const k = STAR_KINDS[s.star]; let ow = ''; const cov = TC ? TC.t.covered[s.id] : ''; if (mode === 'pol') { ow = TC ? TC.t.own[s.id] : ''; } const faction = !!ow && ow !== 'indep' && ow !== 'neutral'; ctx.fillStyle = mode === 'pol' ? (faction ? orgColor(ow) : cov || ow === 'indep' || ow === 'neutral' ? '#ffffff' : '#3a4458') : mode === 'trade' ? rampCss(g.scarcityBase(s.id, good), s.id === sel) : mode === 'rich' ? `hsl(${50 + (s.rich - 1) * 28},80%,${s.id === sel ? 72 : 50}%)` : `hsl(${120 - (s.zone - 1) * 13},70%,${s.id === sel ? 70 : 45}%)`; ctx.beginPath(); ctx.arc(x, y, mode === 'pol' ? (faction ? 3.5 + v.s * 1.4 : cov || ow ? 2.6 + v.s * 0.8 : 1.6 + v.s * 0.4) : s.id <= 1 ? 6 : 2.5 + v.s, 0, 6.283); ctx.fill(); if (mode === 'pol' && ow === 'neutral') { ctx.strokeStyle = '#ff6a6a'; ctx.setLineDash([2, 2]); ctx.beginPath(); ctx.arc(x, y, 6 + v.s * 1.6, 0, 6.283); ctx.stroke(); ctx.setLineDash([]); } if (v.s > 1.1) for (const q of s.stations) { if (q.dead) continue; ctx.fillStyle = KIND_COL[(q.kind || 'trade') as keyof typeof KIND_COL]; ctx.fillRect(x + 6 + q.idx * 5, y - 8, 4, 4); } if (s.stations.length) { ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); ctx.arc(x, y, 4 + v.s, 0, 6.283); ctx.stroke(); } if (k.lethal) { ctx.strokeStyle = '#a060ff'; ctx.strokeRect(x - 4, y - 4, 8, 8); } if (v.s > 1.4) { ctx.fillStyle = '#8aa'; ctx.font = '10px sans-serif'; ctx.fillText(s.name, x + 6, y + 3); } }
     { const t = performance.now(), pulse = 0.5 + 0.5 * Math.sin(t / 300); for (const c of gc.cols) { const q = g.systems[c.sys]; ctx.strokeStyle = `rgba(255,160,60,${0.5 + pulse * 0.5})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(sx(q.x), sy(q.y), 9 + pulse * 5, 0, 6.283); ctx.stroke(); ctx.fillStyle = '#ffb060'; ctx.font = '12px sans-serif'; ctx.fillText('🪐 ' + (c.name || 'столкновение'), sx(q.x) + 12, sy(q.y) + 4); } ctx.lineWidth = 1; }
+    { const t = performance.now(), pulse = 0.5 + 0.5 * Math.sin(t / 260); for (const sg of gc.signals) { const q = g.systems[sg.sys]; if (!q) continue; ctx.strokeStyle = `rgba(255,70,100,${0.5 + pulse * 0.5})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(sx(q.x), sy(q.y), 8 + pulse * 7, 0, 6.283); ctx.stroke(); ctx.fillStyle = '#ff6a7a'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'left'; ctx.fillText('📡 Сигнал о помощи', sx(q.x) + 14, sy(q.y) - 10); } }
     for (const qq of gc.full?.quests || []) { const t = g.systems[qq.toSys]; if (!t) continue; const x = sx(t.x), y = sy(t.y); ctx.fillStyle = '#ffd24a'; ctx.beginPath(); ctx.moveTo(x, y - 7); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 7); ctx.lineTo(x - 5, y); ctx.closePath(); ctx.fill(); }
     if (showCrew) { const nowT = gc.me?.tm || 0; ctx.font = '10px sans-serif'; for (const w of gc.cw) { const a = g.systems[w[3]]; if (!a) continue; let x = sx(a.x), y = sy(a.y); const mv = w[4] >= 0 && g.systems[w[4]]; if (mv) { const b = g.systems[w[4]], f = Math.max(0, Math.min(1, (nowT - w[5]) / Math.max(1, w[6] - w[5]))); ctx.strokeStyle = 'rgba(120,230,255,0.75)'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(sx(a.x), sy(a.y)); ctx.lineTo(sx(b.x), sy(b.y)); ctx.stroke(); ctx.setLineDash([]); x = sx(a.x + (b.x - a.x) * f); y = sy(a.y + (b.y - a.y) * f); }
       ctx.fillStyle = w[11] ? '#ff9a40' : '#58e6ff'; if (w[2] === 'idle') ctx.fillRect(x - 3.5, y - 3.5, 7, 7); else { ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 6.283); ctx.fill(); } ctx.fillStyle = '#c8f6ff'; ctx.fillText(String(w[1]).split(' ')[0], x + 7, y - 6); } }
@@ -2213,7 +2233,7 @@ export function ShipPanel({ gc, onClose }: { gc: GameClient; onClose: () => void
   const nHp = f.hp.length; const mod = (m: any, i: number) => m ? <div key={i} onClick={() => setSel(i < nHp ? 'hp:' + i : 'im:' + (i - nHp))} className={`flex items-center gap-2 text-xs border-b border-slate-800 py-1 cursor-pointer hover:bg-slate-800/50 ${sel === (i < nHp ? 'hp:' + i : 'im:' + (i - nHp)) ? 'bg-cyan-900/30' : ''}`}><span className="w-5 text-cyan-300">{i < 10 ? (i + 1) % 10 : ''}</span><span className="flex-1">{MODS[m.id].name} <span className="text-amber-300">ур.{m.lvl}</span></span><div className="w-20"><Bar v={m.hp} max={30 * Math.pow(2, f.tier - 1)} c={m.hp <= 0 ? '#e04848' : '#5dff8a'} /></div><Btn onClick={() => gc.cmd('mod', { i })} cls={m.on ? '' : '!border-slate-600 !text-slate-500'}>{m.hp <= 0 ? 'сломан' : m.on ? 'ВКЛ' : 'выкл'}</Btn></div> : null;
   let idx = 0; const hp = f.hp.map((m: any) => ({ m, i: idx++ })), im = f.im.map((m: any) => ({ m, i: idx++ }));
   return (
-    <Modal title={`${f.name} — ${TYPE_RU[f.type as ShipType]}${f.type === 'miner' ? ' · ' + CLS_RU[(f.cls || 'mixed') as ShipCls] : ''}, класс ${f.tier}`} onClose={onClose} wide>
+    <Modal title={`${f.name} — ${TYPE_RU[f.type as ShipType]}${hasClsType(f.type) ? ' · ' + CLS_RU[(f.cls || 'mixed') as ShipCls] : isUnique(f.type) ? ' · ' + CLS_RU_TYPE[(f.cls || 'mixed') as ShipCls] : ''}, класс ${f.tier}`} onClose={onClose} wide>
       <div className="grid md:grid-cols-3 gap-4 text-xs">
         <div><ShipSchematic gc={gc} size={300} mode="info" sel={sel} onSel={setSel} /><div className="text-[10px] text-slate-500 mt-1">К — корпусной модуль · О — оружие · жёлтые линии — сектор обстрела. Нажмите на модуль, чтобы выбрать.</div><div className="mt-1.5"><ModuleDetail gc={gc} k={sel} /></div><div className="font-semibold text-cyan-200 mb-1 mt-2">Характеристики</div>
           <div>Корпус {me.hull}/{st.hullMax} · Щит {me.shield}/{st.shieldMax}</div><div>Энергия {me.energy}/{st.energyMax} (+{st.regen}/с, панели +{st.solar}×свет)</div><div>Освещённость: ×{L ? L.power.toFixed(1) : '—'} → панели {L ? (st.solar * L.power).toFixed(1) : 0}/с</div><div>Скорость {st.speed} · Поворот {st.turn.toFixed(1)}</div><div>Топливо {me.fuel.toFixed(0)}/{st.fuelMax} · Дальность прыжка {st.range} св.л. · скорость {st.jspeed} св.л./с</div><div>Урон/с (залп всех) {st.dps} · Мощность {st.power}</div><div>Защита: лазеры −{Math.round(st.resL * 100)}% · пули −{Math.round(st.resK * 100)}% · взрывы −{Math.round(st.resE * 100)}% · радиация {st.radProt.toFixed(1)}</div>{st.horizon && <div className="text-amber-300">✔ Щит горизонта установлен</div>}
@@ -2329,6 +2349,97 @@ function Hangar({ gc }: { gc: GameClient }) {
 }
 
 
+=== C:\Users\DSIML\Desktop\ships3\src\components\ShipImport.tsx ===
+import { useRef, useState } from 'react';
+import { parseFiles, importSources, storeImports, loadStoredImports, clearStoredImports, ParseResult, SrcFile, ImportReport, CLS_CODE_OF, TYPE_NAME } from '@/game/importer';
+import { CUSTOM } from '@/game/custom';
+import { CLS_RU_TYPE } from '@/game/ships';
+
+const TEXT_EXT = /\.(ts|tsx|txt|js)$/i;
+const Btn = ({ children, onClick, dis, cls = '' }: { children: React.ReactNode; onClick?: () => void; dis?: boolean; cls?: string }) => (
+  <button disabled={dis} onClick={onClick} className={`px-4 py-2 rounded border font-medium transition ${dis ? 'border-slate-700 text-slate-600' : 'border-cyan-500/70 text-cyan-100 bg-cyan-900/30 hover:bg-cyan-700/50'} ${cls}`}>{children}</button>
+);
+
+/** Меню «Импорт кораблей»: выбор файлов .ts через проводник, автоматическая привязка помещений к кораблям, добавление классов в магазин верфи */
+export function ShipImport({ onBack }: { onBack: () => void }) {
+  const [files, setFiles] = useState<SrcFile[]>([]); const [prev, setPrev] = useState<ParseResult | null>(null); const [report, setReport] = useState<ImportReport | null>(null);
+  const [stored, setStored] = useState<SrcFile[]>(loadStoredImports()); const [drag, setDrag] = useState(false); const fi = useRef<HTMLInputElement>(null); const di = useRef<HTMLInputElement>(null);
+  const [needReload, setNeedReload] = useState(false);
+
+  const take = async (list: FileList | File[]) => {
+    const arr = Array.from(list).filter(f => TEXT_EXT.test(f.name)); setReport(null);
+    if (!arr.length) { setFiles([]); setPrev(null); setReport({ ok: [], warnings: ['Нет подходящих файлов: нужны .ts (можно .txt) из редактора кораблей'], shipNames: [] }); return; }
+    const read: SrcFile[] = []; for (const f of arr) read.push({ name: f.name, text: await f.text() });
+    setFiles(read); setPrev(parseFiles(read));
+  };
+  const apply = () => {
+    const rep = importSources(files); setReport(rep); if (rep.shipNames.length) { setStored(storeImports(files)); setFiles([]); setPrev(null); }
+  };
+  const clearAll = () => { if (!confirm('Удалить все импортированные корабли? Игра перезагрузится.')) return; clearStoredImports(); setStored([]); setNeedReload(true); location.reload(); };
+  const removeOne = (name: string) => { const rest = stored.filter(x => x.name !== name); clearStoredImports(); storeImports(rest); setStored(rest); setNeedReload(true); };
+  const builtin = Object.values(CUSTOM).filter(c => c.unique); const classes = Object.values(CUSTOM).filter(c => !c.unique);
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <div className="font-semibold text-cyan-200 mb-1">🛠 Импорт кораблей</div>
+        <p className="text-xs text-white/80 leading-relaxed">Выберите файлы из редактора: <b>корабль</b> (<code>*.full.ts</code> — чертёж R(…), X-Ray, код вида <code>uniq_A3</code>) и <b>помещение</b> (<code>*_room.interior.ts</code>). Корабли и помещения связываются автоматически (по ключу <code>registerShipInterior</code>, привязке или имени).
+          Класс <b>uniq</b> → уникальный корабль (находится по сигналу о помощи, не продаётся, улучшается до 5 уровня); любой другой класс → новый класс в магазине верфи. Тип: <b>L</b> лёгкий — +15% к орудийным модулям · <b>A</b> средний — без бонусов · <b>H</b> тяжёлый — +15% к корпусным модулям.</p>
+      </div>
+
+      <div onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={e => { e.preventDefault(); setDrag(false); void take(e.dataTransfer.files); }}
+        className={`border-2 border-dashed rounded-lg p-4 text-center transition ${drag ? 'border-cyan-300 bg-cyan-900/30' : 'border-slate-700 bg-slate-900/40'}`}>
+        <div className="flex flex-wrap gap-2 justify-center mb-2">
+          <Btn onClick={() => fi.current?.click()}>📂 Выбрать файлы…</Btn>
+          <Btn onClick={() => di.current?.click()} cls="!bg-transparent">🗂 Выбрать папку…</Btn>
+        </div>
+        <div className="text-xs text-white/60">…или перетащите файлы сюда. Можно сразу несколько кораблей и помещений.</div>
+        <input ref={fi} type="file" multiple accept=".ts,.tsx,.txt,.js" className="hidden" onChange={e => { if (e.target.files) void take(e.target.files); e.target.value = ''; }} />
+        <input ref={di} type="file" multiple className="hidden" {...({ webkitdirectory: '', directory: '' } as any)} onChange={e => { if (e.target.files) void take(e.target.files); e.target.value = ''; }} />
+      </div>
+
+      {prev && (
+        <div className="border border-cyan-900/70 rounded-lg p-3 bg-slate-900/60 space-y-2">
+          <div className="text-sm text-cyan-200 font-semibold">Найдено в файлах: {files.map(f => f.name).join(', ')}</div>
+          {prev.ships.map(s => {
+            const uniq = s.klass === 'uniq' || s.klass === 'unique'; const n = (a: unknown[] | undefined) => (a ? a.length : 0);
+            return (
+              <div key={s.file + s.rawKey} className="text-xs border border-slate-700 rounded p-2 grid gap-0.5">
+                <div className="text-sm"><b className="text-amber-200">«{s.name}»</b> <span className="text-slate-400">— {uniq ? '⭐ уникальный корабль (не продаётся)' : s.klass === 'miner' ? `замена шахтёра ${CLS_CODE_OF[s.cls]}${s.tier}` : `🛒 класс «${s.klass}» → в магазин верфи`}</span></div>
+                <div className="text-slate-300">Тип {CLS_CODE_OF[s.cls]} · {TYPE_NAME[s.cls]} · уровень {s.tier} ({CLS_RU_TYPE[s.cls]}){uniq ? ' · улучшается до 5 ур.' : ''}</div>
+                <div className="text-slate-400">малых {n(s.raw.small)} · огромных {n(s.raw.huge)} · флагманских {n(s.raw.fl)} · двигателей {n(s.raw.eng)} · корпусных слотов {n(s.raw.hs) || '—'} · базовых модулей {n(s.raw.base) || '—'}</div>
+                <div className={s.room ? 'text-emerald-300' : 'text-amber-300'}>{s.room ? `✔ помещение «${s.room.def.name || s.room.def.id}» (${s.room.file}) — ${s.room.def.rows.length}×${Math.max(...s.room.def.rows.map(r => r.length))}, кресел: орудий ${s.room.def.objs.filter(o => o.k === 'gun').length}, пассажирских ${s.room.def.objs.filter(o => o.k === 'pass').length}` : '⚠ помещение не найдено — будет стандартный интерьер'}</div>
+              </div>
+            );
+          })}
+          {!prev.ships.length && prev.rooms.length > 0 && <div className="text-xs text-amber-300">Найдены только помещения ({prev.rooms.length}). Добавьте файл корабля, иначе их не к чему привязать.</div>}
+          {prev.warnings.map((w, i) => <div key={i} className="text-xs text-amber-300">⚠ {w}</div>)}
+          <div className="flex gap-2"><Btn onClick={apply} dis={!prev.ships.length}>✅ Добавить в игру</Btn><Btn onClick={() => { setFiles([]); setPrev(null); }} cls="!bg-transparent">Отмена</Btn></div>
+        </div>
+      )}
+
+      {report && (
+        <div className={`border rounded-lg p-3 text-xs space-y-1 ${report.ok.length ? 'border-emerald-700 bg-emerald-950/40 text-emerald-200' : 'border-amber-700 bg-amber-950/40 text-amber-200'}`}>
+          {report.ok.map((l, i) => <div key={i}>✔ {l}</div>)}
+          {report.warnings.map((l, i) => <div key={i} className="text-amber-300">⚠ {l}</div>)}
+          {report.ok.length > 0 && <div className="text-white/80 pt-1">Готово. Корабли применятся в мире при следующем запуске игры (классы — в магазине любой станции, уникальные — по сигналу о помощи).</div>}
+        </div>
+      )}
+
+      <div className="border-t border-slate-800 pt-3 text-xs space-y-2">
+        <div className="font-semibold text-cyan-200 text-sm">В игре сейчас</div>
+        {builtin.map(c => <div key={c.id} className="text-slate-200">⭐ <b>{c.names['*']}</b> · уникальный · тип {CLS_CODE_OF[c.cls]} ({CLS_RU_TYPE[c.cls]}), старт ур. {c.baseTier}, максимум ур. {c.maxTier} · не продаётся</div>)}
+        {classes.map(c => <div key={c.id} className="text-slate-200">🛒 Класс <b>{c.title}</b> · кораблей: {Object.keys(c.raws).length} ({Object.values(c.names).join(', ')}) · уровней до {c.maxTier}</div>)}
+        {stored.length > 0 && <div className="text-slate-400">Импортированные файлы: {stored.map(f => <span key={f.name} className="inline-flex items-center gap-1 mr-2 border border-slate-700 rounded px-1.5 py-0.5">{f.name}<button className="text-rose-400" title="Убрать" onClick={() => removeOne(f.name)}>✕</button></span>)}</div>}
+        {needReload && <div className="text-amber-300">Файл убран из списка. Чтобы корабли исчезли из текущей сессии — <button className="underline" onClick={() => location.reload()}>перезагрузите страницу</button>.</div>}
+        {stored.length > 0 && <button onClick={clearAll} className="text-rose-300 underline">Удалить все импорты</button>}
+      </div>
+      <Btn onClick={onBack} cls="!bg-transparent">← Назад</Btn>
+    </div>
+  );
+}
+
+
 === C:\Users\DSIML\Desktop\ships3\src\components\ShipSchematic.tsx ===
 // Схема корабля (нос вверх): контур, базовые модули (реактор, двигатели, топливо…), корпусные модули (К) и оружие (О).
 // Один компонент для двух режимов: «info» (меню / станция: подписи К и О, жёлтые секторы обстрела) и «flight» (в полёте: цвет рамки и значка = состояние модуля).
@@ -2337,7 +2448,7 @@ import { useEffect, useRef } from 'react';
 import type { GameClient } from '@/client/gc';
 import { MODS, modMaxHp, mountsOf, ShipType, ShipCls } from '@/game/data';
 import { outlineOf } from '@/game/models';
-import { minerLayout, flagshipLayout, arcFull, arcText } from '@/game/ships';
+import { layoutOf, arcFull, arcText } from '@/game/ships';
 import { baseModsOf, slotPos, BASE_ABBR, BASE_RU, BASE_DESC } from '@/game/basemods';
 
 /** Значки модулей: ICONS['w_cannon'] = '/icons/w_cannon.png' — подхватятся автоматически */
@@ -2365,7 +2476,7 @@ export function ShipSchematic({ gc, size, mode, sel, onSel }: { gc: GameClient; 
   useEffect(() => {
     const c = cv.current; if (!c || !f) return; const ctx = c.getContext('2d')!; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, size, size);
     const type = f.type as ShipType, cls = (f.cls || 'mixed') as ShipCls, tier = f.tier, mx = modMaxHp(tier), info = mode === 'info';
-    const L = type === 'flagship' ? flagshipLayout() : type === 'miner' ? minerLayout(cls, tier) : null;
+    const L = layoutOf(type, tier, cls);
     const R = size * 0.4, cx = size / 2, cy = size / 2 + size * 0.02; const X = (y: number) => cx + y * R, Y = (x: number) => cy - x * R;
     ctx.fillStyle = 'rgba(4,12,24,0.5)'; ctx.fillRect(0, 0, size, size); ctx.strokeStyle = 'rgba(70,150,255,0.35)'; ctx.lineWidth = 1; ctx.strokeRect(0.5, 0.5, size - 1, size - 1);
     ctx.lineJoin = 'round';
@@ -2516,7 +2627,7 @@ export function TeamPanel({ gc, open, toggle }: { gc: GameClient; open: boolean;
 // Базовые модули корабля (идут в комплекте с корпусом): реактор, двигатели (по числу сопел), топливный отсек, опционально — хранилище и батарея.
 // Положение берётся из чертежа редактора (Raw.base), а если его нет — рассчитывается по умолчанию. Всё в долях радиуса: x вперёд, y вправо.
 // Те же координаты используются для «рентгена»: снаряд летит сквозь корпус и бьёт модули, лежащие на его пути.
-import { minerLayout, flagshipLayout, BaseDef } from './ships';
+import { layoutOf, BaseDef } from './ships';
 import { hullSlotPos } from './models';
 import type { ShipType, ShipCls } from './data';
 export type { BaseDef };
@@ -2532,7 +2643,7 @@ export const BASE_DESC: Record<string, string> = {
 const cache = new Map<string, BaseDef[]>();
 export function baseModsOf(type: ShipType, tier: number, cls: ShipCls): BaseDef[] {
   const key = type + tier + cls; const c = cache.get(key); if (c) return c;
-  const L = type === 'flagship' ? flagshipLayout() : type === 'miner' ? minerLayout(cls, tier) : null;
+  const L = layoutOf(type, tier, cls);
   const engs = L ? L.engines : [{ x: -0.8, y: 0.28, w: 0.2 }, { x: -0.8, y: -0.28, w: 0.2 }];
   let out: BaseDef[] = L?.base ? L.base.map(b => ({ ...b })) : [];
   const has = (k: string) => out.some(b => b.k === k);
@@ -2543,29 +2654,69 @@ export function baseModsOf(type: ShipType, tier: number, cls: ShipCls): BaseDef[
 }
 /** Положение корпусного модуля i из n: из чертежа редактора (hslots), иначе стандартная раскладка в два ряда */
 export function slotPos(type: ShipType, tier: number, cls: ShipCls, i: number, n: number): [number, number] {
-  const L = type === 'flagship' ? flagshipLayout() : type === 'miner' ? minerLayout(cls, tier) : null;
+  const L = layoutOf(type, tier, cls);
   if (L?.hslots && L.hslots[i]) return L.hslots[i];
   return hullSlotPos(i, n);
 }
 export const clearBaseCache = () => cache.clear();
 
 
+=== C:\Users\DSIML\Desktop\ships3\src\game\boot.ts ===
+// Запуск в окне: встроенные уникальные корабли + ранее импортированные пользователем файлы
+import './uniques';
+import { applyStoredImports } from './importer';
+export const STORED_REPORT = applyStoredImports();
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\game\custom.ts ===
+// Реестр добавленных кораблей: «уникальные» (один на всю игру, не продаются, находятся по сигналу о помощи)
+// и новые классы магазина (импорт из файлов). Модуль без зависимостей от остальной игры — его можно подключать откуда угодно.
+export type CCls = 'cargo' | 'mixed' | 'worker';
+export interface CustomType {
+  /** id типа корабля в игре: «u:mahaon» — уникальный, «k:klass» — новый класс магазина */
+  id: string; unique: boolean; klass: string; title: string; desc: string;
+  /** уникальный: фиксированный тип (L/A/H → worker/mixed/cargo), стартовый уровень и ключ чертежа в RAW */
+  cls: CCls; baseTier: number; rawKey: string;
+  /** новый класс: ключ «cls+tier» → ключ RAW и название корабля */
+  raws: Record<string, string>; names: Record<string, string>; maxTier: number;
+  /** тема интерьера по умолчанию */ theme: string;
+}
+export const CUSTOM: Record<string, CustomType> = {};
+export const isCustom = (t: string) => !!CUSTOM[t];
+export const isUnique = (t: string) => !!CUSTOM[t]?.unique;
+export const uniqueList = () => Object.values(CUSTOM).filter(c => c.unique);
+export const shopClasses = () => Object.values(CUSTOM).filter(c => !c.unique);
+/** Корабли с чертежом из RAW (шахтёр, флагман, импортированные) рисуются и считаются по раскладке */
+export const hasLayoutType = (t: string) => t === 'miner' || t === 'flagship' || isCustom(t);
+export const hasClsType = (t: string) => t === 'miner' || (isCustom(t) && !CUSTOM[t].unique);
+/** Ключ чертежа RAW для типа/класса/уровня */
+export function customRawKey(type: string, cls: string, tier: number): string {
+  const c = CUSTOM[type]; if (!c) return ''; if (c.unique) return c.rawKey;
+  return c.raws[cls + tier] || `${c.klass}_${cls}${tier}`;
+}
+/** Есть ли в классе корабль такого типа и уровня (у шахтёра и обычных типов — всегда) */
+export const customHas = (type: string, cls: string, tier: number) => { const c = CUSTOM[type]; return !c || c.unique || !!c.raws[cls + tier]; };
+export const uniqueTypeId = (id: string) => 'u:' + id;
+export const classTypeId = (klass: string) => 'k:' + klass;
+
+
 === C:\Users\DSIML\Desktop\ships3\src\game\data.ts ===
 // Общие данные игры (клиент + сервер)
-import { ShipCls, CLS_LIST, CLS_RU, CLS_HULL0, MINER_MAX_TIER, MountDef, minerLayout, genericLayout, flagshipLayout, ShipLayout } from './ships';
+import { ShipCls, CLS_LIST, CLS_RU, MINER_MAX_TIER, MountDef, layoutOf, genericLayout, ShipLayout } from './ships';
+import { CUSTOM, isCustom, customRawKey } from './custom';
 export { CLS_LIST, CLS_RU, MINER_MAX_TIER };
 export type { ShipCls, MountDef, ShipLayout };
-export type ShipType = 'miner' | 'cargo' | 'military' | 'scout' | 'flagship';
+export type ShipType = 'miner' | 'cargo' | 'military' | 'scout' | 'flagship' | (string & {}); // + «u:…» уникальные и «k:…» импортированные классы
 export const TYPES: ShipType[] = ['miner', 'cargo', 'military', 'scout']; // flagship в список выбора не входит
-export const TYPE_RU: Record<ShipType, string> = { miner: 'Шахтёр', cargo: 'Грузовик', military: 'Военный', scout: 'Разведчик', flagship: 'Флагман' };
-export const TYPE_DESC: Record<ShipType, string> = {
+export const TYPE_RU: Record<string, string> = { miner: 'Шахтёр', cargo: 'Грузовик', military: 'Военный', scout: 'Разведчик', flagship: 'Флагман' };
+export const TYPE_DESC: Record<string, string> = {
   miner: 'Огромная батарея, много рабочих модулей. Бур, горный лазер, добыча редких руд.',
   cargo: 'Максимум груза, броня и дальность. Торговые маршруты и перевозки.',
   military: 'Броня, щиты и много орудий. Охота, перехват, огневая поддержка.',
   scout: 'Скорость, манёвренность и дальность. Сканирование, курьерство, угон.',
   flagship: 'Огромный неповоротливый корабль: прыжок в 10 раз дальше, ангар, флагманские орудия.',
 };
-export const TIER_NAMES: Record<ShipType, string[]> = {
+export const TIER_NAMES: Record<string, string[]> = {
   miner: ['Жук', 'Крот', 'Бурильщик', 'Титан-Бур', 'Колосс Недр'],
   cargo: ['Курьер', 'Фургон', 'Тягач', 'Караван', 'Лайнер', 'Мега-Баржа'],
   military: ['Страж', 'Корвет', 'Фрегат', 'Эсминец', 'Крейсер', 'Дредноут'],
@@ -2577,14 +2728,14 @@ export const CLS_NAMES: Record<ShipCls, string[]> = {
   mixed: ['Жук', 'Крот', 'Бурильщик', 'Титан-Бур', 'Колосс Недр'],
   worker: ['Бурёнок', 'Двойняшка', 'Тяжеловес', 'Трилистник', 'Рассекатель'],
 };
-export const maxTier = (t: ShipType) => (t === 'miner' ? MINER_MAX_TIER : t === 'flagship' ? 1 : 6);
+export const maxTier = (t: ShipType) => (isCustom(t) ? CUSTOM[t].maxTier : t === 'miner' ? MINER_MAX_TIER : t === 'flagship' ? 1 : 6);
 /** Модификаторы классов шахтёра: грузовой / смешанный / рабочий */
 const CLS_MOD: Record<ShipCls, { cargo: number; hull: number; shield: number; en: number; reg: number; spd: number; turn: number; price: number; fuel: number }> = {
   cargo: { cargo: 2.1, hull: 1.2, shield: 0.9, en: 0.75, reg: 0.8, spd: 0.9, turn: 0.9, price: 1.0, fuel: 1.15 },
   mixed: { cargo: 1.0, hull: 1.0, shield: 1.0, en: 1.0, reg: 1.0, spd: 1.0, turn: 1.0, price: 1.1, fuel: 1.0 },
   worker: { cargo: 0.5, hull: 0.9, shield: 1.0, en: 1.7, reg: 1.5, spd: 1.08, turn: 1.12, price: 1.0, fuel: 0.9 },
 };
-const B: Record<ShipType, any> = {
+const B: Record<string, any> = {
   miner: { hull: 120, shield: 50, spd: 300, acc: 240, turn: 2.4, en: 300, reg: 8, cargo: 30, fuel: 130, rng: 42, js: 0.18, r: 13, gh: 2, gs: 1.9, gc: 2, ge: 2.2, gf: 1.6, sp: 0.93, hp: [2, 3, 4, 5, 6, 7], sl: [4, 5, 7, 9, 11, 13], pass: [1, 1, 2, 2, 3, 4], pm: 1 },
   cargo: { hull: 150, shield: 70, spd: 270, acc: 220, turn: 2.2, en: 140, reg: 7, cargo: 70, fuel: 220, rng: 58, js: 0.2, r: 15, gh: 2.05, gs: 1.95, gc: 2, ge: 1.8, gf: 1.6, sp: 0.93, hp: [2, 2, 3, 4, 5, 6], sl: [3, 4, 6, 8, 10, 12], pass: [1, 2, 3, 4, 5, 6], pm: 1 },
   military: { hull: 170, shield: 130, spd: 360, acc: 300, turn: 2.6, en: 130, reg: 9, cargo: 12, fuel: 120, rng: 42, js: 0.2, r: 13, gh: 2.1, gs: 2.1, gc: 1.7, ge: 1.9, gf: 1.5, sp: 0.93, hp: [2, 2, 3, 4, 6, 8], sl: [3, 4, 5, 7, 9, 11], pass: [1, 1, 2, 2, 3, 4], pm: 1.15 },
@@ -2598,27 +2749,33 @@ export const crewMulOf = (req: number, have: number) => Math.max(0.2, 1 - Math.m
 const SHIP_PRICE = [800, 3000, 11000, 40000, 140000, 480000];
 export interface BaseStats { hull: number; shield: number; speed: number; accel: number; turn: number; energy: number; regen: number; cargo: number; fuel: number; range: number; jspeed: number; radius: number; hardpoints: number; slots: number; pass: number; gunSeats: number; crew: number; price: number; mass: number; nSmall: number; nBig: number }
 export function baseStats(type: ShipType, tier: number, cls: ShipCls = 'mixed'): BaseStats {
-  const ov = STAT_OVERRIDE[statKey(type, tier, cls)]; const r0 = baseStatsRaw(type, tier, cls); return ov ? { ...r0, ...ov } : r0;
+  const c = CUSTOM[type]; if (c?.unique) cls = c.cls;
+  const ov = STAT_OVERRIDE[statKey(type, tier, cls)]; const r0 = baseStatsRaw(type, tier, cls); if (!ov) return r0;
+  const o: Partial<BaseStats> = { ...ov }; if (c?.unique && o.slots !== undefined) o.slots += Math.max(0, tier - c.baseTier); // уникальный: каждый уровень улучшения даёт ещё корпусной слот
+  return { ...r0, ...o };
 }
 function baseStatsRaw(type: ShipType, tier: number, cls: ShipCls = 'mixed'): BaseStats {
-  const b = B[type], k = tier - 1; const m = type === 'miner' ? CLS_MOD[cls] : null; const L = type === 'miner' ? minerLayout(cls, tier) : null;
-  const FLG = type === 'flagship' ? flagshipLayout() : null; const hp = FLG ? FLG.mounts.length : L ? L.mounts.length : b.hp[k], nBig = FLG ? FLG.nBig : L ? L.nBig : 0;
+  const cu = isCustom(type), b = B[cu ? 'miner' : type], k = Math.min(5, tier - 1); const mm = type === 'miner' || cu; const m = mm ? CLS_MOD[cls] : null; const L = mm ? layoutOf(type, tier, cls) : null;
+  const FLG = type === 'flagship' ? layoutOf('flagship', 1) : null; const hp = FLG ? FLG.mounts.length : L ? L.mounts.length : b.hp[k], nBig = FLG ? FLG.nBig : L ? L.nBig : 0;
   return {
     hull: Math.round(b.hull * Math.pow(b.gh, k) * (m ? m.hull : 1)), shield: Math.round(b.shield * Math.pow(b.gs, k) * (m ? m.shield : 1)),
     speed: b.spd * Math.pow(b.sp, k) * (m ? m.spd : 1), accel: b.acc * Math.pow(b.sp, k) * (m ? m.spd : 1), turn: b.turn * Math.pow(0.9, k) * (m ? m.turn : 1),
     energy: Math.round(b.en * Math.pow(b.ge, k) * (m ? m.en : 1)), regen: b.reg * Math.pow(1.8, k) * (m ? m.reg : 1), cargo: Math.round(b.cargo * Math.pow(b.gc, k) * (m ? m.cargo : 1)),
     fuel: Math.round(b.fuel * Math.pow(b.gf, k) * (m ? m.fuel : 1)), range: b.rng * Math.pow(1.08, k), jspeed: b.js * (1 + 0.04 * k),
-    radius: b.r * Math.pow(1.45, k), hardpoints: hp, slots: FLG ? FLG.hullSlots : L ? L.hullSlots : b.sl[k], pass: b.pass[k], gunSeats: tier >= 2 ? Math.max(0, hp - 1) : 0, crew: type === 'flagship' ? 8 : (type === 'miner' ? CREW_MINER : CREW_GEN)[Math.min(k, 5)] || 1,
+    radius: b.r * Math.pow(1.45, k), hardpoints: hp, slots: FLG ? FLG.hullSlots : L ? L.hullSlots : b.sl[k], pass: b.pass[k], gunSeats: tier >= 2 ? Math.max(0, hp - 1) : 0, crew: type === 'flagship' ? 8 : (mm ? CREW_MINER : CREW_GEN)[Math.min(k, 5)] || 1,
     price: type === 'flagship' ? 220000 : Math.round(SHIP_PRICE[k] * b.pm * (m ? m.price : 1)), mass: type === 'flagship' ? 1200 : 1 + tier * tier, nSmall: hp - nBig, nBig,
   };
 }
 /** Переопределения характеристик из редактора/импорта: ключ — 'flagship' или тип+класс+уровень (miner: класс+уровень) */
 export const STAT_OVERRIDE: Record<string, Partial<BaseStats>> = {};
-export const statKey = (type: ShipType, tier: number, cls: ShipCls = 'mixed') => (type === 'flagship' ? 'flagship' : type === 'miner' ? cls + tier : type + tier);
-export const shipName = (type: ShipType, tier: number, cls: ShipCls = 'mixed') => (type === 'miner' ? CLS_NAMES[cls][tier - 1] : TIER_NAMES[type][tier - 1]);
+export const statKey = (type: ShipType, tier: number, cls: ShipCls = 'mixed') => (type === 'flagship' ? 'flagship' : type === 'miner' ? cls + tier : isCustom(type) ? customRawKey(type, CUSTOM[type].unique ? CUSTOM[type].cls : cls, tier) : type + tier);
+export const shipName = (type: ShipType, tier: number, cls: ShipCls = 'mixed'): string => {
+  const c = CUSTOM[type]; if (c) return c.unique ? c.names['*'] || c.title : c.names[cls + tier] || `${c.title} ${CLS_RU[cls]} ${tier}`;
+  return type === 'miner' ? CLS_NAMES[cls][tier - 1] : TIER_NAMES[type][tier - 1];
+};
 /** Раскладка модулей корабля (позиции и углы обзора). Индекс совпадает с индексом в hpm. */
 const gcache = new Map<string, MountDef[]>();
-export function mountsOf(type: ShipType, tier: number, cls: ShipCls = 'mixed'): MountDef[] { if (type === 'flagship') return flagshipLayout().mounts; if (type === 'miner') return minerLayout(cls, tier).mounts; const k = type + tier; let g = gcache.get(k); if (!g) { g = genericLayout(baseStats(type, tier).hardpoints); gcache.set(k, g); } return g; }
+export function mountsOf(type: ShipType, tier: number, cls: ShipCls = 'mixed'): MountDef[] { const LY = layoutOf(type, tier, cls); if (LY) return LY.mounts; const k = type + tier; let g = gcache.get(k); if (!g) { g = genericLayout(baseStats(type, tier).hardpoints); gcache.set(k, g); } return g; }
 export function mountLocal(i: number, r: number, type: ShipType = 'scout', tier = 1, cls: ShipCls = 'mixed'): [number, number] { const m = mountsOf(type, tier, cls)[i] || { x: 0, y: 0 }; return [m.x * r, m.y * r]; }
 export type DType = 'laser' | 'kinetic' | 'explosive' | 'plasma';
 export const SHIELD_MUL: Record<DType, number> = { laser: 1.3, kinetic: 0.6, explosive: 0.9, plasma: 1.5 };
@@ -2712,7 +2869,7 @@ export const lvlMul = (lvl: number) => 1 + 0.25 * (lvl - 1);
 export const modPrice = (id: string, tier: number, lvl = 1) => Math.round(MODS[id].price * Math.pow(MODS[id].big ? 1.6 : 2, tier - 1) * (1 + 0.9 * (lvl - 1)));
 export const MAX_LVL = 4;
 export const modMaxHp = (tier: number) => 30 * Math.pow(2, tier - 1);
-export const STARTER: Record<ShipType, { hp: string[]; int: string[] }> = {
+export const STARTER: Record<string, { hp: string[]; int: string[] }> = {
   miner: { hp: ['t_drill', 'w_pulse', 't_mlaser', 'w_cannon', 't_grapple'], int: ['shieldgen', 'battery', 'plate'] },
   cargo: { hp: ['w_pulse', 't_grapple', 'w_cannon'], int: ['shieldgen', 'battery', 'plate'] },
   military: { hp: ['w_cannon', 'w_pulse', 'w_missile', 'w_wave'], int: ['shieldgen', 'plate', 'pvo'] },
@@ -2858,7 +3015,7 @@ export function emblemBitmap(id: string, px = 64): HTMLCanvasElement | null {
 === C:\Users\DSIML\Desktop\ships3\src\game\furnish.ts ===
 // Обстановка интерьера: стол с радаром и внутренние модули корабля (реактор, двигатель, навигация, щитогенераторы…).
 // Помещения задаются картой, поэтому модули расставляются автоматически — вдоль стен, не перегораживая проходы.
-import { Room, T_FLOOR, T_DOOR, roomSolid } from './interior';
+import { Room, T_FLOOR, T_DOOR, roomSolid, DECOR_KINDS } from './interior';
 export type FKind = 'radar' | 'mod';
 /** src: hp — оружие/инструмент (индекс в hpm), im — корпусной модуль (индекс в im), part — деталь корабля (rc/en/nv) */
 export interface FObj { k: FKind; x: number; y: number; src: 'hp' | 'im' | 'part' | ''; i: number; id: string; tx: number; ty: number; soft?: boolean }
@@ -2887,6 +3044,17 @@ export function furnish(room: Room, hp: (string | null)[], im: (string | null)[]
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && walkable(room, x + dx, y + dy)) open++;
     cands.push({ x, y, ox: Math.sign(wx) * 0.12, oy: Math.sign(wy) * 0.12, open, ...{} });
   }
+  // места, размеченные в редакторе помещений (hmod/engine № слота, реактор, навигация, трюм…): модули стоят ровно там
+  const fixedIm = new Set<number>(), fixedPart = new Set<string>();
+  for (const o of room.objs) {
+    if (!DECOR_KINDS.has(o.k)) continue; const tx = Math.floor(o.x), ty = Math.floor(o.y); let f: FObj | null = null;
+    if (o.k === 'hmod') { const ix = o.i - 1; const id = im[ix]; fixedIm.add(ix); if (id) f = { k: 'mod', x: o.x, y: o.y, src: 'im', i: ix, id, tx, ty }; }
+    else if (o.k === 'reactor') { fixedPart.add('rc'); f = { k: 'mod', x: o.x, y: o.y, src: 'part', i: 0, id: 'rc', tx, ty }; }
+    else if (o.k === 'engine') { fixedPart.add('en'); f = { k: 'mod', x: o.x, y: o.y, src: 'part', i: 1, id: 'en', tx, ty }; }
+    else if (o.k === 'nav') { fixedPart.add('nv'); f = { k: 'mod', x: o.x, y: o.y, src: 'part', i: 2, id: 'nv', tx, ty }; }
+    else f = { k: 'mod', x: o.x, y: o.y, src: 'part', i: -1, id: o.k, tx, ty }; // tank / hold / battery
+    if (f) { out.push(f); blocked.add(ty * room.w + tx); }
+  }
   const dHelm = (q: { x: number; y: number }) => Math.hypot(q.x + 0.5 - helm.x, q.y + 0.5 - helm.y);
   const place = (k: FKind, q: Cand, src: FObj['src'], i: number, id: string) => { const ti = q.y * room.w + q.x; blocked.add(ti); out.push({ k, x: q.x + 0.5 + q.ox, y: q.y + 0.5 + q.oy, src, i, id, tx: q.x, ty: q.y }); const k2 = cands.indexOf(q); if (k2 >= 0) cands.splice(k2, 1); };
   const tryPlace = (k: FKind, list: Cand[], src: FObj['src'], i: number, id: string) => { for (const q of list) { const ti = q.y * room.w + q.x; if (!cands.includes(q)) continue; if (!connected(room, blocked, ti, startI)) continue; place(k, q, src, i, id); return true; } return false; };
@@ -2894,9 +3062,9 @@ export function furnish(room: Room, hp: (string | null)[], im: (string | null)[]
   const roomy = [...cands].sort((a, b) => (b.open - a.open) * 2 + (dHelm(a) - dHelm(b)) * 0.5); tryPlace('radar', roomy.filter(q => q.open >= 5).concat(roomy), '', 0, 'radar');
   const wallish = () => cands.filter(q => q.ox || q.oy);
   const byFar = () => wallish().sort((a, b) => dHelm(b) - dHelm(a)), byNear = () => wallish().sort((a, b) => dHelm(a) - dHelm(b));
-  tryPlace('mod', byNear(), 'part', 2, 'nv'); tryPlace('mod', byFar(), 'part', 0, 'rc'); tryPlace('mod', byFar(), 'part', 1, 'en');
+  if (!fixedPart.has('nv')) tryPlace('mod', byNear(), 'part', 2, 'nv'); if (!fixedPart.has('rc')) tryPlace('mod', byFar(), 'part', 0, 'rc'); if (!fixedPart.has('en')) tryPlace('mod', byFar(), 'part', 1, 'en');
   const pending: [FObj['src'], number, string][] = [];
-  im.forEach((id, i) => { if (id && id !== 'plate' && !tryPlace('mod', byFar().concat(cands), 'im', i, id)) pending.push(['im', i, id]); });
+  im.forEach((id, i) => { if (id && id !== 'plate' && !fixedIm.has(i) && !tryPlace('mod', byFar().concat(cands), 'im', i, id)) pending.push(['im', i, id]); });
   void hp; // оружие и бронепластины на палубе не расставляются — они видны только на схеме корабля
   // тесные отсеки: остальные модули вешаем на стены «мягко» — их видно, но они не мешают проходу
   if (pending.length) {
@@ -3164,6 +3332,144 @@ export function starLight(sd: SystemData, x: number, y: number) {
 export const radiationAt = (sd: SystemData, x: number, y: number) => sd.info.rad + starLight(sd, x, y).radBoost;
 
 
+=== C:\Users\DSIML\Desktop\ships3\src\game\importer.ts ===
+// Импорт кораблей из файлов .ts редактора («mahaon.full.ts» + «…_room.interior.ts»).
+// Парсер берёт из текста чертёж R(...), X-Ray X(...), код типа/уровня (uniq_A3), название, STAT_OVERRIDES и помещение RoomDef,
+// связывает корабль с помещением (по ключу registerShipInterior, по «привязка: корабль …» или по имени) и регистрирует всё в игре:
+//   • класс «uniq» → уникальный корабль (один на игру, не продаётся, находится по сигналу о помощи, улучшается до 5 уровня);
+//   • шахтёрские L/A/H-коды без класса → заменяют встроенный чертёж шахтёра;
+//   • любой другой класс → новый класс в магазине верфи.
+// Тип корабля: L (лёгкий, worker) — +15% к урону орудийных модулей, A (средний, mixed) — без бонусов, H (тяжёлый, cargo) — +15% к корпусным модулям.
+import { R, registerRaw, registerFlagship, Raw, ShipCls } from './ships';
+import { CUSTOM, CustomType, customRawKey, uniqueTypeId, classTypeId } from './custom';
+import { STAT_OVERRIDE, TYPES, TYPE_RU, TYPE_DESC, STARTER, CLS_NAMES, BaseStats } from './data';
+import { RoomDef, registerShipInterior, THEMES } from './interior';
+import { clearBaseCache } from './basemods';
+
+export const CODE_CLS: Record<string, ShipCls> = { L: 'worker', A: 'mixed', H: 'cargo' };
+export const CLS_CODE_OF: Record<ShipCls, string> = { worker: 'L', mixed: 'A', cargo: 'H' };
+export const TYPE_NAME: Record<ShipCls, string> = { worker: 'Лёгкий (+15% к урону орудий)', mixed: 'Средний (без бонусов)', cargo: 'Тяжёлый (+15% к корпусным модулям)' };
+
+export interface ParsedShip { rawKey: string; raw: Raw; klass: string; cls: ShipCls; tier: number; name: string; desc: string; overrides: Record<string, number>; file: string; room?: ParsedRoom }
+export interface ParsedRoom { varName: string; def: RoomDef; keys: string[]; bind?: string; file: string; used?: boolean }
+export interface ParseResult { ships: ParsedShip[]; rooms: ParsedRoom[]; warnings: string[] }
+export interface ImportReport { ok: string[]; warnings: string[]; shipNames: string[] }
+export interface SrcFile { name: string; text: string }
+
+// ---------- вспомогательное: разбор текста
+const clean = (t: string) => t.replace(/\r\n?/g, '\n').replace(/<\/?file[^>]*>/g, '\n').replace(/^```[a-z]*\s*$/gim, '');
+/** Находит парную закрывающую скобку (с учётом строк и комментариев). i указывает на открывающую */
+function matchClose(t: string, i: number): number {
+  const open = t[i], close = open === '(' ? ')' : open === '{' ? '}' : ']'; let d = 0;
+  for (let k = i; k < t.length; k++) {
+    const c = t[k];
+    if (c === '"' || c === "'" || c === '`') { const q = c; k++; while (k < t.length && t[k] !== q) { if (t[k] === '\\') k++; k++; } continue; }
+    if (c === '/' && t[k + 1] === '/') { while (k < t.length && t[k] !== '\n') k++; continue; }
+    if (c === '/' && t[k + 1] === '*') { k = t.indexOf('*/', k + 2); if (k < 0) return -1; k++; continue; }
+    if (c === open) d++; else if (c === close) { d--; if (d === 0) return k; }
+  }
+  return -1;
+}
+const evalExpr = (src: string, scope: Record<string, unknown> = {}) => new Function(...Object.keys(scope), `"use strict"; return (${src});`)(...Object.values(scope));
+/** X-Ray: контур, ячейки модулей и двигателей; в игре нужны только base (базовые модули) и hs (места корпусных слотов) */
+const X = (o: any) => ({ ...o });
+const toBase = (a: any[]): Raw['base'] => (a || []).map((b: any) => [String(b[0]), +b[1], +b[2], +b[3] || 10, +b[4] || 10] as [string, number, number, number, number]);
+const toHs = (a: any[]): [number, number][] => (a || []).map((q: any) => [+q[0], +q[1]] as [number, number]);
+
+/** Разбор набора файлов: корабли и помещения (файлы можно давать в любом сочетании и порядке) */
+export function parseFiles(files: SrcFile[]): ParseResult {
+  const res: ParseResult = { ships: [], rooms: [], warnings: [] };
+  for (const f of files) {
+    const t = clean(f.text);
+    // --- помещения
+    const roomRe = /(?:export\s+)?const\s+(\w+)\s*(?::\s*RoomDef)?\s*=\s*\{/g; let m: RegExpExecArray | null; const roomsHere: ParsedRoom[] = [];
+    while ((m = roomRe.exec(t))) {
+      const st = m.index + m[0].length - 1, en = matchClose(t, st); if (en < 0) continue; const body = t.slice(st, en + 1);
+      if (!/\brows\s*:/.test(body) || !/\bobjs\s*:/.test(body)) continue;
+      try { const def = evalExpr(body) as RoomDef; if (!Array.isArray(def.rows)) continue; def.objs ||= []; def.theme ||= 'miner'; def.spawn ||= [2.5, 2.5]; const r: ParsedRoom = { varName: m[1], def, keys: [], file: f.name }; roomsHere.push(r); roomRe.lastIndex = en; } catch (e) { res.warnings.push(`${f.name}: не удалось разобрать помещение ${m[1]} (${(e as Error).message})`); }
+    }
+    const regRe = /registerShipInterior\(\s*["'`]([^"'`]+)["'`]\s*,\s*(\w+)\s*\)/g;
+    while ((m = regRe.exec(t))) { const r = roomsHere.find(q => q.varName === m![2]); if (r) r.keys.push(m[1]); }
+    const bind = /привязка:\s*корабль\s+(\w+)/i.exec(t);
+    for (const r of roomsHere) { if (bind && roomsHere.length === 1) r.bind = bind[1]; res.rooms.push(r); }
+    // --- корабли
+    const shipRe = /(?:^|\n)[ \t]*(\w+)\s*:\s*R\(/g; const starts: { key: string; at: number; open: number }[] = [];
+    while ((m = shipRe.exec(t))) starts.push({ key: m[1], at: m.index, open: m.index + m[0].length - 1 });
+    starts.forEach((s, idx) => {
+      const sec = t.slice(s.at, idx + 1 < starts.length ? starts[idx + 1].at : t.length);
+      try {
+        const close = matchClose(t, s.open); if (close < 0) throw new Error('не закрыта скобка R(');
+        const raw = evalExpr(`R${t.slice(s.open, close + 1)}`, { R }) as Raw;
+        if (!raw || !Array.isArray(raw.hull)) throw new Error('пустой чертёж');
+        const xm = new RegExp(`\\b${s.key}\\s*:\\s*X\\(`).exec(sec);
+        if (xm) { const o = xm.index + xm[0].length - 1; const c2 = matchClose(sec, o); if (c2 > 0) { const x = evalExpr(`X${sec.slice(o, c2 + 1)}`, { X }) as any; if (x.base?.length) raw.base = toBase(x.base); if (x.hs?.length) raw.hs = toHs(x.hs); } }
+        // код: uniq_A3 / military_H2 / L3
+        const cm = new RegExp(`\\b${s.key}\\s*:\\s*['"](?:([A-Za-z0-9]+)_)?([LAH])(\\d)['"]`).exec(sec);
+        let klass = 'miner', cls: ShipCls = 'mixed', tier = 1;
+        if (cm) { klass = cm[1] || 'miner'; cls = CODE_CLS[cm[2]]; tier = +cm[3]; }
+        else { const k2 = /^(?:(\w+?)_)?(cargo|mixed|worker)(\d)$/.exec(s.key); if (k2) { klass = k2[1] || 'miner'; cls = k2[2] as ShipCls; tier = +k2[3]; } else { klass = 'imported'; res.warnings.push(`${f.name}: у «${s.key}» нет кода типа (вроде uniq_A3) — добавлен как новый класс «imported», уровень 1`); } }
+        let name = s.key.charAt(0).toUpperCase() + s.key.slice(1); const nm = /имена уровней[^\n]*?уровень\s+(\d+):\s*['"«]([^'"»]+)['"»]/.exec(sec); if (nm) name = nm[2];
+        const dm = /\/\/\s*Описание:\s*([^\n]+)/.exec(sec);
+        let overrides: Record<string, number> = {}; const om = /STAT_OVERRIDES\s*=\s*\{/.exec(sec);
+        if (om) { const o = om.index + om[0].length - 1, c3 = matchClose(sec, o); if (c3 > 0) { try { const all = evalExpr(sec.slice(o, c3 + 1)) as Record<string, Record<string, number>>; overrides = { ...(all[s.key] || Object.values(all)[0] || {}) }; } catch { res.warnings.push(`${f.name}: STAT_OVERRIDES не разобраны`); } } }
+        res.ships.push({ rawKey: s.key, raw, klass, cls, tier, name, desc: dm ? dm[1].trim() : '', overrides, file: f.name });
+      } catch (e) { res.warnings.push(`${f.name}: корабль «${s.key}» пропущен — ${(e as Error).message}`); }
+    });
+  }
+  // --- связывание кораблей и помещений
+  for (const sh of res.ships) {
+    const key = `${sh.klass}:${sh.tier}:${sh.cls}`;
+    const r = res.rooms.find(q => !q.used && q.keys.includes(key)) || res.rooms.find(q => !q.used && q.bind === sh.rawKey) || res.rooms.find(q => !q.used && (q.def.id || '').toLowerCase().startsWith(sh.rawKey.toLowerCase())) || res.rooms.find(q => !q.used && q.varName.toLowerCase().includes(sh.rawKey.toLowerCase()));
+    if (r) { r.used = true; sh.room = r; }
+  }
+  const lone = res.ships.filter(s => !s.room), free = res.rooms.filter(r => !r.used); if (lone.length === 1 && free.length === 1) { lone[0].room = free[0]; free[0].used = true; }
+  for (const r of res.rooms) if (!r.used) res.warnings.push(`Помещение «${r.def.name || r.def.id || r.varName}» (${r.file}) не привязано ни к одному кораблю`);
+  if (!res.ships.length && !res.rooms.length) res.warnings.push('В выбранных файлах не найдено ни кораблей (R(...)), ни помещений (RoomDef)');
+  return res;
+}
+
+// ---------- регистрация в игре
+const pretty = (k: string) => k.charAt(0).toUpperCase() + k.slice(1);
+const roomSeats = (d: RoomDef) => ({ gunSeats: d.objs.filter(o => o.k === 'gun').length, pass: d.objs.filter(o => o.k === 'pass').length });
+export function registerShip(sh: ParsedShip): string {
+  const { klass, cls, tier } = sh; const ov: Partial<BaseStats> = { ...sh.overrides } as Partial<BaseStats>; const seats = sh.room ? roomSeats(sh.room.def) : null; if (seats) Object.assign(ov, seats);
+  if (klass === 'miner') { // замена встроенного шахтёра
+    registerRaw(cls + tier, sh.raw); STAT_OVERRIDE[cls + tier] = { ...(STAT_OVERRIDE[cls + tier] || {}), ...ov }; if (CLS_NAMES[cls][tier - 1] !== undefined) CLS_NAMES[cls][tier - 1] = sh.name;
+    if (sh.room) registerShipInterior(`miner:${tier}:${cls}`, { ...sh.room.def, id: sh.room.def.id || sh.rawKey });
+    clearBaseCache(); return `Шахтёр ${CLS_CODE_OF[cls]}${tier}: «${sh.name}» заменён`;
+  }
+  if (klass === 'flagship') { registerFlagship(sh.raw); return `Флагман «${sh.name}» заменён`; }
+  const unique = klass === 'uniq' || klass === 'unique';
+  if (unique) {
+    const id = uniqueTypeId(sh.rawKey); const c: CustomType = { id, unique: true, klass: 'uniq', title: 'Уникальный', desc: sh.desc || 'Уникальный корабль: единственный экземпляр в галактике. Его нельзя купить — только найти по сигналу о помощи. Улучшается до 5 уровня.', cls, baseTier: tier, rawKey: sh.rawKey, raws: {}, names: { '*': sh.name }, maxTier: 5, theme: sh.room?.def.theme || 'scout' };
+    CUSTOM[id] = c; registerRaw(sh.rawKey, sh.raw); STAT_OVERRIDE[sh.rawKey] = { ...ov };
+    TYPE_RU[id] = 'Уникальный'; TYPE_DESC[id] = c.desc; STARTER[id] = STARTER.miner; THEMES[id] = THEMES[c.theme] || THEMES.scout;
+    if (sh.room) registerShipInterior(`${id}:0:*`, { ...sh.room.def, id: sh.room.def.id || sh.rawKey });
+    clearBaseCache(); return `Уникальный корабль «${sh.name}» (${CLS_CODE_OF[cls]}${tier}) зарегистрирован`;
+  }
+  const id = classTypeId(klass); const c = (CUSTOM[id] ||= { id, unique: false, klass, title: pretty(klass), desc: '', cls: 'mixed', baseTier: 1, rawKey: '', raws: {}, names: {}, maxTier: 1, theme: 'miner' });
+  const rk = `${klass}_${cls}${tier}`; c.raws[cls + tier] = rk; c.names[cls + tier] = sh.name; c.maxTier = Math.min(6, Math.max(c.maxTier, tier)); if (sh.desc) c.desc = sh.desc; if (sh.room) c.theme = sh.room.def.theme || c.theme;
+  if (!c.desc) c.desc = `Новый класс «${c.title}»: корабли трёх типов (лёгкий / средний / тяжёлый) и несколько уровней. Добавлен импортом.`;
+  registerRaw(rk, sh.raw); STAT_OVERRIDE[customRawKey(id, cls, tier)] = { ...ov };
+  TYPE_RU[id] = c.title; TYPE_DESC[id] = c.desc; STARTER[id] = STARTER.miner; THEMES[id] = THEMES[c.theme] || THEMES.miner; if (!TYPES.includes(id)) TYPES.push(id);
+  if (sh.room) registerShipInterior(`${id}:${tier}:${cls}`, { ...sh.room.def, id: sh.room.def.id || rk });
+  clearBaseCache(); return `Класс «${c.title}»: «${sh.name}» (${CLS_CODE_OF[cls]}${tier}) добавлен в магазин верфи`;
+}
+export function applyParsed(p: ParseResult): ImportReport {
+  const rep: ImportReport = { ok: [], warnings: [...p.warnings], shipNames: [] };
+  for (const sh of p.ships) { try { rep.ok.push(registerShip(sh) + (sh.room ? ` · помещение «${sh.room.def.name || sh.room.def.id}» связано` : ' · помещения нет — будет стандартный интерьер')); rep.shipNames.push(sh.name); } catch (e) { rep.warnings.push(`«${sh.rawKey}»: ${(e as Error).message}`); } }
+  return rep;
+}
+export function importSources(files: SrcFile[]): ImportReport { return applyParsed(parseFiles(files)); }
+
+// ---------- хранение импортированных файлов (localStorage) — применяются при каждом запуске, в окне и в серверном воркере
+const LS = 'galaxy.shipImports.v1';
+export function loadStoredImports(): SrcFile[] { try { const j = JSON.parse(localStorage.getItem(LS) || '[]'); return Array.isArray(j) ? j.filter((x: any) => x && typeof x.name === 'string' && typeof x.text === 'string') : []; } catch { return []; } }
+export function storeImports(files: SrcFile[]) { const cur = loadStoredImports(); for (const f of files) { const i = cur.findIndex(x => x.name === f.name); if (i >= 0) cur[i] = f; else cur.push(f); } try { localStorage.setItem(LS, JSON.stringify(cur)); } catch { /* квота */ } return cur; }
+export function clearStoredImports() { try { localStorage.removeItem(LS); } catch { /* */ } }
+export function applyStoredImports(): ImportReport { const f = loadStoredImports(); return f.length ? importSources(f) : { ok: [], warnings: [], shipNames: [] }; }
+
+
 === C:\Users\DSIML\Desktop\ships3\src\game\interior.ts ===
 // Интерьеры: кораблей (по типу/классу) и палубы галеона
 import { baseStats, ShipType, ShipCls, STAT_OVERRIDE } from './data';
@@ -3173,7 +3479,9 @@ export const T_FLOOR = 0, T_WALL = 1, T_WIN = 2, T_CRATE = 4, T_DOOR = 5, T_TECH
 /** Виды окон: 9 — иллюминатор, 10 — узкая бойница-щель, 11 — большой эркер с переплётом (2 — панорамное). 12 — стена со шлюзовым люком */
 export const T_PORT = 9, T_SLIT = 10, T_BAY = 11, T_HATCH = 12;
 export const isWinTile = (v: number) => v === T_WIN || v === T_PORT || v === T_SLIT || v === T_BAY;
-export type RObjKind = 'helm' | 'gun' | 'pass' | 'cargo' | 'hatch' | 'trade' | 'quest' | 'serv' | 'hangar' | 'shipdoor' | 'bench' | 'plant';
+export type RObjKind = 'helm' | 'gun' | 'pass' | 'cargo' | 'hatch' | 'trade' | 'quest' | 'serv' | 'hangar' | 'shipdoor' | 'bench' | 'plant' | 'hmod' | 'engine' | 'reactor' | 'tank' | 'nav' | 'hold' | 'battery';
+/** Метки мест для модулей из редактора: hmod/engine i = номер слота (1…N); reactor/tank/nav/hold/battery — базовые модули корабля. Рисуются как мебель (furnish), не как интерактивные объекты */
+export const DECOR_KINDS = new Set<string>(['hmod', 'engine', 'reactor', 'tank', 'nav', 'hold', 'battery']);
 export interface RObj { k: RObjKind; x: number; y: number; i: number }
 /** Готовое помещение. fl — тип пола на плитку (0 палуба, 1 ковёр, 2 шлюзовая разметка), emblem — эмблема на табличках (иначе — эмблема владельца) */
 export interface Room { hatchWall?: [number, number]; w: number; h: number; t: number[]; objs: RObj[]; theme: string; spawn: [number, number]; hatch: [number, number]; id?: string; fl?: number[]; emblem?: string; name?: string }
@@ -3184,7 +3492,8 @@ export function parseRoom(d: RoomDef): Room {
   const h = d.rows.length, w = Math.max(...d.rows.map(r => r.length)); const lg = { ...DEF_LEGEND, ...(d.legend || {}) }; const t = new Array(w * h).fill(T_WALL); const fl = new Array(w * h).fill(0);
   d.rows.forEach((r, y) => { for (let x = 0; x < w; x++) { const ch = r[x] ?? '#'; t[y * w + x] = lg[ch] ?? T_WALL; } });
   (d.floor || []).forEach((r, y) => { for (let x = 0; x < w; x++) { const ch = r[x]; if (ch >= '0' && ch <= '9') fl[y * w + x] = +ch; } });
-  return hatchWall({ id: d.id, name: d.name, w, h, t, fl, objs: d.objs.map(o => ({ ...o })), theme: d.theme, spawn: d.spawn, hatch: d.hatch || d.spawn, emblem: d.emblem });
+  const objs = d.objs.map(o => ({ ...o })); if (d.hatch && !objs.some(o => o.k === 'hatch')) objs.push({ k: 'hatch', x: d.hatch[0], y: d.hatch[1], i: 0 }); // шлюз, заданный полем hatch
+  return hatchWall({ id: d.id, name: d.name, w, h, t, fl, objs, theme: d.theme, spawn: d.spawn, hatch: d.hatch || d.spawn, emblem: d.emblem });
 }
 /** Люк выхода — не спрайт на полу, а стена со шлюзом: ближайшая к люку плита стены превращается в T_HATCH */
 function hatchWall(r: Room): Room {
@@ -3196,6 +3505,8 @@ function hatchWall(r: Room): Room {
 // ---- реестры: интерьеры кораблей (по ключу type:tier:cls, допускаются * ) и станций (по виду станции или *)
 const SHIP_INT = new Map<string, Room>(); const ST_INT = new Map<string, Room>();
 export function registerShipInterior(key: string, d: RoomDef) { SHIP_INT.set(key, parseRoom(d)); cache.clear(); }
+export const hasShipInterior = (key: string) => SHIP_INT.has(key);
+export const getShipInterior = (key: string) => SHIP_INT.get(key);
 export function registerStationInterior(kind: string, d: RoomDef) { ST_INT.set(kind, parseRoom(d)); }
 export const shipInteriorKey = (type: string, tier: number, cls: string) => `${type}:${tier}:${cls}`;
 export function stationRoom(kind = '*'): Room { const r = ST_INT.get(kind) || ST_INT.get('*'); return r || hallRoom(); }
@@ -3302,7 +3613,7 @@ export function boardPos(r: Room): [number, number] {
 // Модели кораблей: контуры, зоны попаданий, физические границы и импорт/экспорт из редактора Ship Forge.
 // Чтобы подключить новые модели из редактора: положите экспортированный JSON в src/game/models/*.json — они применятся
 // автоматически и в игре, и в серверном воркере (см. src/game/models/README.txt). Можно также вызвать importModels(json) из кода.
-import { minerLayout, flagshipLayout, registerRaw, registerFlagship, Raw, ShipCls, RAW } from './ships';
+import { layoutOf, flagshipLayout, minerLayout, registerRaw, registerFlagship, Raw, ShipCls, RAW } from './ships';
 import { ShipType, STAT_OVERRIDE, BaseStats, registerModDef, statKey, mountsOf } from './data';
 
 /** Простые силуэты обычных кораблей (x вперёд, y вправо; в долях радиуса) */
@@ -3324,7 +3635,7 @@ export function convexHull(pts: Pt[]): Pt[] {
 const hullCache = new Map<string, Pt[]>();
 /** Контур-полигоны для отрисовки (в долях радиуса) */
 export function outlineOf(type: ShipType, tier: number, cls: ShipCls): Pt[][] {
-  if (type === 'flagship' || type === 'miner') { const L = type === 'flagship' ? flagshipLayout() : minerLayout(cls, tier); const h = L.polys.filter(p => p.kind === 'hull').map(p => p.pts as Pt[]); return h.length ? h : L.polys.map(p => p.pts as Pt[]); }
+  const L = layoutOf(type, tier, cls); if (L) { const h = L.polys.filter(p => p.kind === 'hull').map(p => p.pts as Pt[]); return h.length ? h : L.polys.map(p => p.pts as Pt[]); }
   return [(GENERIC_SHAPES[type] || GENERIC_SHAPES.scout) as Pt[]];
 }
 /** Выпуклый физический контур корабля (в долях радиуса). Чуть уже визуального — можно протискиваться между метеоритами */
@@ -3436,6 +3747,7 @@ export const ROOM_WORKER1_ROOM = W1, ROOM_WORKER2_ROOM = W2, ROOM_WORKER3_ROOM =
 // Шахтёрские корабли: 3 класса × 5 уровней. Силуэты, точки модулей и углы обзора модулей.
 // Чертёж: x — вправо, y — вперёд (вверх на эскизе). Точки: [x, y, направление°(по часовой от «вперёд»), полуугол°].
 // Полуугол 180 = круговой обзор (модуль сверху корпуса). Меньше — корпус мешает, надо разворачиваться.
+import { CUSTOM, customRawKey } from './custom';
 export type ShipCls = 'cargo' | 'mixed' | 'worker';
 export const CLS_LIST: ShipCls[] = ['cargo', 'mixed', 'worker'];
 export const CLS_RU: Record<ShipCls, string> = { cargo: 'Грузовой', mixed: 'Смешанный', worker: 'Рабочий' };
@@ -3470,7 +3782,7 @@ export interface ShipLayout { base?: BaseDef[]; hslots?: [number, number][]; pol
 type P = [number, number]; type M = [number, number, number, number];
 /** emb — место эмблемы на корпусе: [x вправо, y вперёд, размер, поворот°] (из редактора) */
 export interface Raw { base?: [string, number, number, number, number][]; hs?: P[]; hull: P[][]; core: P[][]; win: P[][]; small: M[]; huge: M[]; eng: [number, number, number][]; fl: M[]; emb?: number[] | null; sp?: M[] }
-const R = (hull: P[][], core: P[][], win: P[][], small: M[], huge: M[] = [], eng: [number, number, number][] = [], fl: M[] = [], emb: number[] | null = null, sp: M[] = []): Raw => ({ hull, core, win, small, huge, eng, fl, sp, ...(emb ? { emb } : {}) });
+export const R = (hull: P[][], core: P[][], win: P[][], small: M[], huge: M[] = [], eng: [number, number, number][] = [], fl: M[] = [], emb: number[] | null = null, sp: M[] = []): Raw => ({ hull, core, win, small, huge, eng, fl, sp, ...(emb ? { emb } : {}) });
 export const RAW: Record<string, Raw> = {
   cargo1: R([[[-32, 16], [32, 16], [15, -26], [-15, -26]]], [[[-12, 30], [12, 30], [15, -26], [-15, -26]]], [[[-9, 31], [9, 31], [9, 25], [-9, 25]]], [[-28, 13, -55, 90], [28, 13, 55, 90]]),
   cargo2: R([[[-34, 22], [34, 22], [34, -26], [-34, -26]]], [[[-12, 36], [12, 36], [14, -26], [-14, -26]]], [[[-10, 37], [10, 37], [10, 30], [-10, 30]]], [[-27, 18, -60, 90], [27, 18, 60, 90]]),
@@ -3498,8 +3810,8 @@ const embPlace = (r: Raw, ext: number): EmbPlace => {
 };
 
 /** Раскладка шахтёра: координаты нормированы на радиус корабля (x — вперёд, y — вправо) */
-export function minerLayout(cls: ShipCls, tier: number, klass = 'miner'): ShipLayout {
-  const key = rawKey(klass, cls, tier); const c = cache.get(key); if (c) return c;
+export function minerLayout(cls: ShipCls, tier: number, klass = 'miner', keyOverride?: string): ShipLayout {
+  const key = keyOverride || rawKey(klass, cls, tier); const ck = key + '|' + cls + '|' + tier; const c = cache.get(ck); if (c) return c;
   const r = RAW[key] ?? RAW[rawKey('miner', cls, Math.max(1, Math.min(MINER_MAX_TIER, tier)))]; let ext = 1;
   for (const g of [r.hull, r.core, r.win]) for (const pl of g) for (const p of pl) ext = Math.max(ext, Math.hypot(p[0], p[1]));
   const tr = (p: P): [number, number] => [p[1] / ext, p[0] / ext];
@@ -3521,10 +3833,17 @@ export function minerLayout(cls: ShipCls, tier: number, klass = 'miner'): ShipLa
   L.emblem = { x: L.emb.x, y: L.emb.y, size: L.emb.s, rot: L.emb.rot };
   if (r.base && r.base.length) L.base = r.base.map(b => ({ k: String(b[0]), x: b[2] / ext, y: b[1] / ext, sx: Math.abs(b[4]) / ext, sy: Math.abs(b[3]) / ext }));
   if (r.hs && r.hs.length) L.hslots = r.hs.map(q => [q[1] / ext, q[0] / ext] as [number, number]);
-  cache.set(key, L); return L;
+  cache.set(ck, L); return L;
+}
+/** Раскладка любого корабля с чертежом: шахтёр, флагман, уникальные и импортированные классы (иначе null) */
+export function layoutOf(type: string, tier: number, cls: ShipCls = 'mixed'): ShipLayout | null {
+  if (type === 'flagship') return flagshipLayout();
+  if (type === 'miner') return minerLayout(cls, tier);
+  const c = CUSTOM[type]; if (!c) return null;
+  const ec = (c.unique ? c.cls : cls) as ShipCls; return minerLayout(ec, tier, 'custom', customRawKey(type, ec, tier));
 }
 /** Подмена чертежа шахтёра (импорт из редактора) */
-export function registerRaw(key: string, raw: Raw) { RAW[key] = raw; cache.delete(key); }
+export function registerRaw(key: string, raw: Raw) { RAW[key] = raw; cache.clear(); }
 /** Подмена чертежа флагмана: малые → огромные → флагманские точки */
 export function registerFlagship(raw: Raw) {
   let ext = 1; for (const g of [raw.hull, raw.core, raw.win]) for (const pl of g) for (const p of pl) ext = Math.max(ext, Math.hypot(p[0], p[1]));
@@ -3649,6 +3968,17 @@ export function atWar(a: string, b: string) {
 export const WAR_FACS = ['f_ori', 'f_iro', 'f_veg'];
 
 
+=== C:\Users\DSIML\Desktop\ships3\src\game\uniques.ts ===
+// Встроенные уникальные корабли. Файлы лежат в формате редактора (.ts как текст) и проходят через тот же импортёр, что и файлы игрока:
+// чертёж, X-Ray, код типа/уровня, название и помещение связываются автоматически.
+// Чтобы добавить ещё один уникальный корабль — положите файлы *.full.txt и *_room.interior.txt в src/game/builtin/ (класс в коде: uniq_…).
+import { importSources, SrcFile } from './importer';
+const files = import.meta.glob('./builtin/*.txt', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
+const src: SrcFile[] = Object.keys(files).sort().map(k => ({ name: k.split('/').pop()!.replace(/\.txt$/, '.ts'), text: files[k] }));
+export const BUILTIN_REPORT = importSources(src);
+if (BUILTIN_REPORT.warnings.length) console.warn('[uniques]', BUILTIN_REPORT.warnings.join('\n'));
+
+
 === C:\Users\DSIML\Desktop\ships3\src\net\saves.ts ===
 // Сохранения миров и пилотов. Основное хранилище — JSON-файл на сервере (savegame.json) через /api/saves
 // (его обслуживает lan-server.mjs либо Next.js). Если API недоступно (например, страница открыта из файла) —
@@ -3698,6 +4028,7 @@ export async function deleteSave(id: number) { await api('/api/saves/' + id, { m
 // откуда открыта игра). Сервер только пересылает пакеты между хостом и гостями — без WebRTC, PeerJS и mDNS.
 import { writeSave } from './saves';
 import HostWorker from '../server/worker?worker&inline';
+import { loadStoredImports } from '../game/importer';
 
 export interface Transport { send(s: string): void; close(): void; onopen?: () => void; onmessage?: (s: string) => void; onclose?: () => void; onerror?: (e: string) => void; isOpen?: () => boolean }
 interface Remote { open(): boolean; send(s: string): void; close(): void; buffered(): number; bp: boolean; srvBp: boolean }
@@ -3725,7 +4056,7 @@ export class HostSession {
   constructor(public opts: { seed: number; name: string; saveId: number; diff: any; data: any; hostKey: string }) {
     this.worker = new HostWorker();
     this.worker.onmessage = ev => this.fromWorker(ev.data);
-    this.worker.postMessage({ k: 'start', ...opts });
+    this.worker.postMessage({ k: 'start', ...opts, imports: loadStoredImports() });
     this.timer = setInterval(() => this.pressure(), 100);
   }
   /** Адрес для друзей (для показа в интерфейсе) */
@@ -4510,6 +4841,7 @@ import { setVariant, deliveryQuote } from './extra';
 import { mkFolk, randName, dropPax, paxCapacity } from './folks';
 import { slotNeed, GOODS, ORES, ORG, ORGS, ITEM_BASE, ITEM_NAME, MODS, TYPES, baseStats, modPrice, modMaxHp, MAX_LVL, clamp, shipName, ShipType, ShipCls, CLS_LIST, CLS_RU, maxTier, mountsOf, CATS, TYPE_RU, DOCK_RANGE } from '../game/data';
 import { Collision } from '../game/galaxy';
+import { isUnique, hasClsType, customHas } from '../game/custom';
 import { shipRoom } from '../game/interior';
 import { hash, hashf, mulberry, genSystem } from '../game/galaxy';
 import { crewTick, addFame } from './crew';
@@ -4580,7 +4912,7 @@ function stationHost(p: Player) { const h = hostOf(p); return h && h.kind !== 'b
 export function shopData(p: Player) {
   const h = stationHost(p), s = G.ships.get(p.ship); if (!h || !s) return null; const bm = buyMul(p, h.owner) * h.mark;
   const mods = Object.values(MODS).filter(m => !m.legacy).filter(m => m.slot !== 'fl' || s.type === 'flagship').filter(m => !m.special || p.cheat || (h.tech >= 5 && G.galaxy.systems[h.sys].zone >= 8)).map(m => ({ id: m.id, name: m.name, slot: m.slot, cat: m.cat, desc: m.desc, price: Math.round(modPrice(m.id, s.tier) * bm), special: !!m.special }));
-  const ships: any[] = []; const tt = techOf(p, h); if (h.kind === 'st') for (const t of TYPES) for (const cls of (t === 'miner' ? CLS_LIST : (['mixed'] as ShipCls[]))) for (let k = 1; k <= Math.min(maxTier(t), tt); k++) { const b = baseStats(t, k, cls); ships.push({ type: t, cls, tier: k, name: shipName(t, k, cls), price: Math.round(b.price * bm) }); }
+  const ships: any[] = []; const tt = techOf(p, h); if (h.kind === 'st') for (const t of TYPES) for (const cls of (hasClsType(t) ? CLS_LIST : (['mixed'] as ShipCls[]))) for (let k = 1; k <= Math.min(maxTier(t), tt); k++) { if (!customHas(t, cls, k)) continue; const b = baseStats(t, k, cls); ships.push({ type: t, cls, tier: k, name: shipName(t, k, cls), price: Math.round(b.price * bm) }); }
   const fleet = p.fleet.map(id => G.ships.get(id)).filter(x => x && x.docked === h.id).map(x => ({ upl: upgLeft(x!), id: x!.id, name: x!.name, type: x!.type, cls: x!.cls, tier: x!.tier, value: Math.round(shipValue(x!) * 0.6), cur: x!.id === p.ship }));
   const gs = (t: ShipType, k: number, c: ShipCls) => baseStats(t, k, c);
   const friends = [...G.ships.values()].filter(x => x.kind === 'ship' && x.docked === h.id && x.id !== p.ship && x.owner && x.owner !== p.name).map(x => {
@@ -4619,19 +4951,20 @@ function moveToShip(p: Player, ns: Ship) {
   p.stype = ns.type; p.scls = ns.cls; p.dirty = true;
 }
 export function buyShip(p: Player, type: ShipType, tier: number, cls: ShipCls = 'mixed', tradeIn = false) {
-  const h = stationHost(p); if (!h || h.kind !== 'st' || !TYPES.includes(type) || tier < 1 || tier > Math.min(maxTier(type), techOf(p, h))) return; if (type === 'miner' ? !CLS_LIST.includes(cls) : cls !== 'mixed') cls = 'mixed';
-  const price = Math.round(baseStats(type, tier, cls).price * buyMul(p, h.owner)); const cur = G.ships.get(p.ship); const refund = tradeIn && cur && cur.owner === p.name && cur.docked === h.id && upgLeft(cur) <= 0 ? Math.round(shipValue(cur) * 0.6) : 0;
+  const h = stationHost(p); if (!h || h.kind !== 'st' || !TYPES.includes(type) || tier < 1 || tier > Math.min(maxTier(type), techOf(p, h))) return; if (hasClsType(type) ? !CLS_LIST.includes(cls) : cls !== 'mixed') cls = 'mixed'; if (!customHas(type, cls, tier)) return;
+  const price = Math.round(baseStats(type, tier, cls).price * buyMul(p, h.owner)); const cur = G.ships.get(p.ship); const refund = tradeIn && cur && !isUnique(cur.type) && cur.owner === p.name && cur.docked === h.id && upgLeft(cur) <= 0 ? Math.round(shipValue(cur) * 0.6) : 0;
   if (p.credits + refund < price) return msg(p, 'Не хватает кредитов', 'w');
   const ns = mkShip({ type, cls, tier, owner: p.name, fac: 'player', sys: h.sys, x: h.x, y: h.y, load: 'starter' }); ns.docked = h.id; p.credits -= price - refund; p.fleet.push(ns.id);
   if (cur) cur.ver++; moveToShip(p, ns);
   if (refund && cur) { p.fleet = p.fleet.filter(x => x !== cur.id); G.ships.delete(cur.id); msg(p, `Старый корабль «${cur.name}» сдан в зачёт: +${refund} кр.`, 'g'); }
-  msg(p, `Куплен корабль: ${ns.name} (${TYPE_RU[type]}${type === 'miner' ? ' · ' + CLS_RU[cls] : ''} ур.${tier}).${refund ? '' : ' Прежний остался в ангаре станции.'}`, 'g');
+  msg(p, `Куплен корабль: ${ns.name} (${TYPE_RU[type]}${hasClsType(type) ? ' · ' + CLS_RU[cls] : ''} ур.${tier}).${refund ? '' : ' Прежний остался в ангаре станции.'}`, 'g');
 }
 export function selectShip(p: Player, id: number) {
   const h = hostOf(p), ns = G.ships.get(id); if (!h || !ns || !p.fleet.includes(id) || ns.docked !== h.id) return; moveToShip(p, ns);
 }
 export function sellShip(p: Player, id: number) {
   const h = stationHost(p), s = G.ships.get(id); if (!h || !s || !p.fleet.includes(id) || id === p.ship || s.docked !== h.id || upgLeft(s) > 0) return;
+  if (isUnique(s.type)) return msg(p, 'Уникальный корабль нельзя продать — в галактике он только один', 'w');
   p.credits += Math.round(shipValue(s) * 0.6); p.fleet = p.fleet.filter(x => x !== id); G.ships.delete(id);
 }
 // ---------- Квесты
@@ -4727,7 +5060,7 @@ export function upgInfo(p: Player, h: HostInfo, s: Ship) {
   if (kind !== 'industry') info.why = 'Модернизация доступна только на промышленных станциях';
   else if (s.owner !== p.name) info.why = 'Это не ваш корабль';
   else if (s.type === 'flagship') info.why = 'Флагманы не модернизируются';
-  else if (s.tier >= maxTier(s.type)) info.why = 'Достигнут максимальный уровень';
+  else if (s.tier >= maxTier(s.type) || !customHas(s.type, s.cls, s.tier + 1)) info.why = 'Достигнут максимальный уровень';
   else if (s.tier + 1 > techOf(p, h)) info.why = `Нужен тех. уровень станции ${s.tier + 1}`;
   else if (info.left > 0) info.why = 'Модернизация уже идёт';
   else info.ok = true;
@@ -5181,6 +5514,8 @@ export function crewTick(s: Ship, r: Room, intr: Player[], dt: number, hurt: (p:
 import { callSos } from './ai';
 import { unmountMod, mountMod, sellStored, setVariant, upgradePart, buyAmmo, setAmmo, laserMode, setStart, orderDelivery, parley, grabParcel, findSpawnHost, deliveryQuote } from './extra';
 import { folksSnap, folksInfo, talkTo } from './folks';
+import { iwantitall } from './uniq';
+import { hasClsType } from '../game/custom';
 import { TYPES, ShipType, ShipCls, CLS_LIST, DIFF_DEFAULT, START_CREDITS, DOCK_RANGE, ITEM_NAME, clamp, GOODS, ORG, Diff, MODS } from '../game/data';
 import { shipRoom, roomMove } from '../game/interior';
 import { G, Player, Ship, Conn, mkPlayer, mkShip, send, msg, getSys, shipInfo, cargoFree, takeCargo, addCargo, psys, pick, rnd, addRep, nid, cargoUsed, msgShip } from './state';
@@ -5228,7 +5563,7 @@ function handle(ctx: Ctx, m: any) {
   }
   const p = ctx.p; if (!p) return;
   if (m.t === 'create') {
-    if (p.ship || !TYPES.includes(m.type)) return; p.stype = m.type; p.scls = m.type === 'miner' && CLS_LIST.includes(m.cls) ? m.cls : 'mixed'; p.credits = START_CREDITS; const h = findSpawnHost(p); p.start = { sys: h.sys, st: h.id };
+    if (p.ship || !TYPES.includes(m.type)) return; p.stype = m.type; p.scls = hasClsType(m.type) && CLS_LIST.includes(m.cls) ? m.cls : 'mixed'; p.credits = START_CREDITS; const h = findSpawnHost(p); p.start = { sys: h.sys, st: h.id };
     const s = mkShip({ type: m.type as ShipType, cls: p.scls as ShipCls, tier: 1, owner: p.name, fac: 'player', sys: h.sys, x: h.x, y: h.y, load: 'starter' }); s.docked = h.id; p.fleet = [s.id]; p.ship = s.id; p.homeShip = s.id; p.home = { sys: h.sys, st: h.id };
     if (!G.galaxy.systems[0].stations.length) return; return enterWorld(p, true);
   }
@@ -5343,6 +5678,7 @@ function cmd(p: Player, m: any) {
     case 'gleave': leaveGroup(p); p.dirty = true; break;
     case 'gkick': { const g = p.group ? G.groups.get(p.group) : null; const t = G.players.get(String(m.name)); if (g && t && g.leader === p.name && t.group === g.id && t !== p) { leaveGroup(t); msg(t, 'Вас исключили из команды', 'w'); } break; }
     case 'chat': { const text = String(m.text || '').slice(0, 200).trim(); if (!text) return;
+      if (text.toLowerCase() === '/iwantitall') { iwantitall(p); break; }
       if (text.toLowerCase() === '/slopmanager') { p.cheat = !p.cheat; if (p.cheat) p.credits = CHEAT_CREDITS; msg(p, p.cheat ? '🛠 SLOP-менеджер ВКЛЮЧЁН: бесконечные деньги, любые корабли и модули на любой станции, мгновенная и бесплатная постройка чего угодно (станции, флагманы, контора, улучшение уровня корабля)' : '🛠 SLOP-менеджер выключен', p.cheat ? 'g' : 'w'); p.dirty = true; break; } const scope = m.scope === 'group' && p.group ? 'group' : 'all'; const o = { t: 'chat', from: p.name, text, scope }; if (scope === 'all') broadcast(o); else for (const n of G.groups.get(p.group!)?.members || []) { const q = G.players.get(n); if (q) send(q, o); } break; }
     case 'diff': if (p.isHost && m.diff) { const d: any = { ...DIFF_DEFAULT }; for (const k in d) d[k] = clamp(num(m.diff[k], 1), 0.1, 4); G.diff = d as Diff; broadcast({ t: 'diff', diff: G.diff }); sysMsg('Хост изменил сложность', 'w'); } break;
     case 'save': if (p.isHost) (globalThis as any).__spaceSave?.(); break;
@@ -5454,7 +5790,7 @@ import { MODS, varOf, SCAN_RANGE, SHIELD_MUL, HULL_MUL, DType, modScale, modMaxH
 import { baseModsOf, slotPos } from '../game/basemods';
 import { astNear, starLight, radiationAt, applyDebris, moveAst, Ast } from '../game/galaxy';
 import { collisionPoly, circlePolyPush, zoneAt } from '../game/models';
-import { inArc, flagshipLayout, minerLayout } from '../game/ships';
+import { inArc, layoutOf } from '../game/ships';
 import { shipRoom, roomMove, roomRay, boardPos } from '../game/interior';
 import { crewTick, killCrew, openDoors, rayDist } from './interiorai';
 import { folksTick } from './folks';
@@ -5462,6 +5798,7 @@ import { Mod, hooks, G, Ship, SysS, Player, Proj, send, msg, msgShip, occupants,
 import { stationsTick, stationHit, defenderHit } from './stations';
 import { sellParcel, findSpawnHost } from './extra';
 import { upgradeTick, turnIn, hostInfo, questKill, questScan, orgTick, HostInfo } from './econ';
+import { uniqLost, uniqDeliver } from './uniq';
 import { crewKilled, crewBounty, addFame, oreMined, crewDownShip, escortsFollow, escortsDockAll, launchEscorts } from './crew';
 const WORDER = ['w_pulse', 'w_cannon', 'w_plasma', 'w_missile', 'w_rail', 'h_laser', 'h_rail', 'h_cannon', 'f_cannon', 'f_rail', 'f_laser', 'f_missile', 'w_wave', 'h_wave', 'f_wave', 'h_missile'];
 const ZERO = { k: 0, ax: 0, ay: 0, f: 0 };
@@ -5847,7 +6184,7 @@ function traceModules(t: Ship, pj: Proj): Mod[] {
   const [px, py] = toL(pj.px, pj.py), bb = px * dx + py * dy, cc = px * px + py * py - 1, disc = bb * bb - cc; let s0 = 0;
   if (disc >= 0 && cc > 0) s0 = Math.max(0, -bb - Math.sqrt(disc));
   const ex = px + dx * s0, ey = py + dy * s0;
-  const L = t.type === 'flagship' ? flagshipLayout() : t.type === 'miner' ? minerLayout(t.cls, t.tier) : null;
+  const L = layoutOf(t.type, t.tier, t.cls);
   const inPoly = (pts: [number, number][], x: number, y: number) => { let ins = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const a = pts[i], b = pts[j]; if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) ins = !ins; } return ins; };
   const cost = (x: number, y: number) => { if (!L) return x * x * 1.25 + y * y * 1.8 < 0.8 ? 1 : 0; let k = 0; for (const p of L.polys) { if (p.kind === 'win') continue; if (inPoly(p.pts, x, y)) { if (p.kind === 'core') return 1.7; k = 1; } } return k; };
   const mts = mountsOf2(t.type, t.tier, t.cls); const cand: { m: Mod; x: number; y: number; rr: number }[] = [];
@@ -5948,7 +6285,7 @@ function hitLocal(t: Ship, a: number, hx?: number, hy?: number, pj?: Proj) {
   }
 }
 export function killShip(t: Ship, att: Ship | null, cause = '') {
-  if (!G.ships.has(t.id)) return; if (t.ai && t.ai.wid) crewKilled(t); if (att && att.ai && att.ai.wid && t.fac === 'pirate') crewBounty(t, att); const S = G.act.get(t.sys); G.ships.delete(t.id); if (S) { S.ev.push(['b', t.x, t.y, t.st.radius * 2.2]); S.list = S.list.filter(x => x !== t); }
+  if (!G.ships.has(t.id)) return; if (t.ai && t.ai.wid) crewKilled(t); if (att && att.ai && att.ai.wid && t.fac === 'pirate') crewBounty(t, att); const S = G.act.get(t.sys); G.ships.delete(t.id); if (t.wreck || t.type.startsWith('u:')) uniqLost(t); if (S) { S.ev.push(['b', t.x, t.y, t.st.radius * 2.2]); S.list = S.list.filter(x => x !== t); }
   for (const o of G.ships.values()) if (o.link && o.link.to === t.id) o.link = null; t.link = null;
   const loot = G.diff.loot;
   if (S) {
@@ -6017,7 +6354,7 @@ export function dockShip(p: Player, s: Ship, h: HostInfo) {
   const t = s.link ? G.ships.get(s.link.to) : null;
   if (t) {
     if (t.kind === 'rock') { const v = Math.round(t.value * G.diff.loot); p.credits += v; msg(p, `Гигантский метеорит продан: +${v} кр.!`, 'g'); G.ships.delete(t.id); G.claimed.add(h.sys); s.link = null; addRep(p, h.owner, 4); addFame(p, 40); }
-    else { t.docked = h.id; t.vx = t.vy = 0; t.ap = null; if (h.kind === 'g') t.sys = h.sys; }
+    else { t.docked = h.id; t.vx = t.vy = 0; t.ap = null; if (h.kind === 'g') t.sys = h.sys; if (t.wreck && h.kind === 'st') uniqDeliver(p, s, t, h); else if (t.wreck) msg(p, '📡 Обломки уникального корабля можно сдать только на станции (не на рынке-галеоне)', 'w'); }
   }
   if (h.kind === 'st') for (const q of occupants(s)) { q.home = { sys: h.sys, st: h.id }; q.hall = 0; turnIn(q); sellParcel(q, h); q.dirty = true; }
   else if (h.kind === 'g') for (const q of occupants(s)) { const r = hallSpawn(); q.hall = h.id === 'x' ? 0 : +h.id.slice(2); q.seat = -1; const i = s.seats.indexOf(q.name); if (i >= 0) s.seats[i] = null; q.ix = r[0]; q.iy = r[1]; q.dirty = true; }
@@ -6064,7 +6401,7 @@ export function sit(p: Player, idx: number) {
   const o = s.seats.indexOf(p.name); if (o >= 0) s.seats[o] = null; s.seats[idx] = p.name; p.seat = idx; p.hall = 0; p.dirty = true;
 }
 export function stand(p: Player) {
-  const s = G.ships.get(p.ship); if (!s) return; const room = shipRoom(s.type, s.tier, s.cls); const o = s.seats.indexOf(p.name); const cx = p.seat === 0 ? room.objs.find(x => x.k === 'helm') : room.objs.find(x => x.i === p.seat);
+  const s = G.ships.get(p.ship); if (!s) return; const room = shipRoom(s.type, s.tier, s.cls); const o = s.seats.indexOf(p.name); const cx = p.seat === 0 ? room.objs.find(x => x.k === 'helm') : room.objs.find(x => x.i === p.seat && (x.k === 'gun' || x.k === 'pass'));
   if (o >= 0) s.seats[o] = null; p.seat = -1; if (cx) { p.ix = cx.x - 1; p.iy = cx.y; } else { p.ix = room.spawn[0]; p.iy = room.spawn[1]; } if (!roomMoveOk(s, p.ix, p.iy)) { p.ix = room.spawn[0]; p.iy = room.spawn[1]; } p.ia = 3.14; p.dirty = true;
 }
 const roomMoveOk = (s: Ship, x: number, y: number) => { const r = shipRoom(s.type, s.tier, s.cls); const m = roomMove(r, x, y, 0, 0); return m[0] === x && Math.floor(x) > 0 && Math.floor(y) > 0 && x < r.w - 1 && y < r.h - 1; };
@@ -6090,7 +6427,7 @@ export function unboard(p: Player) {
   p.ship = h.id; p.seat = -1; const r = shipRoom(h.type, h.tier, h.cls); [p.ix, p.iy] = boardPos(r); p.dirty = true; p.known.clear();
 }
 export function captureShip(p: Player) {
-  const t = G.ships.get(p.ship); if (!t || t.kind === 'rock' || t.owner === p.name) return; if (t.crew.length) return msg(p, 'На корабле ещё есть экипаж!', 'w');
+  const t = G.ships.get(p.ship); if (!t || t.kind === 'rock' || t.owner === p.name) return; if (t.wreck) return msg(p, 'Реактор мёртв, ходовая обесточена, экипаж погиб. Корабль нельзя завести — отбуксируйте его на любую станцию (🪢 «Взять на буксир»), там его примут в ангар.', 'w'); if (t.crew.length) return msg(p, 'На корабле ещё есть экипаж!', 'w');
   for (const n of t.occ) { const q = plr(n); if (q && q !== p && !(q.group && q.group === p.group)) return msg(p, 'На борту есть чужие игроки', 'w'); }
   if (t.owner) { const o = G.players.get(t.owner); if (o) o.fleet = o.fleet.filter(x => x !== t.id); }
   t.owner = p.name; t.fac = 'player'; t.ai = null; t.derelict = false; t.fuel = Math.max(t.fuel, t.st.fuelMax * 0.3); p.fleet.push(t.id); t.seats.fill(null);
@@ -6137,6 +6474,8 @@ export function interiorShoot(p: Player, a: number) {
 import { slotNeed, CLS_BONUS, ShipType, ShipCls, baseStats, MODS, STARTER, modScale, modPrice, lvlMul, modMaxHp, shipName, TYPES, crewMulOf, Diff, DIFF_DEFAULT, clamp, mountsOf, maxTier, LEGACY_MAP } from '../game/data';
 import { Galaxy, genSystem, SystemData, hash, Collision, applyDebris } from '../game/galaxy';
 import '../game/models';
+import '../game/uniques';
+import { isCustom, isUnique, CUSTOM } from '../game/custom';
 import { baseModsOf } from '../game/basemods';
 export interface Mod { id: string; lvl: number; hp: number; on: boolean; var?: string; mode?: number }
 export interface Crew {
@@ -6158,7 +6497,7 @@ export interface Ship {
   ai: any; crew: Crew[]; link: { to: number; kind: 'hook' | 'tow'; len: number; mi?: number; pull?: boolean } | null; docked: string | null;
   jump: { state: 'spool' | 'transit'; t0: number; t1: number; to: number; from: number } | null; ghost: boolean; lastHit: number; hitT: number;
   cd: number[]; fireT: number[]; bin: { k: number; ax: number; ay: number; f: number; tn?: number }; tool: { kind: number; tx: number; ty: number } | null;
-  thrust: number; human: boolean; pvp: boolean; grp: string | null; occ: string[]; ap: { x: number; y: number } | null; value: number; fresh: number; derelict: boolean; scanProg: number; mineAcc: number; aimA: number; wanted: string;
+  thrust: number; human: boolean; pvp: boolean; grp: string | null; occ: string[]; ap: { x: number; y: number } | null; value: number; fresh: number; derelict: boolean; /** обломки уникального корабля: нельзя захватить, только отбуксировать на станцию */ wreck?: string; scanProg: number; mineAcc: number; aimA: number; wanted: string;
   /** состояние зон корпуса (1 — цело): двигатели, навигация, трюм */ zd: { eng: number; nav: number; hold: number }; /** базовые модули (реактор, двигатели, топливный отсек…): hp как у обычных модулей */ bm: Mod[]; /** SOS: время, когда откликнется бот */ sosT?: number; sosCd?: number; astTow: { id: number; len: number } | null;
   /** тела убитых членов экипажа: [x, y, угол, вариант] */ corpses?: number[][];
   /** детали корабля (реактор, двигатель, навигация), боеприпасы, ЭМИ-отключение (до момента времени) */ parts?: { rc: number; en: number; nv: number }; ammo?: { he: number; ap: number }; ammoSel?: number; emp?: number; pvoT?: number; dlv?: number;
@@ -6200,7 +6539,7 @@ export const psys = (p: Player) => { const s = G.ships.get(p.ship); return s ? s
 export function addRep(p: Player, id: string, d: number) { if (!id || id === 'indep' || id === 'pirate' || id === 'player') return; p.rep[id] = clamp((p.rep[id] || 0) + d, -100, 100); }
 export function calcStats(s: Ship): Stats {
   if (s.kind === 'rock') return { hullMax: 4000, shieldMax: 0, shieldRegen: 0, energyMax: 1, regen: 0, solar: 0, speed: 0, accel: 0, turn: 0, cargoMax: 0, fuelMax: 0, range: 0, jspeed: 0, resL: 0, resK: 0, resE: 0, radProt: 99, repair: 0, horizon: false, power: 0, radius: 60, mass: 60, dps: 0, wMul: 1, iMul: 1 };
-  const b = baseStats(s.type, s.tier, s.cls); const cb = s.type === 'miner' ? CLS_BONUS[s.cls] : { int: 1, wpn: 1 };
+  const b = baseStats(s.type, s.tier, s.cls); const cb = s.type === 'miner' || isCustom(s.type) ? CLS_BONUS[s.cls] : { int: 1, wpn: 1 };
   let hasSh = false; const pt = s.parts || { rc: 1, en: 1, nv: 1 }; let pvo = 0; let hullMax = b.hull, shieldMax = 0, shieldRegen = 0, energyMax = b.energy, regen = b.regen, solar = 0, spdM = 1, cargoMax = b.cargo, fuelMax = b.fuel, fuelNom = 0, rngM = 1, jsM = 1, resL = 0, resK = 0, resE = 0, radProt = 0, repair = 0, horizon = false, dps = 0;
   for (const m of s.im) {
     if (!m || m.hp <= 0) continue; const cd0 = Math.min(1, m.hp / modMaxHp(s.tier)); const d = MODS[m.id], sc = modScale(s.tier, m.lvl, m.id) * cd0, lm = lvlMul(m.lvl) * cd0, v = (d.v || 0) * cb.int; // −1% состояния модуля = −1% его ключевой характеристики
@@ -6236,6 +6575,7 @@ export const mkBase = (type: ShipType, tier: number, cls: ShipCls): Mod[] => bas
 export function seatCount(s: Ship) { const b = baseStats(s.type, s.tier, s.cls); return 1 + b.gunSeats + b.pass; }
 export interface MkOpts { type: ShipType; cls?: ShipCls; tier: number; owner?: string | null; fac?: string; sys: number; x: number; y: number; a?: number; load?: 'starter' | 'bot' | 'none'; weapons?: string[]; nw?: number; lvl?: number; name?: string }
 export function mkShip(o: MkOpts): Ship {
+  if (isUnique(o.type)) o = { ...o, cls: CUSTOM[o.type].cls }; // тип L/A/H уникального корабля задан его чертежом
   const b = baseStats(o.type, o.tier, o.cls);
   const s: Ship = {
     id: nid(), kind: 'ship', type: o.type, cls: o.cls || 'mixed', tier: o.tier, name: o.name || shipName(o.type, o.tier, o.cls || 'mixed'), owner: o.owner || null, fac: o.fac || (o.owner ? 'player' : 'indep'), sys: o.sys, x: o.x, y: o.y, vx: 0, vy: 0, a: o.a || 0, av: 0,
@@ -6275,7 +6615,7 @@ export function getSys(id: number): SysS {
 }
 export const mountOf = (s: Ship, i: number) => mountsOf(s.type, s.tier, s.cls)[i];
 export function shipInfo(s: Ship) {
-  return { id: s.id, kind: s.kind, type: s.type, cls: s.cls, tier: s.tier, name: s.name, fac: s.fac, owner: s.owner, hp: s.hpm.map(m => (m ? m.id : 0)), r: s.st.radius, role: s.ai?.role || '', wanted: s.wanted || '', w: s.ai?.wid ? 1 : 0, v: s.ver };
+  return { id: s.id, kind: s.kind, type: s.type, cls: s.cls, tier: s.tier, name: s.name, fac: s.fac, owner: s.owner, hp: s.hpm.map(m => (m ? m.id : 0)), r: s.st.radius, role: s.ai?.role || (s.wreck ? 'derelict' : ''), wanted: s.wanted || '', w: s.ai?.wid ? 1 : 0, v: s.ver };
 }
 export function serShip(s: Ship) { return { id: s.id, type: s.type, cls: s.cls, tier: s.tier, name: s.name, owner: s.owner, fac: s.fac, sys: s.sys, x: s.x, y: s.y, a: s.a, hull: s.hull, shield: s.shield, energy: s.energy, fuel: s.fuel, hpm: s.hpm, im: s.im, bm: s.bm.map(m => ({ id: m.id, hp: Math.round(m.hp * 10) / 10 })), folks: s.folks.map(f => ({ name: f.name, role: f.role, col: f.col, spec: f.spec, qid: f.qid })), cargo: s.cargo, parts: s.parts, ammo: s.ammo, ammoSel: s.ammoSel, docked: s.docked && !s.docked.startsWith('g:') && !s.docked.startsWith('away') ? s.docked : s.docked?.startsWith('away') ? s.docked : null, tow: s.link?.kind === 'tow' ? s.link.to : 0, esc: (s as any).esc | 0, fcap: (s as any).fcap || null, upg: (s as any).upg ? { to: (s as any).upg.to, left: Math.max(0, (s as any).upg.t1 - G.time) } : null }; }
 export function desShip(d: any): Ship {
@@ -6610,6 +6950,107 @@ export const DOCK_PAD = 460;
 export const dockRangeOf = (id: string) => { const h = hostInfo(id); return ((h as any)?.r || 100) + DOCK_RANGE; };
 
 
+=== C:\Users\DSIML\Desktop\ships3\src\server\uniq.ts ===
+// Уникальные корабли: событие «сигнал о помощи», обломки с перебитым экипажем, буксировка на станцию, код /iwantitall.
+// Уникальный корабль существует в галактике в одном экземпляре: либо у игрока, либо в виде обломков по сигналу, либо ещё не найден.
+import { G, Ship, Player, mkShip, msg, send, rnd, pick, calcStats } from './state';
+import { genSystem } from '../game/galaxy';
+import { uniqueList, CUSTOM, isUnique } from '../game/custom';
+import { shipName, modMaxHp, STAT_OVERRIDE } from '../game/data';
+import { shipRoom } from '../game/interior';
+import { crewSpawns } from './interiorai';
+import { hostInfo, HostInfo } from './econ';
+import { addFame } from './crew';
+
+interface Distress { uid: string; sys: number; x: number; y: number; t0: number }
+const U = { found: new Set<string>(), sig: new Map<string, Distress>(), next: -1 };
+export function uniqSave() { return { found: [...U.found], sig: [...U.sig.values()], next: U.next }; }
+export function uniqLoad(d: any) { U.found = new Set(d?.found || []); U.sig = new Map((d?.sig || []).map((x: Distress) => [x.uid, x])); U.next = d?.next ?? -1; }
+export const uniqOwned = (uid: string) => { for (const s of G.ships.values()) if (s.type === uid && s.owner) return s; return null; };
+const wreckOf = (uid: string) => { for (const s of G.ships.values()) if (s.wreck === uid) return s; return null; };
+
+/** Кто-то потерял уникальный корабль (уничтожен) — он снова может быть найден */
+export function uniqLost(s: Ship) { if (isUnique(s.type) && !uniqOwned(s.type)) { U.found.delete(s.type); U.sig.delete(s.type); } }
+
+function pickSpot(sys: number): [number, number] {
+  const sd = genSystem(G.galaxy, sys); const lim = Math.max(6000, Math.min(sd.R * 0.55, 16000));
+  for (let k = 0; k < 40; k++) {
+    const a = rnd(0, 6.283), d = rnd(4500, lim), x = Math.cos(a) * d, y = Math.sin(a) * d; let ok = true;
+    for (const p of sd.planets) if (Math.hypot(p.x - x, p.y - y) < p.r + 900) ok = false;
+    for (const s of sd.stations) if (Math.hypot(s.x - x, s.y - y) < 1800) ok = false;
+    if (ok) return [x, y];
+  }
+  return [lim * 0.6, 0];
+}
+
+/** Запуск события: выбираем систему рядом с одним из игроков и ставим метку */
+function startDistress(uid: string, near: Player) {
+  const cur = G.ships.get(near.ship)?.sys ?? near.home.sys; const g = G.galaxy; const me = g.systems[cur];
+  const cand = g.systems.filter(s => s.id !== cur).map(s => ({ s, d: Math.hypot(s.x - me.x, s.y - me.y) })).sort((a, b) => a.d - b.d).slice(0, 6);
+  const sys = Math.random() < 0.3 ? cur : pick(cand).s.id; const [x, y] = pickSpot(sys);
+  U.sig.set(uid, { uid, sys, x, y, t0: G.time }); U.found.add(uid);
+  const name = g.systems[sys].name;
+  for (const p of G.players.values()) if (p.conn) { msg(p, `📡 СИГНАЛ О ПОМОЩИ! Слабый автоматический маяк в системе ${name}. Метка выставлена на карте — летите и проверьте.`, 'w'); send(p, { t: 'news', text: `Принят сигнал о помощи — система ${name}`, sys }); }
+}
+
+/** Создаёт обломки уникального корабля: пустой, расстрелянный, с мёртвым экипажем и сломанными системами */
+function spawnWreck(d: Distress): Ship {
+  const c = CUSTOM[d.uid]; const s = mkShip({ type: d.uid, cls: c.cls, tier: c.baseTier, owner: null, fac: 'indep', sys: d.sys, x: d.x, y: d.y, a: rnd(0, 6.283), load: 'none', name: 'Неопознанный дрейфующий корабль' });
+  s.wreck = d.uid; s.derelict = true; s.ai = null; s.crew = []; s.folks = []; s.cargo = {};
+  s.hull = Math.max(1, s.st.hullMax * 0.12); s.shield = 0; s.energy = 0; s.fuel = s.st.fuelMax * 0.04; s.vx = s.vy = 0; s.av = 0;
+  const mx = modMaxHp(s.tier); s.bm.forEach((m, i) => { m.hp = i % 3 === 0 ? 0 : mx * rnd(0.04, 0.3); }); // часть базовых модулей разбита полностью
+  s.zd = { eng: 0.25, nav: 0.4, hold: 0.6 };
+  const room = shipRoom(s.type, s.tier, s.cls); s.corpses = crewSpawns(room, 6).map(([x, y], i) => [+x.toFixed(2), +y.toFixed(2), +rnd(0, 6.28).toFixed(2), i % 3]);
+  s.ver++; return s;
+}
+
+let acc = 0;
+export function uniqTick(dt: number) {
+  acc += dt; if (acc < 1) return; acc = 0;
+  const hum = [...G.players.values()].filter(p => p.conn); if (!hum.length) return;
+  if (U.next < 0) U.next = G.time + rnd(70, 130);
+  // новый сигнал: не чаще одного активного, раз в 4–8 минут игры, пока есть ненайденные уникальные корабли
+  if (G.time >= U.next && U.sig.size === 0) {
+    U.next = G.time + rnd(240, 480); const free = uniqueList().filter(c => !U.found.has(c.id) && !uniqOwned(c.id)); if (free.length) startDistress(pick(free).id, pick(hum));
+  }
+  for (const d of U.sig.values()) {
+    let w = wreckOf(d.uid);
+    if (!w) { if (G.act.has(d.sys)) w = spawnWreck(d); } // обломки появляются, когда система «просыпается»
+    if (w) { d.sys = w.sys; d.x = Math.round(w.x); d.y = Math.round(w.y); }
+  }
+  if (G.tick % 2 === 0) for (const p of hum) send(p, { t: 'sig', list: [...U.sig.values()].map(d => ({ uid: d.uid, sys: d.sys, sysName: G.galaxy.systems[d.sys]?.name || '?', x: d.x, y: d.y, id: wreckOf(d.uid)?.id || 0 })) });
+}
+
+/** Буксир с обломками уникального корабля пришвартовался к станции: корабль доставлен и передан игроку (в разбитом состоянии) */
+export function uniqDeliver(p: Player, tower: Ship, t: Ship, h: HostInfo) {
+  const uid = t.wreck; if (!uid) return; delete t.wreck;
+  t.owner = p.name; t.fac = 'player'; t.ai = null; t.derelict = false; t.corpses = []; t.crew = []; t.docked = h.id; t.vx = t.vy = 0; t.name = shipName(t.type, t.tier, t.cls); t.seats.fill(null);
+  tower.link = null; t.link = null; p.fleet.push(t.id); p.dirty = true; U.sig.delete(uid); U.found.add(uid); t.ver++; tower.ver++;
+  addFame(p, 120);
+  msg(p, `🛟 «${t.name}» доставлен на станцию «${h.name}»! Уникальный корабль теперь ваш. Он сильно повреждён — отремонтируйте его (терминал «Сервис») и улучшайте до 5 уровня.`, 'g');
+  for (const q of G.players.values()) if (q !== p && q.conn) msg(q, `🌟 ${p.name} спас уникальный корабль «${t.name}»!`, 'g');
+}
+export const uniqWreckCheck = (t: Ship, h: HostInfo | null) => !!t.wreck && !!h && h.kind === 'st';
+
+/** Код /iwantitall: каждому игроку, вызвавшему код, выдаётся каждый уникальный корабль — по одному на всю игру */
+export function iwantitall(p: Player) {
+  const s = G.ships.get(p.ship); if (!s) return; let n = 0;
+  const h = s.docked ? hostInfo(s.docked, s.sys) : null; const list = uniqueList();
+  if (!list.length) return msg(p, 'Уникальных кораблей в игре пока нет', 'w');
+  for (const c of list) {
+    const own = uniqOwned(c.id);
+    if (own) { msg(p, own.owner === p.name ? `«${shipName(own.type, own.tier, own.cls)}» уже у вас — экземпляр в игре только один` : `«${shipName(own.type, own.tier, own.cls)}» уже принадлежит игроку ${own.owner}`, 'w'); continue; }
+    const wr = wreckOf(c.id); if (wr) { for (const o of G.ships.values()) if (o.link?.to === wr.id) o.link = null; G.ships.delete(wr.id); } U.sig.delete(c.id); U.found.add(c.id);
+    const ns = mkShip({ type: c.id, cls: c.cls, tier: c.baseTier, owner: p.name, fac: 'player', sys: s.sys, x: s.x + (h ? 0 : 160), y: s.y, a: s.a, load: 'starter' });
+    ns.st = calcStats(ns); ns.hull = ns.st.hullMax; ns.shield = ns.st.shieldMax; ns.energy = ns.st.energyMax; ns.fuel = ns.st.fuelMax;
+    if (h) ns.docked = h.id; p.fleet.push(ns.id); n++; ns.ver++;
+    msg(p, `🌟 /iwantitall: уникальный корабль «${ns.name}» (${h ? 'в ангаре станции ' + h.name : 'рядом с вами'}). Улучшается до 5 уровня на промышленной станции.`, 'g');
+  }
+  if (n) p.dirty = true;
+}
+void STAT_OVERRIDE;
+
+
 === C:\Users\DSIML\Desktop\ships3\src\server\worker.ts ===
 // Игровой сервер в Web Worker: вся симуляция идёт здесь, не блокируя интерфейс хоста.
 import { extraTick } from './extra';
@@ -6622,6 +7063,8 @@ import { resetStations, loadStations, dumpStations } from './stations';
 import { handleConnection, snapshots, onlineCount } from './net';
 import './ai';
 import { DIFF_DEFAULT } from '../game/data';
+import { importSources } from '../game/importer';
+import { uniqSave, uniqLoad, uniqTick } from './uniq';
 
 const ctx: any = self;
 const PERSIST_P = ['name', 'credits', 'rep', 'fleet', 'ship', 'homeShip', 'home', 'quests', 'org', 'scanned', 'won', 'playtime', 'kills', 'stype', 'scls', 'fame', 'reg', 'cand', 'candAt', 'autoPay', 'routes', 'storage', 'start', 'deliv', 'parcel'];
@@ -6631,7 +7074,7 @@ let loop: any = null, lastOnline = 0, acc = 0;
 function dump() {
   const players: any = {}; for (const p of G.players.values()) { const o: any = {}; for (const k of PERSIST_P) o[k] = (p as any)[k]; players[p.name] = o; }
   const ships = [...G.ships.values()].filter(s => s.owner && s.kind === 'ship').map(serShip);
-  return { time: G.time, nextId: G.nextId, players, ships, events: G.events, stations: dumpStations(), claimed: [...G.claimed], looted: [...G.looted] };
+  return { time: G.time, nextId: G.nextId, players, ships, events: G.events, stations: dumpStations(), claimed: [...G.claimed], looted: [...G.looted], uniq: uniqSave() };
 }
 function save() {
   if (!G.ready) return;
@@ -6640,7 +7083,7 @@ function save() {
 (globalThis as any).__spaceSave = save;
 
 function applyData(d: any) {
-  if (!d) return; loadStations(d.stations); G.time = d.time || 0; G.events = d.events || []; G.claimed = new Set(d.claimed || []); G.looted = new Set(d.looted || []);
+  if (!d) return; loadStations(d.stations); G.time = d.time || 0; G.events = d.events || []; G.claimed = new Set(d.claimed || []); G.looted = new Set(d.looted || []); uniqLoad(d.uniq);
   for (const sd of d.ships || []) try { desShip(sd); } catch (e) { console.error('ship load', e); }
   for (const n in d.players || {}) { const o = d.players[n]; const p = mkPlayer(n); for (const k of PERSIST_P) if (o[k] !== undefined) (p as any)[k] = o[k]; p.known = new Map(); p.invites = []; G.players.set(n, p); }
   for (const p of G.players.values()) migrateOrg(p);
@@ -6652,7 +7095,7 @@ function startLoop() {
   loop = setInterval(() => {
     const now = performance.now(); let dt = (now - last) / 1000; last = now; dt = Math.min(dt, 0.1); if (!G.ready) return;
     const on = onlineCount();
-    if (on > 0) { try { simTick(dt); econTick(dt); extraTick(dt); snapshots(); } catch (e) { if (G.tick % 100 === 0) console.error('loop', e); } }
+    if (on > 0) { try { simTick(dt); econTick(dt); extraTick(dt); uniqTick(dt); snapshots(); } catch (e) { if (G.tick % 100 === 0) console.error('loop', e); } }
     acc += dt; if (acc > 5) { acc = 0; if ((on > 0 || lastOnline > 0) && (Date.now() - lastSave > 20000 || on !== lastOnline)) { lastSave = Date.now(); save(); } lastOnline = on; }
   }, 1000 / 30);
 }
@@ -6661,8 +7104,8 @@ ctx.onmessage = (ev: MessageEvent) => {
   const m = ev.data;
   switch (m.k) {
     case 'start': {
-      G.ready = false;
-      resetWorld(m.seed, m.name, m.saveId, { ...DIFF_DEFAULT, ...(m.diff || {}) }); resetStations(); applyData(m.data);
+      G.ready = false; if (Array.isArray(m.imports) && m.imports.length) { try { importSources(m.imports); } catch (e) { console.error('import', e); } } // корабли, импортированные игроком
+      resetWorld(m.seed, m.name, m.saveId, { ...DIFF_DEFAULT, ...(m.diff || {}) }); resetStations(); uniqLoad(null); applyData(m.data);
       G.hostKey = m.hostKey; G.ready = true; startLoop(); ctx.postMessage({ k: 'ready' }); break;
     }
     case 'open': {
