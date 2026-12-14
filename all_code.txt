@@ -1,7 +1,3 @@
-=== C:\Users\DSIML\Desktop\ships3\src\vite-env.d.ts ===
-/// <reference types="vite/client" />
-
-
 === C:\Users\DSIML\Desktop\ships3\src\App.tsx ===
 import Game from "@/components/App";
 export default function App() { return <Game />; }
@@ -230,7 +226,7 @@ function drawCards(gc: GameClient, ctx: CanvasRenderingContext2D, W: number, H: 
   ctx.textAlign = 'left';
   const fo = tgt && (tgt.obj as any).fo; // модуль в поле зрения
   if (fo && fo.k === 'mod') {
-    const m = gc.modState(fo), bw = Math.min(320, W * 0.42), bx = 16, by = 74; ctx.fillStyle = 'rgba(6,12,20,0.82)'; ctx.fillRect(bx, by, bw, 24 + m.lines.length * 15 + 34); ctx.strokeStyle = m.state === 2 ? '#ff5a4a' : m.state === 1 ? '#ffd24a' : '#3a8ab8'; ctx.lineWidth = 1.5; ctx.strokeRect(bx + 0.5, by + 0.5, bw, 24 + m.lines.length * 15 + 34);
+    const m = gc.modState(fo), bw = Math.min(360, W * 0.5), bx = Math.round((W - bw) / 2), by = Math.round(H - (24 + m.lines.length * 15 + 34) - 86); ctx.fillStyle = 'rgba(6,12,20,0.82)'; ctx.fillRect(bx, by, bw, 24 + m.lines.length * 15 + 34); ctx.strokeStyle = m.state === 2 ? '#ff5a4a' : m.state === 1 ? '#ffd24a' : '#3a8ab8'; ctx.lineWidth = 1.5; ctx.strokeRect(bx + 0.5, by + 0.5, bw, 24 + m.lines.length * 15 + 34);
     ctx.fillStyle = '#e6f2ff'; ctx.font = 'bold 13px ui-monospace,monospace'; ctx.fillText(m.name, bx + 10, by + 18);
     ctx.font = '11px ui-monospace,monospace'; m.lines.forEach((l: string, i: number) => { ctx.fillStyle = '#9fb4cc'; ctx.fillText(l, bx + 10, by + 36 + i * 15); });
     const yb = by + 24 + m.lines.length * 15 + 6; ctx.fillStyle = '#1a222d'; ctx.fillRect(bx + 10, yb, bw - 20, 9); const k = Math.max(0, Math.min(1, m.frac)); ctx.fillStyle = k > 0.66 ? '#4ade80' : k > 0.33 ? '#facc15' : '#fb923c'; ctx.fillRect(bx + 10, yb, (bw - 20) * k, 9);
@@ -357,8 +353,8 @@ export class GameClient {
   send(o: any) { if (this.tr && this.status === 'open') this.tr.send(JSON.stringify(o)); }
   cmd(c: string, extra: any = {}) {
     // мгновенный отклик: включение/выключение модуля показываем сразу, сервер лишь подтвердит
-    if (c === 'mod' && this.full?.ship) { const f = this.full.ship; const m = [...f.hp, ...f.im][extra.i]; if (m) { const d = MODS[m.id]; if (d.cat === 'tool') { if (m.on) m.on = false; else { for (const o of f.hp) if (o && MODS[o.id].cat === 'tool') o.on = false; m.on = true; } } else m.on = !m.on; this.notify(true); } }
-    this.send({ t: 'cmd', c, ...extra });
+    if (c === 'mod' && this.full?.ship) { const f = this.full.ship; const m = [...f.hp, ...f.im][extra.i]; if (m) { m.on = !m.on; this.notify(true); } }
+    this.send({ ...extra, t: 'cmd', c });
   }
   connect() {
     this.status = 'connecting'; let tr: Transport;
@@ -467,7 +463,7 @@ export class GameClient {
       const room = this.curRoom(); if (room) {
         let fw = 0, st = 0; if (live) { if (this.keys.has('KeyW')) fw++; if (this.keys.has('KeyS')) fw--; if (this.keys.has('KeyD')) st++; if (this.keys.has('KeyA')) st--; if (this.keys.has('ArrowLeft')) this.ia -= 2.2 * dt; if (this.keys.has('ArrowRight')) this.ia += 2.2 * dt; }
         const sp = (this.keys.has('ShiftLeft') ? 4.2 : 2.8) * dt; const dx = (Math.cos(this.ia) * fw + Math.cos(this.ia + Math.PI / 2) * st) * sp, dy = (Math.sin(this.ia) * fw + Math.sin(this.ia + Math.PI / 2) * st) * sp;
-        if (this.walkInit) { this.ix = me.ix; this.iy = me.iy; this.walkInit = false; } [this.ix, this.iy] = moveFurn(room, this.furn().blocked, this.ix, this.iy, dx, dy);
+        if (this.walkInit) { this.ix = me.ix; this.iy = me.iy; this.walkInit = false; } [this.ix, this.iy] = moveFurn(room, this.furn(), this.ix, this.iy, dx, dy);
         if (this.talk) { const q = (this.room.fk || []).find((f: any[]) => f[0] === this.talk!.id); if (!q || Math.hypot(q[1] - this.ix, q[2] - this.iy) > 3.2) this.talk = null; }
         if (now - this.lastIp > 66) { this.lastIp = now; this.send({ t: 'ip', x: this.ix, y: this.iy, a: this.ia }); }
       }
@@ -503,7 +499,7 @@ export class GameClient {
   }
   /** Обстановка текущего помещения корабля (модули, радарный стол) */
   furn(): Furniture {
-    const f = this.full?.ship, room = this.curRoom(); if (!f || !room || !this.me || this.me.hall) return { objs: [], blocked: new Set() };
+    const f = this.full?.ship, room = this.curRoom(); if (!f || !room || !this.me || this.me.hall) return { objs: [], blocked: new Set(), boxes: [] };
     const hp = f.hp.map((m: any) => (m ? m.id : null)), im = f.im.map((m: any) => (m ? m.id : null)); const key = `${f.id}|${f.type}${f.tier}${f.cls}|${hp.join()}|${im.join()}`;
     if (!this.furnCache || this.furnCache.key !== key) this.furnCache = { key, f: furnish(room, hp, im) }; return this.furnCache.f;
   }
@@ -746,7 +742,7 @@ export function drawSpace(gc: GameClient, ctx: CanvasRenderingContext2D, W: numb
   const drawn: { s: CShip; i: any; x: number; y: number }[] = [];
   for (const s of gc.ships.values()) { const i = gc.infos.get(s.id); if (!i) continue; const p = gc.pos(s, now); if (!vis(p.x, p.y, i.r * 3)) continue; let light = null; if (lightBase && L) { const st2 = sd.stars[L.nearest]; const d = Math.hypot(st2.x - p.x, st2.y - p.y); const k = Math.max(0, Math.min(1, 1.15 - d / (st2.r * 16))); light = { ang: Math.atan2(st2.y - p.y, st2.x - p.x), color: st2.color, k }; }
     drawShip(gc, ctx, s, i, p.x, p.y, p.a, now, light); drawn.push({ s, i, x: p.x, y: p.y });
-    drawBeams(ctx, s, i, p, now); if (s.tk && !(s.tk === 1 && drawDrills(ctx, s, i, p, now))) { const [bx, by] = (() => { const mx = p.x + Math.cos(p.a) * i.r * 0.5, my = p.y + Math.sin(p.a) * i.r * 0.5; return [mx, my]; })(); const col = s.tk === 1 ? '#ffb84a' : s.tk === 2 ? '#ff6a3a' : s.tk === 3 ? '#cccccc' : '#6af0ff'; ctx.strokeStyle = col; ctx.lineWidth = s.tk === 4 ? 2 : 3 + Math.random() * 2; if (s.tk === 4) ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(s.tx + (s.tk < 3 ? (Math.random() - 0.5) * 4 : 0), s.ty); ctx.stroke(); ctx.setLineDash([]); if (s.tk < 3) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(s.tx, s.ty, 5 + Math.random() * 4, 0, 6.283); ctx.fill(); } }
+    drawBeams(ctx, s, i, p, now); if (s.tk === 1) { ctx.strokeStyle = 'rgba(255,184,74,0.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(s.tx, s.ty); ctx.stroke(); } else if (s.tk) { const [bx, by] = (() => { const mx = p.x + Math.cos(p.a) * i.r * 0.5, my = p.y + Math.sin(p.a) * i.r * 0.5; return [mx, my]; })(); const col = s.tk === 1 ? '#ffb84a' : s.tk === 2 ? '#ff6a3a' : s.tk === 3 ? '#cccccc' : '#6af0ff'; ctx.strokeStyle = col; ctx.lineWidth = s.tk === 4 ? 2 : 3 + Math.random() * 2; if (s.tk === 4) ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(s.tx + (s.tk < 3 ? (Math.random() - 0.5) * 4 : 0), s.ty); ctx.stroke(); ctx.setLineDash([]); if (s.tk < 3) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(s.tx, s.ty, 5 + Math.random() * 4, 0, 6.283); ctx.fill(); } }
   }
   for (const pr of gc.projs) { const dt = Math.min(0.2, (now - pr.t) / 1000), x = pr.x + pr.vx * dt, y = pr.y + pr.vy * dt; if (!vis(x, y, 100)) continue; const sp = Math.hypot(pr.vx, pr.vy) || 1, ux = pr.vx / sp, uy = pr.vy / sp;
     const col = ['#ff6a6a', '#ffe27a', '#6aff8a', '#ffa040', '#8ad0ff', '#ff3a3a', '#a8e0ff', '#ffd9a0', '#ffb04a', '#bfe8ff', '#8affc8', '#ffd0a0'][pr.k] || '#fff'; ctx.strokeStyle = col; ctx.lineCap = 'round';
@@ -798,28 +794,10 @@ function drawMini(gc: GameClient, ctx: CanvasRenderingContext2D, W: number, now:
 export { orgColor, ORG };
 
 /** Контур собственного корабля слева внизу (синий) с реальными модулями внутри корпуса: цвет — состояние модуля */
+/** Подсказка про посылку; схема корабля и состояние модулей теперь в единой панели ShipStatus (слева внизу) */
 export function drawHullHud(gc: GameClient, ctx: CanvasRenderingContext2D, W: number, H: number, now: number) {
   const f = gc.full?.ship; if (!f || gc.walking) return; void W;
-  const type = f.type, cls = f.cls || 'mixed', tier = f.tier, big = type === 'miner' || type === 'flagship';
-  const BW = 168, BH = 168, x0 = 14, y0 = H - BH - 14, cx = x0 + BW / 2, cy = y0 + BH / 2 + 4, R = BW * 0.4;
-  ctx.save(); ctx.fillStyle = 'rgba(4,12,24,0.62)'; ctx.strokeStyle = 'rgba(70,150,255,0.45)'; ctx.lineWidth = 1; ctx.fillRect(x0, y0, BW, BH); ctx.strokeRect(x0, y0, BW, BH);
-  ctx.beginPath(); ctx.rect(x0, y0, BW, BH); ctx.clip(); ctx.translate(cx, cy); // нос вверх: экранный x = y корабля, экранный y = −x корабля
-  const L = type === 'flagship' ? flagshipLayout() : type === 'miner' ? minerLayout(cls, tier) : null;
-  const path = (pts: number[][], k: number) => { ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[1] * R * k, -q[0] * R * k) : ctx.moveTo(q[1] * R * k, -q[0] * R * k))); ctx.closePath(); };
-  if (L) { for (const p of L.polys) { if (p.kind === 'win') continue; path(p.pts, 1); ctx.fillStyle = p.kind === 'hull' ? 'rgba(40,110,220,0.16)' : 'rgba(90,160,255,0.12)'; ctx.fill(); ctx.strokeStyle = p.kind === 'hull' ? '#4aa8ff' : 'rgba(90,170,255,0.45)'; ctx.lineWidth = p.kind === 'hull' ? 1.8 : 1; ctx.stroke(); } }
-  else { const sh = (_SH as any)[type] || (_SH as any).scout; path(sh, 0.9); ctx.fillStyle = 'rgba(40,110,220,0.16)'; ctx.fill(); ctx.strokeStyle = '#4aa8ff'; ctx.lineWidth = 1.8; ctx.stroke(); }
-  const mts = mountsOf(type, tier, cls), k = big ? 1 : 0.85, maxHp = _mmh(tier);
-  const colOf = (m: any) => { if (!m) return null; if (m.hp <= 0) return '#e04848'; if (!m.on) return '#6b7686'; const q = m.hp / maxHp; return q > 0.66 ? '#5dff8a' : q > 0.33 ? '#ffd24a' : '#ff8a3a'; };
-  mts.forEach((mt, i) => { const m = (f.hp || [])[i]; const px = mt.y * R * k, py = -mt.x * R * k, rr = mt.fl ? 6.5 : mt.big ? 5 : 3.4; const c2 = colOf(m); ctx.beginPath(); ctx.arc(px, py, rr, 0, 6.283); if (c2) { ctx.fillStyle = c2; ctx.fill(); ctx.strokeStyle = mt.fl ? '#ffb04a' : mt.big ? '#b562ff' : 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1.2; ctx.stroke(); } else { ctx.strokeStyle = 'rgba(120,170,230,0.5)'; ctx.lineWidth = 1; ctx.stroke(); } });
-  const n = (f.im || []).length; (f.im || []).forEach((m: any, i: number) => { const [hx, hy] = _hsp(i, n); const px = hy * R * k, py = -hx * R * k, c2 = colOf(m); ctx.beginPath(); ctx.rect(px - 3.5, py - 3.5, 7, 7); if (c2) { ctx.fillStyle = c2; ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1; ctx.stroke(); } else { ctx.strokeStyle = 'rgba(120,170,230,0.5)'; ctx.lineWidth = 1; ctx.stroke(); } });
-  ctx.restore();
-  ctx.save(); ctx.font = '10px ui-monospace,monospace'; ctx.textAlign = 'left'; ctx.fillStyle = '#8fc4ff'; ctx.fillText('КОРПУС', x0 + 5, y0 + 12);
-  const lz = (f.hp || []).find((m: any) => m && _MODS[m.id]?.fam === 'laser'), am = (f.hpm_ammo ?? 0); void am; void _VR;
-  const info: string[] = []; if ((f.hp || []).some((m: any) => m && _MODS[m.id]?.ammo)) info.push(`C · боеприпасы: ${_AN[f.ammoSel || 0]}${f.ammoSel === 1 ? ' ' + (f.ammo?.he ?? 0) : f.ammoSel === 2 ? ' ' + (f.ammo?.ap ?? 0) : ''}`);
-  if (lz) info.push(`Z · лазер: ${_LM[lz.mode || 0].split(':')[0]}`);
-  info.forEach((t, i) => { ctx.fillStyle = lz && i === info.length - 1 ? _LC[lz.mode || 0] : '#cfe3ff'; ctx.fillText(t, x0 + 5, y0 + BH - 6 - (info.length - 1 - i) * 12); });
-  const pc = gc.full?.parcel; if (pc) { const tx = x0, ty = y0 - 8; ctx.font = 'bold 12px ui-monospace,monospace'; ctx.fillStyle = pc.st === 1 ? `rgba(255,120,90,${0.7 + 0.3 * Math.sin(now / 150)})` : '#ffd24a'; ctx.fillText(pc.st === 1 ? '📦 Бандиты требуют посылку — E: отдать по-хорошему' : '📦 Странная посылка на борту — доставьте на станцию', tx, ty); }
-  ctx.restore();
+  const pc = gc.full?.parcel; if (pc) { ctx.save(); ctx.font = 'bold 12px ui-monospace,monospace'; ctx.fillStyle = pc.st === 1 ? `rgba(255,120,90,${0.7 + 0.3 * Math.sin(now / 150)})` : '#ffd24a'; ctx.fillText(pc.st === 1 ? '📦 Бандиты требуют посылку — E: отдать по-хорошему' : '📦 Странная посылка на борту — доставьте на станцию', 14, H - 330); ctx.restore(); }
 }
 
 /** Непрерывные лазерные лучи («Луч»): мерцающее ядро, свечение, бегущие импульсы энергии, вспышка у ствола и искры в точке попадания */
@@ -838,30 +816,6 @@ function drawBeams(ctx: CanvasRenderingContext2D, s: CShip, i: any, p: { x: numb
       ctx.strokeStyle = hexA(col, 0.9); ctx.lineWidth = Math.max(1, w * 0.3); for (let k = 0; k < 6; k++) { const a = Math.atan2(-uy, -ux) + (Math.random() - 0.5) * 2.6, l = w * (2 + Math.random() * 5); ctx.beginPath(); ctx.moveTo(b[1], b[2]); ctx.lineTo(b[1] + Math.cos(a) * l, b[2] + Math.sin(a) * l); ctx.stroke(); } }
   }
   ctx.restore();
-}
-/** Ближний бур: настоящее сверло — выдвижная штанга с вращающимся коническим шнеком, стружка и искры в точке врезания. Возвращает число нарисованных свёрл */
-function drawDrills(ctx: CanvasRenderingContext2D, s: CShip, i: any, p: { x: number; y: number; a: number }, now: number): number {
-  const mts = mountsOf(i.type, i.tier, i.cls || 'mixed'), c = Math.cos(p.a), sn = Math.sin(p.a); let n = 0;
-  for (let k = 0; k < mts.length; k++) {
-    const id = (i.hp || [])[k]; if (!id || !String(id).endsWith('_drill')) continue; const mt = mts[k], ox = p.x + mt.x * i.r * c - mt.y * i.r * sn, oy = p.y + mt.x * i.r * sn + mt.y * i.r * c;
-    const dx = s.tx - ox, dy = s.ty - oy, D = Math.hypot(dx, dy), R = MODS[id]?.range || 120, ang = Math.atan2(dy, dx), L = Math.max(8, Math.min(D, R)), kind = String(id)[0], w = kind === 'f' ? 26 : kind === 'h' ? 15 : 8.5, contact = D < R - 3; n++;
-    const spin = now / (kind === 'w' || kind === 't' ? 26 : 34), bitLen = Math.min(Math.max(L - w * 1.1, 4), w * 3.6), shaftEnd = L - bitLen;
-    ctx.save(); ctx.translate(ox, oy); ctx.rotate(ang); const vib = contact ? (Math.random() - 0.5) * w * 0.12 : 0; ctx.translate(0, vib);
-    // корпус привода
-    ctx.fillStyle = '#2a2f38'; ctx.fillRect(-w * 0.35, -w * 0.8, w * 1.5, w * 1.6); ctx.fillStyle = '#434c5a'; ctx.fillRect(-w * 0.35, -w * 0.8, w * 1.5, w * 0.3); ctx.fillStyle = '#12151a'; ctx.fillRect(w * 0.7, -w * 0.62, w * 0.3, w * 1.24); ctx.fillStyle = contact ? '#ff9a3a' : '#5dff8a'; ctx.fillRect(-w * 0.2, -w * 0.18, w * 0.3, w * 0.36);
-    // телескопическая штанга из секций
-    const segs = 3; for (let q = 0; q < segs; q++) { const a0 = w * 1.0 + ((shaftEnd - w * 1.0) * q) / segs, a1 = w * 1.0 + ((shaftEnd - w * 1.0) * (q + 1)) / segs, hw = w * (0.44 - q * 0.08); if (a1 <= a0) continue; const g = ctx.createLinearGradient(0, -hw, 0, hw); g.addColorStop(0, '#6a7384'); g.addColorStop(0.5, '#c4ccd8'); g.addColorStop(1, '#4a5160'); ctx.fillStyle = g; ctx.fillRect(a0, -hw, a1 - a0 + 0.5, hw * 2); ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(a1 - 0.8, -hw, 1.2, hw * 2); }
-    // шнек: конус с винтовой нарезкой, вращение показано смещением витков
-    const bw = w * 0.5; ctx.beginPath(); ctx.moveTo(shaftEnd, -bw); ctx.lineTo(L, 0); ctx.lineTo(shaftEnd, bw); ctx.closePath(); const bg = ctx.createLinearGradient(0, -bw, 0, bw); bg.addColorStop(0, '#5a6272'); bg.addColorStop(0.45, '#e2e8f0'); bg.addColorStop(1, '#3a404c'); ctx.fillStyle = bg; ctx.fill(); ctx.save(); ctx.clip();
-    const pitch = Math.max(3.5, w * 0.62); for (let q = -1; q < bitLen / pitch + 2; q++) { const x0 = shaftEnd + ((q + ((spin * 1.0) % 1)) * pitch); const fr = Math.max(0, Math.min(1, (x0 - shaftEnd) / bitLen)), hw = bw * (1 - fr); ctx.strokeStyle = 'rgba(25,28,34,0.85)'; ctx.lineWidth = Math.max(1, w * 0.17); ctx.beginPath(); ctx.moveTo(x0 - pitch * 0.35, -hw); ctx.lineTo(x0 + pitch * 0.35, hw); ctx.stroke(); ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = Math.max(0.8, w * 0.07); ctx.beginPath(); ctx.moveTo(x0 - pitch * 0.35 + 1, -hw); ctx.lineTo(x0 + pitch * 0.35 + 1, hw); ctx.stroke(); }
-    ctx.restore(); ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(shaftEnd, -bw); ctx.lineTo(L, 0); ctx.lineTo(shaftEnd, bw); ctx.stroke(); ctx.restore();
-    if (contact) { // стружка, искры и пыль в точке врезания
-      const ex = s.tx, ey = s.ty, back = ang + Math.PI; const dust = ctx.createRadialGradient(ex, ey, 0, ex, ey, w * 2.2); dust.addColorStop(0, 'rgba(190,160,120,0.45)'); dust.addColorStop(1, 'rgba(120,100,80,0)'); ctx.fillStyle = dust; ctx.beginPath(); ctx.arc(ex, ey, w * 2.2, 0, 6.283); ctx.fill();
-      for (let q = 0; q < 16; q++) { const ph = ((now / (330 + (q % 5) * 40) + q * 0.173) % 1), a = back + (((q * 7919) % 100) / 100 - 0.5) * 2.2, d2 = ph * w * (2.5 + (q % 4)), px = ex + Math.cos(a) * d2, py = ey + Math.sin(a) * d2; ctx.fillStyle = q % 3 === 0 ? `rgba(255,200,110,${1 - ph})` : q % 3 === 1 ? `rgba(160,140,120,${1 - ph})` : `rgba(210,200,190,${1 - ph})`; const z = Math.max(1.2, w * 0.16 * (1 - ph * 0.5)); ctx.save(); ctx.translate(px, py); ctx.rotate(q + now / 90); ctx.fillRect(-z / 2, -z / 2, z, z * 0.7); ctx.restore(); }
-      ctx.strokeStyle = 'rgba(255,200,100,0.9)'; ctx.lineWidth = 1.2; for (let q = 0; q < 5; q++) { const a = back + (Math.random() - 0.5) * 2.4, l = w * (0.8 + Math.random() * 1.6); ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex + Math.cos(a) * l, ey + Math.sin(a) * l); ctx.stroke(); }
-    }
-  }
-  return n;
 }
 
 
@@ -1115,10 +1069,28 @@ export function terminalSprite(kind: 'trade' | 'quest' | 'serv'): Cv {
   });
 }
 export function seatSprite(kind: 'helm' | 'gun' | 'pass', accent: string): Cv {
-  return sprite('seat:' + kind + accent, 24, 28, x => {
-    if (kind === 'helm') { R(x, '#171a20', 2, 22, 20, 6); R(x, '#2a303c', 5, 12, 14, 12); R(x, '#394152', 6, 4, 12, 10); R(x, accent, 8, 7, 8, 2); R(x, '#0a0c10', 1, 14, 5, 9); R(x, '#0a0c10', 18, 14, 5, 9); R(x, accent, 3, 15, 1, 1); R(x, '#8cffb0', 20, 16, 1, 1); R(x, '#12151a', 7, 18, 10, 3); }
-    else if (kind === 'gun') { R(x, '#171a20', 4, 23, 16, 5); R(x, '#262a32', 7, 15, 10, 9); R(x, '#1a1c20', 10, 5, 4, 12); R(x, '#ff6a6a', 10, 2, 4, 3); R(x, '#3a3f4a', 4, 12, 16, 3); R(x, '#12151a', 8, 18, 8, 2); }
-    else { R(x, '#171a20', 3, 23, 18, 5); R(x, '#2c3340', 5, 16, 14, 8); R(x, '#394152', 6, 6, 12, 11); R(x, '#4b556b', 6, 6, 12, 2); R(x, '#12151a', 4, 14, 2, 8); R(x, '#12151a', 18, 14, 2, 8); }
+  // Кресло (вид спереди, 24×28): колонна и крестовина, подушка сиденья, высокая спинка с подголовником, подлокотники
+  return sprite('seat2:' + kind + accent, 24, 28, x => {
+    const base = () => { R(x, 'rgba(0,0,0,0.35)', 3, 26, 18, 2); R(x, '#14171c', 2, 25, 20, 2); R(x, '#232831', 4, 24, 16, 1); R(x, '#1b1f26', 10, 19, 4, 6); R(x, '#2f3643', 10, 19, 1, 6); R(x, '#0c0e12', 1, 26, 3, 2); R(x, '#0c0e12', 20, 26, 3, 2); };
+    const cushion = (c: string, hi: string) => { R(x, '#10131a', 4, 17, 16, 6); R(x, c, 4, 16, 16, 6); R(x, hi, 5, 16, 14, 2); R(x, 'rgba(0,0,0,0.3)', 4, 21, 16, 1); R(x, 'rgba(255,255,255,0.08)', 4, 16, 1, 5); };
+    if (kind === 'helm') {
+      base(); R(x, '#10131a', 5, 2, 14, 16); R(x, '#2b3342', 5, 3, 14, 14); R(x, '#3d485c', 6, 4, 12, 11); R(x, '#2b3342', 7, 0, 10, 5); R(x, '#4b5870', 8, 1, 8, 2); // спинка и подголовник
+      R(x, accent, 11, 6, 2, 9); R(x, 'rgba(255,255,255,0.18)', 6, 4, 1, 11); R(x, 'rgba(0,0,0,0.25)', 17, 4, 1, 11);
+      cushion('#323b4c', '#46536a');
+      R(x, '#0f1217', 1, 11, 4, 3); R(x, '#252b36', 1, 10, 4, 2); R(x, '#0f1217', 19, 11, 4, 3); R(x, '#252b36', 19, 10, 4, 2); R(x, '#171b22', 2, 13, 2, 9); R(x, '#171b22', 20, 13, 2, 9); // подлокотники
+      R(x, '#0a0c10', 2, 6, 1, 5); R(x, accent, 1, 5, 3, 2); R(x, '#8cffb0', 20, 12, 2, 1); R(x, accent, 2, 11, 1, 1); // джойстик и индикаторы
+    } else if (kind === 'gun') {
+      base(); R(x, '#10131a', 6, 4, 12, 14); R(x, '#262b34', 6, 5, 12, 12); R(x, '#343b48', 7, 6, 10, 8); R(x, '#262b34', 8, 2, 8, 4); R(x, '#3a4251', 9, 3, 6, 1); // узкая спинка
+      R(x, '#8a2a2a', 7, 6, 1, 10); R(x, '#8a2a2a', 16, 6, 1, 10); R(x, '#1a1d22', 9, 13, 6, 2); R(x, '#d8b020', 11, 13, 2, 2); // ремни и замок
+      cushion('#2a303b', '#3b4352');
+      R(x, '#15181d', 3, 12, 3, 9); R(x, '#15181d', 18, 12, 3, 9); R(x, '#2b313c', 3, 12, 3, 2); R(x, '#2b313c', 18, 12, 3, 2); // подлокотники
+      R(x, '#0a0c10', 4, 8, 1, 5); R(x, '#ff6a6a', 3, 7, 3, 2); R(x, '#0a0c10', 19, 8, 1, 5); R(x, '#ff6a6a', 18, 7, 3, 2); // рукоятки спуска
+    } else {
+      base(); R(x, '#10131a', 5, 3, 14, 15); R(x, '#2e3644', 5, 4, 14, 13); R(x, '#414d63', 6, 5, 12, 10); R(x, '#2e3644', 8, 1, 8, 4); R(x, '#4d5b74', 9, 2, 6, 1); // мягкая спинка
+      R(x, '#8d99ad', 6, 5, 1, 11); R(x, '#8d99ad', 17, 5, 1, 11); x.strokeStyle = '#a7b3c7'; x.lineWidth = 1; x.beginPath(); x.moveTo(7, 5.5); x.lineTo(17, 15.5); x.moveTo(17, 5.5); x.lineTo(7, 15.5); x.stroke(); R(x, '#d8b020', 11, 10, 2, 2); // ремни крест-накрест
+      cushion('#38425a', '#4f5c78');
+      R(x, '#171b22', 2, 13, 3, 8); R(x, '#171b22', 19, 13, 3, 8); R(x, '#2b313c', 2, 13, 3, 1); R(x, '#2b313c', 19, 13, 3, 1);
+    }
   });
 }
 export function doorObjSprite(kind: 'hatch' | 'hangar' | 'shipdoor'): Cv {
@@ -1672,6 +1644,7 @@ import { CrewPanel, RouteEditor } from './Crew';
 import { famLevel } from '@/game/data';
 import { Hub } from './Hub';
 import { ShipStatus } from './ShipStatus';
+import { stateCol } from './ShipSchematic';
 import { Btn, Modal, StationPanel, GalaxyMap, LocalMap, NetPanel, ShipPanel, XferPanel, HatchPanel, InteractPanel, HailPanel, PauseMenu, ConnOverlay, ShipSelect, Help } from './Panels';
 const LOGC: Record<string, string> = { i: 'text-slate-300', g: 'text-emerald-300', w: 'text-amber-300', e: 'text-rose-400', c: 'text-cyan-300', n: 'text-fuchsia-300' };
 const Bar = ({ v, max, c, label }: { v: number; max: number; c: string; label: string }) => <div className="flex items-center gap-1.5"><div className="w-10 text-[10px] text-slate-400">{label}</div><div className="flex-1 h-2.5 bg-slate-900/80 border border-slate-700 rounded-sm overflow-hidden"><div className="h-full" style={{ width: `${Math.max(0, Math.min(100, (v / (max || 1)) * 100))}%`, background: c }} /></div><div className="w-20 text-[10px] text-slate-300 text-right">{Math.round(v)}/{Math.round(max)}</div></div>;
@@ -1711,7 +1684,7 @@ export default function Game({ factory, name, hostKey, session, onExit }: { fact
       if (open) { if (c === 'KeyK') tog('crew'); else if (c === 'KeyM') tog('galaxy'); else if (c === 'KeyN') tog('local'); else if (c === 'KeyI') tog('ship'); else if (c === 'KeyB') setPanel(open.startsWith('hub:') ? '' : 'hub:' + lastHub.current); else if (c === 'KeyQ' && open.startsWith('station')) { gc.cmd('qlaunch'); setPanel(''); } else if (c === 'KeyE' && (open === 'interact' || open.startsWith('xfer') || open === 'hatch')) setPanel(''); return; }
       gc.keys.add(c); if (e.repeat) return; const me = gc.me; if (!me || !gc.full) return;
       switch (c) {
-        case 'KeyK': setPanel('crew'); break; case 'KeyB': setPanel('hub:' + lastHub.current); break; case 'KeyG': gc.showArcs = !gc.showArcs; gc.notify(true); break; case 'KeyJ': setStat(s => !s); break; case 'KeyQ': if (me.docked && String(me.docked).startsWith('st:')) { gc.cmd('qlaunch'); setPanel(''); } break; case 'KeyM': setPanel('galaxy'); break; case 'KeyN': if (gc.sd) setPanel('local'); break; case 'KeyI': setPanel('ship'); break; case 'KeyH': setHelp(h => !h); break;
+        case 'KeyK': setPanel('crew'); break; case 'KeyB': setPanel('hub:' + lastHub.current); break; case 'KeyG': gc.showArcs = !gc.showArcs; gc.notify(true); break; case 'KeyJ': setStat(s => !s); break; case 'KeyP': gc.cmd('sos'); break; case 'KeyQ': if (me.docked && String(me.docked).startsWith('st:')) { gc.cmd('qlaunch'); setPanel(''); } break; case 'KeyM': setPanel('galaxy'); break; case 'KeyN': if (gc.sd) setPanel('local'); break; case 'KeyI': setPanel('ship'); break; case 'KeyH': setHelp(h => !h); break;
         case 'KeyE': if (gc.full?.parcel?.st === 1 && !me.docked && !gc.walking) gc.cmd('parley'); else if (gc.walking) { const t = gc.walkTarget(); t?.run(); } else if (e.shiftKey && gc.seated) { /* Shift+E — быстрое взаимодействие (обрабатывается в gc.step) */ } else if (!me.docked && gc.seated) setPanel('interact'); else if (me.docked && String(me.docked).startsWith('st:')) { gc.cmd('market'); setPanel('station:market'); } break;
         case 'KeyL': gc.target = 0; gc.cmd('resetOrders'); break; case 'KeyU': setTeam(t => !t); break;
         case 'KeyF': if (gc.seated) { gc.cmd('stand'); } break;
@@ -1766,7 +1739,7 @@ export default function Game({ factory, name, hostKey, session, onExit }: { fact
           {!!me.jump && me.jump[0] === 'spool' && <div className="text-amber-300 text-sm animate-pulse">⚡ Прыжок через {Math.max(0, me.jump[1] - (performance.now() - gc.lastSnapAt) / 1000).toFixed(1)} с (попадания срывают прыжок)</div>}
           {!!me.jump && me.jump[0] === 'transit' && <JumpBar gc={gc} />}
         </div>
-        {gc.seated && gc.inSpace && <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1 pointer-events-auto">{gc.hotbar().map(h => { const d = MODS[h.mod.id]; const broken = h.mod.hp <= 0; let outArc = false; { const own = gc.ownShip(); const mt = mountsOf(f.type, f.tier, f.cls)[h.idx]; if (own && mt && h.idx < f.hp.length) { const p = gc.pos(own, performance.now()), ax = gc.aimWorld(); outArc = !inArc(mt, angn(Math.atan2(ax.y - p.y, ax.x - p.x) - p.a)); } } return <button key={h.idx} onClick={() => gc.cmd('mod', { i: h.idx })} title={d.name} className={`w-[68px] h-14 rounded border text-[10px] leading-tight px-1 text-left relative ${broken ? 'border-rose-700 bg-rose-950/60 text-rose-300' : h.mod.on ? (d.cat === 'tool' ? 'border-amber-400 bg-amber-900/40' : 'border-cyan-400 bg-cyan-900/40') : 'border-slate-700 bg-slate-900/70 text-slate-500'}`}><span className="absolute top-0.5 left-1 text-xs font-bold text-cyan-300">{h.n}</span>{h.idx < f.hp.length && <span className={`absolute top-0.5 right-1 text-[9px] ${MODS[h.mod.id].big ? 'text-fuchsia-400' : 'text-emerald-400'}`}>●</span>}{outArc && h.mod.on && !broken && <span className="absolute bottom-0.5 right-1 text-[9px] text-rose-400" title="Цель вне сектора обзора — развернитесь">⟲</span>}<div className="mt-3.5 truncate">{d.name}</div><div className="h-1 bg-slate-800 mt-0.5"><div className="h-full bg-emerald-400" style={{ width: `${Math.min(100, (h.mod.hp / (30 * Math.pow(2, f.tier - 1))) * 100)}%` }} /></div></button>; })}</div>}
+        {gc.seated && gc.inSpace && <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1 pointer-events-auto">{gc.hotbar().map(h => { const d = MODS[h.mod.id]; const broken = h.mod.hp <= 0; let outArc = false; { const own = gc.ownShip(); const mt = mountsOf(f.type, f.tier, f.cls)[h.idx]; if (own && mt && h.idx < f.hp.length) { const p = gc.pos(own, performance.now()), ax = gc.aimWorld(); outArc = !inArc(mt, angn(Math.atan2(ax.y - p.y, ax.x - p.x) - p.a)); } } return <button key={h.idx} onClick={() => gc.cmd('mod', { i: h.idx })} title={d.name} className={`w-[68px] h-14 rounded border text-[10px] leading-tight px-1 text-left relative ${broken ? 'border-rose-700 bg-rose-950/60 text-rose-300' : h.mod.on ? (d.cat === 'tool' ? 'border-amber-400 bg-amber-900/40' : 'border-cyan-400 bg-cyan-900/40') : 'border-slate-700 bg-slate-900/70 text-slate-500'}`}><span className="absolute top-0.5 left-1 text-xs font-bold text-cyan-300">{h.n}</span>{h.idx < f.hp.length && <span className={`absolute top-0.5 right-1 text-[9px] ${MODS[h.mod.id].big ? 'text-fuchsia-400' : 'text-emerald-400'}`}>●</span>}{outArc && h.mod.on && !broken && <span className="absolute bottom-0.5 right-1 text-[9px] text-rose-400" title="Цель вне сектора обзора — развернитесь">⟲</span>}<div className="mt-3.5 truncate">{d.name}</div><div className="h-1 bg-slate-800 mt-0.5"><div className="h-full" style={{ width: `${Math.min(100, (h.mod.hp / (30 * Math.pow(2, f.tier - 1))) * 100)}%`, background: stateCol(h.mod.hp / (30 * Math.pow(2, f.tier - 1)), h.mod.on, h.mod.hp <= 0) }} /></div></button>; })}</div>}
         {gc.quick && <div className="absolute bottom-[120px] left-1/2 -translate-x-1/2 bg-slate-950/85 border border-amber-500 rounded px-3 py-1 text-sm text-amber-200 pointer-events-none">⇧ Shift+E: {gc.quick.label}</div>}
         {!!full?.quests?.some((q: any) => q.dl || q.type === 'bounty' || q.type === 'hunt') && <div className="absolute top-[232px] left-2 w-72 space-y-0.5 pointer-events-none">{full.quests.filter((q: any) => q.dl || q.type === 'bounty' || q.type === 'hunt').slice(0, 4).map((q: any) => { const left = q.dl ? Math.max(0, q.dl - me.tm) : 0; return <div key={q.id} className={`text-[11px] bg-slate-950/60 border rounded px-1.5 py-0.5 ${q.dl && left < 60 ? 'border-rose-500 text-rose-300' : 'border-slate-700 text-slate-300'}`}>{q.dl ? <b className="text-amber-300 mr-1">⏱ {Math.floor(left / 60)}:{String(Math.floor(left % 60)).padStart(2, '0')}</b> : <b className="text-amber-300 mr-1">🎯</b>}{q.title.slice(0, 60)}</div>; })}</div>}
         <div className="absolute bottom-3 left-[300px] w-[400px] space-y-0.5 pointer-events-none">{gc.logs.slice(-8).map((l, i) => <div key={i} className={`text-xs drop-shadow-[0_1px_1px_rgba(0,0,0,1)] ${LOGC[l.c] || ''}`}>{l.text}</div>)}</div>
@@ -1871,6 +1844,8 @@ export function LanInvite({ session, onClose }: { session: HostSession; onClose:
 === C:\Users\DSIML\Desktop\ships3\src\components\Panels.tsx ===
 
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { ShipSchematic, ModuleDetail } from './ShipSchematic';
+import { BASE_RU } from '@/game/basemods';
 import { GameClient } from '@/client/gc';
 import { slotNeed, GOODS, ORGS, ORG, ITEM_NAME, MODS, TYPES, TYPE_RU, TYPE_DESC, CATS, baseStats, shipName, modPrice, MAX_LVL, orgColor, DIFF_LABELS, DIFF_PRESETS, Diff, ShipType, ShipCls, DT_RU, JUMP_SPOOL, jumpTransit, CLS_LIST, CLS_RU, maxTier, mountsOf, RICH_TABLE, LVL_COL, LVL_NAME, slotLabelOf, clamp } from '@/game/data';
 import { CLS_DESC, arcText } from '@/game/ships';
@@ -1892,8 +1867,8 @@ export const EmbedCtx = createContext(false);
 export function Modal({ title, onClose, children, wide, w, light }: { title: string; onClose?: () => void; children: React.ReactNode; wide?: boolean; w?: string; light?: boolean }) {
   const emb = useContext(EmbedCtx); if (emb) return <div className="text-sm">{children}</div>;
   return (
-    <div className={`absolute inset-0 z-30 flex items-center justify-center p-3 ${light ? "bg-black/10 pointer-events-none" : "bg-black/55"}`} onMouseDown={e => e.stopPropagation()}>
-      <div className={`${light ? "bg-slate-950/80 pointer-events-auto" : "bg-slate-950/95"} border border-cyan-800/60 rounded-lg shadow-2xl shadow-cyan-900/30 max-h-[92vh] flex flex-col ${w || (wide ? 'w-[1100px]' : 'w-[720px]')} max-w-full text-slate-200`}>
+    <div className={`absolute inset-0 z-30 flex items-center justify-center p-3 ${light ? "bg-black/10 pointer-events-none" : "bg-black/25"}`} onMouseDown={e => e.stopPropagation()}>
+      <div className={`${light ? "bg-slate-950/80 pointer-events-auto" : "bg-slate-950/65 backdrop-blur-[2px]"} border border-cyan-800/60 rounded-lg shadow-2xl shadow-cyan-900/30 max-h-[92vh] flex flex-col ${w || (wide ? 'w-[1100px]' : 'w-[720px]')} max-w-full text-slate-200`}>
         <div className="flex items-center justify-between px-4 py-2 border-b border-cyan-900/60"><div className="font-semibold text-cyan-200 tracking-wide">{title}</div>{onClose && <button onClick={onClose} className="text-slate-400 hover:text-white text-lg leading-none">✕</button>}</div>
         <div className="p-4 overflow-auto text-sm">{children}</div>
       </div>
@@ -2234,17 +2209,17 @@ export function NetPanel({ gc, onClose }: { gc: GameClient; onClose: () => void 
 }
 // ---------- Корабль (I)
 export function ShipPanel({ gc, onClose }: { gc: GameClient; onClose: () => void }) {
-  const f = gc.full?.ship, me = gc.me; if (!f) return null; const st = f.st; const used = Object.values(f.cargo as Record<string, number>).reduce((a: number, b: any) => a + b, 0); const L = gc.lightAt();
-  const mod = (m: any, i: number) => m ? <div key={i} className="flex items-center gap-2 text-xs border-b border-slate-800 py-1"><span className="w-5 text-cyan-300">{i < 10 ? (i + 1) % 10 : ''}</span><span className="flex-1">{MODS[m.id].name} <span className="text-amber-300">ур.{m.lvl}</span></span><div className="w-20"><Bar v={m.hp} max={30 * Math.pow(2, f.tier - 1)} c={m.hp <= 0 ? '#e04848' : '#5dff8a'} /></div><Btn onClick={() => gc.cmd('mod', { i })} cls={m.on ? '' : '!border-slate-600 !text-slate-500'}>{m.hp <= 0 ? 'сломан' : m.on ? 'ВКЛ' : 'выкл'}</Btn></div> : null;
+  const [sel, setSel] = useState(''); const f = gc.full?.ship, me = gc.me; if (!f) return null; const st = f.st; const used = Object.values(f.cargo as Record<string, number>).reduce((a: number, b: any) => a + b, 0); const L = gc.lightAt();
+  const nHp = f.hp.length; const mod = (m: any, i: number) => m ? <div key={i} onClick={() => setSel(i < nHp ? 'hp:' + i : 'im:' + (i - nHp))} className={`flex items-center gap-2 text-xs border-b border-slate-800 py-1 cursor-pointer hover:bg-slate-800/50 ${sel === (i < nHp ? 'hp:' + i : 'im:' + (i - nHp)) ? 'bg-cyan-900/30' : ''}`}><span className="w-5 text-cyan-300">{i < 10 ? (i + 1) % 10 : ''}</span><span className="flex-1">{MODS[m.id].name} <span className="text-amber-300">ур.{m.lvl}</span></span><div className="w-20"><Bar v={m.hp} max={30 * Math.pow(2, f.tier - 1)} c={m.hp <= 0 ? '#e04848' : '#5dff8a'} /></div><Btn onClick={() => gc.cmd('mod', { i })} cls={m.on ? '' : '!border-slate-600 !text-slate-500'}>{m.hp <= 0 ? 'сломан' : m.on ? 'ВКЛ' : 'выкл'}</Btn></div> : null;
   let idx = 0; const hp = f.hp.map((m: any) => ({ m, i: idx++ })), im = f.im.map((m: any) => ({ m, i: idx++ }));
   return (
     <Modal title={`${f.name} — ${TYPE_RU[f.type as ShipType]}${f.type === 'miner' ? ' · ' + CLS_RU[(f.cls || 'mixed') as ShipCls] : ''}, класс ${f.tier}`} onClose={onClose} wide>
       <div className="grid md:grid-cols-3 gap-4 text-xs">
-        <div><ShipPreview type={f.type} cls={f.cls || 'mixed'} tier={f.tier} mods={f.hp.map((m: any) => (m ? m.id : null))} size={200} /><div className="font-semibold text-cyan-200 mb-1 mt-2">Характеристики</div>
+        <div><ShipSchematic gc={gc} size={300} mode="info" sel={sel} onSel={setSel} /><div className="text-[10px] text-slate-500 mt-1">К — корпусной модуль · О — оружие · жёлтые линии — сектор обстрела. Нажмите на модуль, чтобы выбрать.</div><div className="mt-1.5"><ModuleDetail gc={gc} k={sel} /></div><div className="font-semibold text-cyan-200 mb-1 mt-2">Характеристики</div>
           <div>Корпус {me.hull}/{st.hullMax} · Щит {me.shield}/{st.shieldMax}</div><div>Энергия {me.energy}/{st.energyMax} (+{st.regen}/с, панели +{st.solar}×свет)</div><div>Освещённость: ×{L ? L.power.toFixed(1) : '—'} → панели {L ? (st.solar * L.power).toFixed(1) : 0}/с</div><div>Скорость {st.speed} · Поворот {st.turn.toFixed(1)}</div><div>Топливо {me.fuel.toFixed(0)}/{st.fuelMax} · Дальность прыжка {st.range} св.л. · скорость {st.jspeed} св.л./с</div><div>Урон/с (залп всех) {st.dps} · Мощность {st.power}</div><div>Защита: лазеры −{Math.round(st.resL * 100)}% · пули −{Math.round(st.resK * 100)}% · взрывы −{Math.round(st.resE * 100)}% · радиация {st.radProt.toFixed(1)}</div>{st.horizon && <div className="text-amber-300">✔ Щит горизонта установлен</div>}
           <div className="mt-2">Экипаж/места: {f.seats.map((s: any, i: number) => <span key={i} className="mr-1">[{i === 0 ? 'штурвал' : i <= (f.seats.length - 1) && f.seats.length > 0 ? `м${i}` : ''}: {s || '—'}]</span>)}</div>
           <div className="mt-2">Сложность и правила: убийство союзников фракции портит отношения, независимые — вне закона.</div></div>
-        <div><div className="font-semibold text-cyan-200 mb-1">Модули (цифры — горячие клавиши)</div>{hp.map(({ m, i }: any) => mod(m, i))}<div className="h-2" />{im.map(({ m, i }: any) => mod(m, i))}</div>
+        <div><div className="font-semibold text-cyan-200 mb-1">Модули (цифры — горячие клавиши)</div>{hp.map(({ m, i }: any) => mod(m, i))}<div className="h-2" />{im.map(({ m, i }: any) => mod(m, i))}<div className="font-semibold text-cyan-200 mb-1 mt-3">Базовые модули</div>{(f.bm || []).map((m: any, i: number) => <div key={i} onClick={() => setSel('bm:' + i)} className={`flex items-center gap-2 text-xs border-b border-slate-800 py-1 cursor-pointer hover:bg-slate-800/50 ${sel === 'bm:' + i ? 'bg-cyan-900/30' : ''}`}><span className="flex-1">{BASE_RU[m.id] || m.id}</span><div className="w-20"><Bar v={m.hp} max={30 * Math.pow(2, f.tier - 1)} c={m.hp <= 0 ? '#e04848' : '#5dff8a'} /></div><span className="w-9 text-right text-slate-400">{Math.round(Math.max(0, m.hp) / (30 * Math.pow(2, f.tier - 1)) * 100)}%</span></div>)}</div>
         <div><div className="font-semibold text-cyan-200 mb-1">Трюм {used}/{st.cargoMax}</div>{Object.entries(f.cargo).map(([k, v]) => <div key={k} className="flex justify-between border-b border-slate-800 py-0.5"><span>{ITEM_NAME[k] || k}</span><span>{v as number}</span></div>)}{!used && <div className="text-slate-500">Пусто</div>}
           <div className="font-semibold text-cyan-200 mt-3 mb-1">Задания</div>{gc.full.quests.map((q: any) => <div key={q.id} className="border-b border-slate-800 py-0.5">{q.title} <span className="text-slate-400">({q.type === 'deliver' || q.type === 'courier' || q.type === 'mine' || q.type === 'rush' ? 'доставка' : `${q.prog}/${q.qty}`})</span></div>)}{!gc.full.quests.length && <div className="text-slate-500">Нет</div>}
           <div className="font-semibold text-cyan-200 mt-3 mb-1">Мой флот</div>{gc.full.fleet.map((s: any) => <div key={s.id} className="border-b border-slate-800 py-0.5">{s.name} — {gc.galaxy.systems[s.sys]?.name}{s.docked ? ` (в доке)` : ''}</div>)}</div>
@@ -2344,7 +2319,7 @@ function Hangar({ gc }: { gc: GameClient }) {
         <div className="space-y-1">{PART_KEYS.map(k => { const lv = parts[k], cost = partCost(k, f.tier, lv); return <div key={k} className="border border-slate-800 rounded p-1.5 text-xs flex items-center gap-2"><div className="flex-1"><div className="font-medium">{PARTS[k].name} <span className="text-amber-300">ур.{lv}/{PART_MAX}</span></div><div className="text-slate-500">{PARTS[k].desc}</div></div>{lv < PART_MAX ? <Btn dis={gc.me.credits < cost} onClick={() => gc.cmd('part', { key: k })}>Улучшить · {fmt(cost)}</Btn> : <span className="text-emerald-300">макс.</span>}</div>; })}</div>
         <div className="font-semibold text-emerald-300 mt-4 mb-1">🔫 Боеприпасы (баллистика, пусковые, рельсотрон)</div>
         <div className="text-xs space-y-1"><div className="flex gap-2 items-center flex-wrap">{[0, 1, 2].map(n => <Btn key={n} cls={(f.ammoSel || 0) === n ? '!bg-cyan-700/60' : ''} onClick={() => gc.cmd('ammo', { sel: n })}>{AMMO_NAMES[n]}{n === 1 ? ` (${ammo.he})` : n === 2 ? ` (${ammo.ap})` : ' ∞'}</Btn>)}<span className="text-slate-500">В полёте — клавиша C</span></div>
-          <div className="flex gap-2 flex-wrap"><Btn dis={gc.me.credits < AMMO_PRICE[1] * 50} onClick={() => gc.cmd('buyAmmo', { t: 1, qty: 50 })}>+50 разрывных · {fmt(AMMO_PRICE[1] * 50)}</Btn><Btn dis={gc.me.credits < AMMO_PRICE[2] * 50} onClick={() => gc.cmd('buyAmmo', { t: 2, qty: 50 })}>+50 пробивающих · {fmt(AMMO_PRICE[2] * 50)}</Btn></div>
+          <div className="flex gap-2 flex-wrap"><Btn dis={gc.me.credits < AMMO_PRICE[1] * 50} onClick={() => gc.cmd('buyAmmo', { k: 1, qty: 50 })}>+50 разрывных · {fmt(AMMO_PRICE[1] * 50)}</Btn><Btn dis={gc.me.credits < AMMO_PRICE[2] * 50} onClick={() => gc.cmd('buyAmmo', { k: 2, qty: 50 })}>+50 пробивающих · {fmt(AMMO_PRICE[2] * 50)}</Btn></div>
           <div className="text-slate-500">Разрывные: сильнее по обшивке и задевают соседние модули, но слабее пробивают. Пробивающие: проходят глубже в корпус к внутренним модулям, но слабее урон.</div></div>
         <div className="font-semibold text-emerald-300 mt-4 mb-1">🏠 Стартовая станция</div>
         <div className="text-xs"><div className="text-slate-400 mb-1">Сейчас: {start || 'не выбрана (первая станция)'}. При гибели вы возродитесь здесь; если станцию разрушат — на ближайшей.</div><Btn dis={start === here || gc.me.credits < 500} onClick={() => gc.cmd('setStart')}>Сделать эту станцию стартовой · 500 кр.</Btn></div>
@@ -2354,56 +2329,146 @@ function Hangar({ gc }: { gc: GameClient }) {
 }
 
 
-=== C:\Users\DSIML\Desktop\ships3\src\components\ShipStatus.tsx ===
-// Сворачиваемое окно состояния корабля: контур (синий), оружие — цветом по ХП, корпусные модули — сокращениями в два ряда
+=== C:\Users\DSIML\Desktop\ships3\src\components\ShipSchematic.tsx ===
+// Схема корабля (нос вверх): контур, базовые модули (реактор, двигатели, топливо…), корпусные модули (К) и оружие (О).
+// Один компонент для двух режимов: «info» (меню / станция: подписи К и О, жёлтые секторы обстрела) и «flight» (в полёте: цвет рамки и значка = состояние модуля).
+// Значки: положите картинки в ICONS (id модуля → URL), пока значков нет — рисуется короткая подпись.
 import { useEffect, useRef } from 'react';
 import type { GameClient } from '@/client/gc';
-import { MODS, modMaxHp, ShipType, ShipCls } from '@/game/data';
-import { mountsOf } from '@/game/data';
-import { outlineOf, hullSlotPos } from '@/game/models';
-export const ABBR: Record<string, string> = { battery: 'АКК', solar: 'СОЛ', reactor: 'РЕА', engine: 'ДВГ', tank: 'БАК', shieldgen: 'ЩИТ', plate: 'БРН', hold: 'ТРМ', radshield: 'РАД', armL: 'АЛП', armK: 'АПЛ', armE: 'АВЗ', repair: 'РЕМ', jumpdrive: 'ПРЫ', horizon: 'ГОР' };
-const hpCol = (pct: number, ok = true) => (!ok ? '#e04848' : pct > 0.66 ? '#4ade80' : pct > 0.33 ? '#facc15' : '#fb923c');
-export function ShipStatus({ gc, open, toggle }: { gc: GameClient; open: boolean; toggle: () => void }) {
-  const cv = useRef<HTMLCanvasElement>(null); const f = gc.full?.ship; const W = 150, H = 150;
+import { MODS, modMaxHp, mountsOf, ShipType, ShipCls } from '@/game/data';
+import { outlineOf } from '@/game/models';
+import { minerLayout, flagshipLayout, arcFull, arcText } from '@/game/ships';
+import { baseModsOf, slotPos, BASE_ABBR, BASE_RU, BASE_DESC } from '@/game/basemods';
+
+/** Значки модулей: ICONS['w_cannon'] = '/icons/w_cannon.png' — подхватятся автоматически */
+export const ICONS: Record<string, string> = {};
+const imgCache = new Map<string, HTMLImageElement | null>();
+const iconImg = (id: string) => { const u = ICONS[id]; if (!u) return null; let im = imgCache.get(u); if (im === undefined) { im = new Image(); im.src = u; imgCache.set(u, im); } return im && im.complete && im.naturalWidth ? im : null; };
+
+export const ABBR: Record<string, string> = { battery: 'АКК', solar: 'СОЛ', reactor: 'РЕА', engine: 'ДВГ', tank: 'ТОП', shieldgen: 'ЩИТ', plate: 'БРН', hold: 'ХРН', radshield: 'РАД', pvo: 'ПВО', horizon: 'ГОР' };
+export const stateCol = (pct: number, on = true, broken = false) => (broken || pct <= 0 ? '#e04848' : !on ? '#6b7686' : pct > 0.66 ? '#5dff8a' : pct > 0.33 ? '#ffd24a' : '#ff8a3a');
+export type ModKey = string; // 'hp:3' | 'im:1' | 'bm:0'
+
+export interface ModView { key: ModKey; kind: 'hp' | 'im' | 'bm'; i: number; id: string; name: string; pct: number; hp: number; on: boolean; broken: boolean; mod: any; allIdx: number }
+/** Все модули корабля единым списком (оружие, корпусные, базовые) */
+export function listModules(gc: GameClient): ModView[] {
+  const f = gc.full?.ship; if (!f) return []; const mx = modMaxHp(f.tier); const out: ModView[] = []; let all = 0;
+  (f.hp || []).forEach((m: any, i: number) => { if (m) out.push({ key: 'hp:' + i, kind: 'hp', i, id: m.id, name: MODS[m.id]?.name || m.id, pct: Math.max(0, m.hp) / mx, hp: m.hp, on: m.on, broken: m.hp <= 0, mod: m, allIdx: all }); all++; });
+  (f.im || []).forEach((m: any, i: number) => { if (m) out.push({ key: 'im:' + i, kind: 'im', i, id: m.id, name: MODS[m.id]?.name || m.id, pct: Math.max(0, m.hp) / mx, hp: m.hp, on: m.on, broken: m.hp <= 0, mod: m, allIdx: all }); all++; });
+  (f.bm || []).forEach((m: any, i: number) => out.push({ key: 'bm:' + i, kind: 'bm', i, id: m.id, name: BASE_RU[m.id] || m.id, pct: Math.max(0, m.hp) / mx, hp: m.hp, on: true, broken: m.hp <= 0, mod: m, allIdx: -1 }));
+  return out;
+}
+interface Hit { key: ModKey; x: number; y: number; r: number }
+
+export function ShipSchematic({ gc, size, mode, sel, onSel }: { gc: GameClient; size: number; mode: 'info' | 'flight'; sel?: ModKey; onSel?: (k: ModKey) => void }) {
+  const cv = useRef<HTMLCanvasElement>(null); const hits = useRef<Hit[]>([]); const f = gc.full?.ship; const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
   useEffect(() => {
-    const c = cv.current; if (!c || !f || !open) return; const ctx = c.getContext('2d')!; ctx.clearRect(0, 0, W, H);
-    const type = f.type as ShipType, cls = (f.cls || 'mixed') as ShipCls, R = 58, cx = W / 2, cy = H / 2 + 2, mx = modMaxHp(f.tier);
-    const X = (x: number, y: number) => cx + y * R, Y = (x: number) => cy - x * R; // нос вверх
-    const zd = f.zd || { eng: 1, nav: 1, hold: 1 };
-    const zone = (x0: number, x1: number, v: number) => { if (v >= 0.98) return; ctx.fillStyle = `rgba(255,70,50,${(1 - v) * 0.5})`; ctx.fillRect(cx - R * 1.1, Y(x1), R * 2.2, (x1 - x0) * R); };
-    zone(-1.2, -0.5, zd.eng); zone(0.55, 1.2, zd.nav); zone(-0.3, 0.3, zd.hold);
-    ctx.lineJoin = 'round'; ctx.strokeStyle = '#4aa8ff'; ctx.fillStyle = 'rgba(74,168,255,0.10)'; ctx.lineWidth = 1.6;
-    for (const pl of outlineOf(type, f.tier, cls)) { ctx.beginPath(); pl.forEach((q, i) => (i ? ctx.lineTo(X(q[0], q[1]), Y(q[0])) : ctx.moveTo(X(q[0], q[1]), Y(q[0])))); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-    const mts = mountsOf(type, f.tier, cls);
-    mts.forEach((m, i) => { const mod = f.hp[i]; const x = X(m.x, m.y), y = Y(m.x); const r = m.fl ? 5.5 : m.big ? 4.5 : 3; const pct = mod ? Math.max(0, mod.hp) / mx : 0; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fillStyle = mod ? hpCol(pct, mod.hp > 0) : '#2a3342'; ctx.fill(); ctx.lineWidth = m.fl ? 1.8 : 1.2; ctx.strokeStyle = m.fl ? '#ffb04a' : m.big ? '#b562ff' : 'rgba(0,0,0,0.6)'; ctx.stroke(); if (mod && mod.hp <= 0) { ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x - r * 0.6, y - r * 0.6); ctx.lineTo(x + r * 0.6, y + r * 0.6); ctx.moveTo(x + r * 0.6, y - r * 0.6); ctx.lineTo(x - r * 0.6, y + r * 0.6); ctx.stroke(); } });
-    f.im.forEach((m: any, i: number) => { if (!m) return; const [px, py] = hullSlotPos(i, f.im.length); const x = X(px, py), y = Y(px); ctx.fillStyle = hpCol(Math.max(0, m.hp) / mx, m.hp > 0); ctx.globalAlpha = m.on ? 1 : 0.4; ctx.fillRect(x - 2.5, y - 2.5, 5, 5); ctx.globalAlpha = 1; });
+    const c = cv.current; if (!c || !f) return; const ctx = c.getContext('2d')!; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, size, size);
+    const type = f.type as ShipType, cls = (f.cls || 'mixed') as ShipCls, tier = f.tier, mx = modMaxHp(tier), info = mode === 'info';
+    const L = type === 'flagship' ? flagshipLayout() : type === 'miner' ? minerLayout(cls, tier) : null;
+    const R = size * 0.4, cx = size / 2, cy = size / 2 + size * 0.02; const X = (y: number) => cx + y * R, Y = (x: number) => cy - x * R;
+    ctx.fillStyle = 'rgba(4,12,24,0.5)'; ctx.fillRect(0, 0, size, size); ctx.strokeStyle = 'rgba(70,150,255,0.35)'; ctx.lineWidth = 1; ctx.strokeRect(0.5, 0.5, size - 1, size - 1);
+    ctx.lineJoin = 'round';
+    // контур: корпус и броня (стиль «как в несворачиваемой панели»)
+    if (L) { for (const p of L.polys) { if (p.kind === 'win') continue; ctx.beginPath(); p.pts.forEach((q, i) => (i ? ctx.lineTo(X(q[1]), Y(q[0])) : ctx.moveTo(X(q[1]), Y(q[0])))); ctx.closePath(); ctx.fillStyle = p.kind === 'hull' ? 'rgba(40,110,220,0.16)' : 'rgba(90,160,255,0.12)'; ctx.fill(); ctx.strokeStyle = p.kind === 'hull' ? '#4aa8ff' : 'rgba(90,170,255,0.45)'; ctx.lineWidth = p.kind === 'hull' ? 1.8 : 1; ctx.stroke(); } }
+    else for (const pl of outlineOf(type, tier, cls)) { ctx.beginPath(); pl.forEach((q, i) => (i ? ctx.lineTo(X(q[1] * 0.9), Y(q[0] * 0.9)) : ctx.moveTo(X(q[1] * 0.9), Y(q[0] * 0.9)))); ctx.closePath(); ctx.fillStyle = 'rgba(40,110,220,0.16)'; ctx.fill(); ctx.strokeStyle = '#4aa8ff'; ctx.lineWidth = 1.8; ctx.stroke(); }
+    const hh: Hit[] = []; const box = (key: ModKey, x: number, y: number, w: number, h: number, id: string, label: string, pct: number, on: boolean, broken: boolean) => {
+      const col = stateCol(pct, on, broken), selected = sel === key; const x0 = x - w / 2, y0 = y - h / 2;
+      ctx.fillStyle = col + '22'; ctx.fillRect(x0, y0, w, h); ctx.strokeStyle = selected ? '#ffffff' : col; ctx.lineWidth = selected ? 2.4 : 1.6; ctx.strokeRect(x0, y0, w, h);
+      const im = iconImg(id); if (im) { const s = Math.min(w, h) * 0.78; ctx.globalAlpha = on ? 1 : 0.45; ctx.drawImage(im, x - s / 2, y - s / 2, s, s); ctx.globalAlpha = 1; }
+      else { ctx.fillStyle = col; ctx.font = `bold ${Math.max(7, Math.min(info ? 13 : 9, Math.min(w, h) * 0.62))}px ui-monospace,monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, x, y + 0.5); }
+      if (broken) { ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0 + 2, y0 + 2); ctx.lineTo(x0 + w - 2, y0 + h - 2); ctx.moveTo(x0 + w - 2, y0 + 2); ctx.lineTo(x0 + 2, y0 + h - 2); ctx.stroke(); }
+      hh.push({ key, x, y, r: Math.max(w, h) / 2 + 1 });
+    };
+    // базовые модули
+    const bds = baseModsOf(type, tier, cls); (f.bm || []).forEach((m: any, i: number) => { const b = bds[i]; if (!b) return; const w = Math.max(11, b.sy * R), h = Math.max(11, b.sx * R); box('bm:' + i, X(b.y), Y(b.x), w, h, m.id, BASE_ABBR[m.id] || '?', Math.max(0, m.hp) / mx, true, m.hp <= 0); });
+    // корпусные модули (К) — квадраты
+    const n = (f.im || []).length; (f.im || []).forEach((m: any, i: number) => { if (!m) return; const [px, py] = slotPos(type, tier, cls, i, n); const sz = Math.max(12, size * 0.075); box('im:' + i, X(py), Y(px), sz, sz, m.id, info ? 'К' : ABBR[m.id] || 'К', Math.max(0, m.hp) / mx, m.on, m.hp <= 0); });
+    // оружие (О) — круги и секторы обстрела
+    const mts = mountsOf(type, tier, cls);
+    mts.forEach((mt, i) => {
+      const m = (f.hp || [])[i]; const px = X(mt.y), py = Y(mt.x), r = mt.fl ? size * 0.048 : mt.big ? size * 0.04 : size * 0.03;
+      if (info) { if (!arcFull(mt)) { const Ln = R * 1.15; ctx.strokeStyle = '#ffb020'; ctx.lineWidth = 1.5; ctx.beginPath(); for (const s of [-1, 1]) { const a = mt.dir + s * mt.half; ctx.moveTo(px, py); ctx.lineTo(px + Math.sin(a) * Ln, py - Math.cos(a) * Ln); } ctx.stroke(); ctx.strokeStyle = 'rgba(255,176,32,0.35)'; ctx.beginPath(); ctx.arc(px, py, r * 2.6, -Math.PI / 2 + mt.dir - mt.half, -Math.PI / 2 + mt.dir + mt.half); ctx.stroke(); } else { ctx.strokeStyle = 'rgba(255,176,32,0.5)'; ctx.lineWidth = 1.2; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(px, py, r * 1.9, 0, 6.283); ctx.stroke(); ctx.setLineDash([]); } }
+      else if (gc.showArcs && !arcFull(mt)) { ctx.strokeStyle = 'rgba(255,176,32,0.55)'; ctx.lineWidth = 1; ctx.beginPath(); for (const s of [-1, 1]) { const a = mt.dir + s * mt.half; ctx.moveTo(px, py); ctx.lineTo(px + Math.sin(a) * R * 0.7, py - Math.cos(a) * R * 0.7); } ctx.stroke(); }
+      const key = 'hp:' + i; const pct = m ? Math.max(0, m.hp) / mx : 0, col = m ? stateCol(pct, m.on, m.hp <= 0) : 'rgba(120,170,230,0.45)', selected = sel === key;
+      ctx.beginPath(); ctx.arc(px, py, r, 0, 6.283); ctx.fillStyle = m ? col + '22' : 'rgba(20,40,70,0.4)'; ctx.fill(); ctx.strokeStyle = selected ? '#fff' : col; ctx.lineWidth = selected ? 2.4 : mt.fl ? 2 : 1.5; ctx.stroke();
+      if (m) { const im = iconImg(m.id); if (im) { ctx.globalAlpha = m.on ? 1 : 0.45; ctx.drawImage(im, px - r * 0.75, py - r * 0.75, r * 1.5, r * 1.5); ctx.globalAlpha = 1; } else { ctx.fillStyle = col; ctx.font = `bold ${Math.max(7, r * 1.2)}px ui-monospace,monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('О', px, py + 0.5); } if (m.hp <= 0) { ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.beginPath(); ctx.moveTo(px - r * 0.6, py - r * 0.6); ctx.lineTo(px + r * 0.6, py + r * 0.6); ctx.moveTo(px + r * 0.6, py - r * 0.6); ctx.lineTo(px - r * 0.6, py + r * 0.6); ctx.stroke(); } hh.push({ key, x: px, y: py, r: r + 2 }); }
+    });
+    hits.current = hh;
   });
-  if (!f) return null; const zd = f.zd || { eng: 1, nav: 1, hold: 1 }; const mx = modMaxHp(f.tier); const pc = (v: number) => Math.round(v * 100);
-  // единая полоса: корпусные модули + зоны корпуса (двигатели, навигация, трюм)
-  const segs: { l: string; t: string; c: string; dim?: boolean }[] = [];
-  f.im.forEach((m: any) => { if (m) segs.push({ l: ABBR[m.id] || m.id.slice(0, 3).toUpperCase(), t: `${MODS[m.id].name}: ${pc(Math.max(0, m.hp) / mx)}%${m.on ? '' : ' (выкл.)'}`, c: hpCol(Math.max(0, m.hp) / mx, m.hp > 0), dim: !m.on }); });
-  segs.push({ l: 'ДВГ', t: `Двигатели ${pc(zd.eng)}%`, c: hpCol(zd.eng) }, { l: 'НАВ', t: `Навигация ${pc(zd.nav)}%`, c: hpCol(zd.nav) }, { l: 'ТРМ', t: `Трюм ${pc(zd.hold)}%`, c: hpCol(zd.hold) });
-  const all = [...f.hp, ...f.im].filter(Boolean) as any[]; const total = all.length, live = all.filter(m => m.hp > 0).length;
+  if (!f) return null;
+  const click = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!onSel) return; const r = e.currentTarget.getBoundingClientRect(), k = size / r.width, mx = (e.clientX - r.left) * k, my = (e.clientY - r.top) * k; let best: Hit | null = null, bd = 1e9;
+    for (const h of hits.current) { const d = Math.hypot(h.x - mx, h.y - my); if (d <= h.r + 3 && d < bd) { bd = d; best = h; } }
+    onSel(best ? best.key : '');
+  };
+  return <canvas ref={cv} width={size * dpr} height={size * dpr} onClick={click} style={{ width: size, height: size, cursor: onSel ? 'pointer' : 'default' }} className="shrink-0 rounded" />;
+}
+
+/** Карточка выбранного модуля: состояние, характеристики с учётом износа, переключатель питания */
+export function ModuleDetail({ gc, k, compact }: { gc: GameClient; k: ModKey; compact?: boolean }) {
+  const f = gc.full?.ship; if (!f) return null; const mod = listModules(gc).find(m => m.key === k);
+  if (!mod) return <div className="text-[11px] text-slate-500">Нажмите на модуль на схеме, чтобы увидеть его состояние.</div>;
+  const d = MODS[mod.id], pct = Math.round(mod.pct * 100), col = stateCol(mod.pct, mod.on, mod.broken); const rows: [string, string][] = [];
+  const cond = Math.max(0, Math.min(1, mod.pct));
+  if (mod.kind === 'bm') {
+    const eff: Record<string, string> = { reactor: `выработка энергии ${pct}%`, engine: `тяга двигателя ${pct}%`, tank: `ёмкость топлива ${pct}%`, hold: `грузоподъёмность ${pct}%`, battery: `запас энергии ${pct}%` };
+    rows.push(['Эффект', eff[mod.id] || `${pct}%`]); if (mod.id === 'reactor') rows.push(['⚠', mod.broken ? 'разрушен' : '0% = взрыв корабля']); if (mod.id === 'tank') rows.push(['⚠', '0% = утечка всего топлива']);
+  } else if (d) {
+    if (d.cat === 'weapon') { const cd = d.cd || 1; rows.push(['Скорострельность', `${(cond / cd).toFixed(2)} /с (−${100 - pct}% от износа)`]); rows.push(['Урон', String(d.dmg)]); const mt = mountsOf(f.type, f.tier, f.cls || 'mixed')[mod.i]; if (mt) rows.push(['Сектор', arcText(mt)]); }
+    else if (d.cat === 'tool') rows.push(['Производительность', `${pct}%`]);
+    else { const eff: Record<string, string> = { shieldgen: `ёмкость щита ${pct}%`, battery: `ёмкость батареи ${pct}%`, plate: `броня ${pct}%`, pvo: `скорострельность ПВО ${pct}%` }; if (eff[mod.id]) rows.push(['Эффект', eff[mod.id]]); }
+    rows.push(['Уровень', String(mod.mod.lvl)]);
+  }
+  return <div className="text-[11px] leading-4 border rounded p-1.5 bg-slate-950/60" style={{ borderColor: col + '99' }}>
+    <div className="flex items-center justify-between gap-2"><b style={{ color: col }}>{mod.name}</b><span className="text-slate-300">{mod.broken ? 'ВЫВЕДЕН ИЗ СТРОЯ' : mod.kind !== 'bm' && !mod.on ? 'выключен' : `${pct}%`}</span></div>
+    <div className="h-1.5 bg-slate-800 rounded overflow-hidden my-1"><div className="h-full" style={{ width: `${pct}%`, background: col }} /></div>
+    {rows.map(([a, b]) => <div key={a} className="flex justify-between gap-2"><span className="text-slate-500">{a}</span><span className="text-slate-200 text-right">{b}</span></div>)}
+    {!compact && <div className="text-slate-500 mt-1">{mod.kind === 'bm' ? BASE_DESC[mod.id] : d?.desc}</div>}
+    {mod.kind !== 'bm' && !mod.broken && <button onClick={() => gc.cmd('mod', { i: mod.allIdx })} className={`mt-1 px-2 py-0.5 rounded border ${mod.on ? 'border-emerald-600 text-emerald-200' : 'border-slate-600 text-slate-400'} hover:bg-slate-800`}>{mod.on ? 'ВКЛ — выключить' : 'ВЫКЛ — включить'}</button>}
+  </div>;
+}
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\components\ShipStatus.tsx ===
+// Единая сворачиваемая панель корабля (слева внизу): схема корабля с модулями (клик — выбрать модуль), показатели, полоса систем, SOS.
+// Объединяет прежние две панели: красивый контур корабля + сворачиваемость и подробности.
+import { useState } from 'react';
+import type { GameClient } from '@/client/gc';
+import { MODS, modMaxHp, LASER_MODES, LASER_COL, AMMO_NAMES } from '@/game/data';
+import { ShipSchematic, ModuleDetail, listModules, stateCol, ABBR } from './ShipSchematic';
+import { BASE_ABBR } from '@/game/basemods';
+export { ABBR };
+const Bar = ({ label, v, max, c, warn }: { label: string; v: number; max: number; c: string; warn?: boolean }) => <div className="flex items-center gap-1"><div className="w-12 text-[10px] text-slate-400">{label}</div><div className="flex-1 h-2 bg-slate-900/80 border border-slate-700 rounded-sm overflow-hidden"><div className={`h-full ${warn ? 'animate-pulse' : ''}`} style={{ width: `${Math.max(0, Math.min(100, (v / (max || 1)) * 100))}%`, background: c }} /></div><div className="w-9 text-[10px] text-slate-300 text-right">{Math.round((v / (max || 1)) * 100)}%</div></div>;
+export function ShipStatus({ gc, open, toggle }: { gc: GameClient; open: boolean; toggle: () => void }) {
+  const [sel, setSel] = useState(''); const f = gc.full?.ship; if (!f || !gc.me) return null; const st = f.st, zd = f.zd || { eng: 1, nav: 1, hold: 1 }; const mods = listModules(gc); const pc = (v: number) => Math.round(v * 100);
+  const live = mods.filter(m => !m.broken).length, total = mods.length; const worst = mods.reduce((a, m) => Math.min(a, m.pct), 1);
+  const fuelPct = gc.me.fuel / (st.fuelMax || 1), ammoSel = f.ammoSel || 0, lz = (f.hp || []).find((m: any) => m && MODS[m.id]?.fam === 'laser');
+  const segs = mods.map(m => ({ l: m.kind === 'bm' ? BASE_ABBR[m.id] || '?' : ABBR[m.id] || (m.kind === 'hp' ? 'О' : 'К'), t: `${m.name}: ${pc(m.pct)}%${m.kind !== 'bm' && !m.on ? ' (выкл.)' : ''}`, c: stateCol(m.pct, m.on, m.broken), dim: m.kind !== 'bm' && !m.on, k: m.key }));
+  segs.push({ l: 'НАВ', t: `Навигация ${pc(zd.nav)}%`, c: stateCol(zd.nav), dim: false, k: 'nav' });
   return (
-    <div className="absolute left-2 bottom-3 w-[286px] bg-slate-950/80 border border-cyan-900/70 rounded text-[11px] z-10" onMouseDown={e => e.stopPropagation()}>
-      <button onClick={toggle} className="w-full flex justify-between items-center px-2 py-1 text-cyan-200 font-semibold hover:bg-cyan-900/30"><span>🛠 Состояние корабля</span><span className="text-slate-400 font-normal">J {open ? '▾' : '▸'}</span></button>
-      {open && <div className="px-2 pb-2">
-        <div className="flex gap-2"><canvas ref={cv} width={W} height={H} className="shrink-0 rounded bg-slate-950/60 border border-slate-800" />
-          <div className="flex-1 min-w-0 text-[10px] leading-4 text-slate-300 space-y-0.5">
-            <div className="text-slate-500">Корпус · {pc(gc.me.hull / (f.st.hullMax || 1))}%</div>
-            <div className="text-slate-500">Щит · {pc(gc.me.shield / (f.st.shieldMax || 1))}%</div>
-            <div className="text-slate-500">Модулей в строю · {live}/{total}</div>
-            {f.st.crewReq > 1 || f.st.crewMul < 0.999 ? <div className={f.st.crewMul < 0.999 ? 'text-rose-300' : 'text-emerald-300'}>👥 Экипаж {f.st.crewHave}/{f.st.crewReq}{f.st.crewMul < 0.999 ? ` · все параметры −${Math.round((1 - f.st.crewMul) * 100)}%` : ''}</div> : null}
-          </div></div>
-        <div className="mt-1.5 text-slate-500 text-[10px]">Состояние систем (одной полосой)</div>
-        <div className="flex gap-px h-4 rounded overflow-hidden font-mono text-[9px] leading-4 text-center">
-          {segs.map((g, i) => <div key={i} title={g.t} className="flex-1 min-w-0 truncate text-slate-950 font-bold" style={{ background: g.c, opacity: g.dim ? 0.45 : 1 }}>{g.l}</div>)}
+    <div className="absolute left-2 bottom-3 w-[300px] bg-slate-950/70 border border-cyan-900/70 rounded text-[11px] z-10 backdrop-blur-[1px]" onMouseDown={e => e.stopPropagation()}>
+      <button onClick={toggle} className="w-full flex justify-between items-center px-2 py-1 text-cyan-200 font-semibold hover:bg-cyan-900/30"><span>🛠 Корабль{worst < 0.34 ? <span className="ml-1 text-rose-400 animate-pulse">⚠</span> : null}{fuelPct < 0.15 ? <span className="ml-1 text-amber-300">⛽</span> : null}</span><span className="text-slate-400 font-normal">J {open ? '▾' : '▸'}</span></button>
+      {open && <div className="px-2 pb-2 space-y-1.5">
+        <div className="flex gap-2">
+          <ShipSchematic gc={gc} size={150} mode="flight" sel={sel} onSel={setSel} />
+          <div className="flex-1 min-w-0 space-y-1 pt-0.5">
+            <Bar label="Корпус" v={gc.me.hull} max={st.hullMax} c="#e5484d" /><Bar label="Щит" v={gc.me.shield} max={st.shieldMax} c="#38bdf8" /><Bar label="Энергия" v={gc.me.energy} max={st.energyMax} c="#facc15" /><Bar label="Топливо" v={gc.me.fuel} max={st.fuelMax} c={fuelPct < 0.15 ? '#f97316' : '#4ade80'} warn={fuelPct < 0.15} />
+            <div className="text-[10px] text-slate-400">В строю {live}/{total} · тяга {pc(zd.eng)}%</div>
+            {st.crewReq > 1 || st.crewMul < 0.999 ? <div className={`text-[10px] ${st.crewMul < 0.999 ? 'text-rose-300' : 'text-emerald-300'}`}>👥 {st.crewHave}/{st.crewReq}{st.crewMul < 0.999 ? ` · −${Math.round((1 - st.crewMul) * 100)}%` : ''}</div> : null}
+            <button onClick={() => gc.cmd('sos')} disabled={!!f.sos} className={`w-full px-1 py-0.5 rounded border text-[10px] ${f.sos ? 'border-amber-600 text-amber-300 animate-pulse' : 'border-rose-700 text-rose-200 hover:bg-rose-900/40'}`}>{f.sos ? '🆘 сигнал идёт…' : '🆘 SOS (P)'}</button>
+          </div>
         </div>
-        <div className="text-[10px] text-slate-500 mt-0.5">● оружие: зелёный → красный по ХП, ✕ — выведено из строя. Попадание в корму ломает двигатели, в нос — навигацию, в центр — трюм (груз теряется).</div>
+        <div className="flex gap-px h-4 rounded overflow-hidden font-mono text-[9px] leading-4 text-center">{segs.map((g, i) => <div key={i} title={g.t} onClick={() => setSel(g.k)} className="flex-1 min-w-0 truncate text-slate-950 font-bold cursor-pointer" style={{ background: g.c, opacity: g.dim ? 0.45 : 1 }}>{g.l}</div>)}</div>
+        <ModuleDetail gc={gc} k={sel} compact />
+        {(f.hp || []).some((m: any) => m && MODS[m.id]?.ammo) && <div className="text-[10px] text-slate-300">C · боеприпасы: {AMMO_NAMES[ammoSel]}{ammoSel === 1 ? ' ' + (f.ammo?.he ?? 0) : ammoSel === 2 ? ' ' + (f.ammo?.ap ?? 0) : ''}</div>}
+        {lz && <div className="text-[10px]" style={{ color: LASER_COL[lz.mode || 0] }}>Z · лазер: {LASER_MODES[lz.mode || 0].split(':')[0]}</div>}
+        <div className="text-[10px] text-slate-500 leading-3">Цвет рамки и значка = состояние модуля (−1% состояния = −1% характеристики). Реактор 0% — взрыв, топливный отсек 0% — утечка топлива.</div>
       </div>}
     </div>
   );
 }
+void modMaxHp;
 
 
 === C:\Users\DSIML\Desktop\ships3\src\components\Team.tsx ===
@@ -2445,6 +2510,44 @@ export function TeamPanel({ gc, open, toggle }: { gc: GameClient; open: boolean;
     </div>
   );
 }
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\game\basemods.ts ===
+// Базовые модули корабля (идут в комплекте с корпусом): реактор, двигатели (по числу сопел), топливный отсек, опционально — хранилище и батарея.
+// Положение берётся из чертежа редактора (Raw.base), а если его нет — рассчитывается по умолчанию. Всё в долях радиуса: x вперёд, y вправо.
+// Те же координаты используются для «рентгена»: снаряд летит сквозь корпус и бьёт модули, лежащие на его пути.
+import { minerLayout, flagshipLayout, BaseDef } from './ships';
+import { hullSlotPos } from './models';
+import type { ShipType, ShipCls } from './data';
+export type { BaseDef };
+export const BASE_RU: Record<string, string> = { reactor: 'Реактор', engine: 'Двигатель', tank: 'Топливный отсек', hold: 'Хранилище', battery: 'Батарея' };
+export const BASE_ABBR: Record<string, string> = { reactor: 'РЕА', engine: 'ДВГ', tank: 'ТОП', hold: 'ХРН', battery: 'АКК' };
+export const BASE_DESC: Record<string, string> = {
+  reactor: 'Источник энергии. Состояние = выработка энергии. 0% — реактор взрывается и корабль гибнет.',
+  engine: 'Тяга корабля = среднее состояние всех двигателей (сопел). Все сломаны — лететь нечем.',
+  tank: 'Топливный отсек. Состояние = ёмкость бака. Излишки топлива вытекают; 0% — всё топливо вытекает.',
+  hold: 'Грузовое хранилище. Состояние = грузоподъёмность.',
+  battery: 'Встроенная батарея. Состояние = запас энергии.',
+};
+const cache = new Map<string, BaseDef[]>();
+export function baseModsOf(type: ShipType, tier: number, cls: ShipCls): BaseDef[] {
+  const key = type + tier + cls; const c = cache.get(key); if (c) return c;
+  const L = type === 'flagship' ? flagshipLayout() : type === 'miner' ? minerLayout(cls, tier) : null;
+  const engs = L ? L.engines : [{ x: -0.8, y: 0.28, w: 0.2 }, { x: -0.8, y: -0.28, w: 0.2 }];
+  let out: BaseDef[] = L?.base ? L.base.map(b => ({ ...b })) : [];
+  const has = (k: string) => out.some(b => b.k === k);
+  if (!has('engine')) for (const e of engs) out.push({ k: 'engine', x: e.x + 0.08, y: e.y, sx: 0.15, sy: Math.max(0.1, Math.min(0.3, e.w)) });
+  if (!has('reactor')) out.push({ k: 'reactor', x: -0.15, y: 0, sx: 0.2, sy: 0.2 });
+  if (!has('tank')) out.push({ k: 'tank', x: 0.12, y: 0, sx: 0.18, sy: 0.2 });
+  out = out.filter(b => b.k in BASE_RU); cache.set(key, out); return out;
+}
+/** Положение корпусного модуля i из n: из чертежа редактора (hslots), иначе стандартная раскладка в два ряда */
+export function slotPos(type: ShipType, tier: number, cls: ShipCls, i: number, n: number): [number, number] {
+  const L = type === 'flagship' ? flagshipLayout() : type === 'miner' ? minerLayout(cls, tier) : null;
+  if (L?.hslots && L.hslots[i]) return L.hslots[i];
+  return hullSlotPos(i, n);
+}
+export const clearBaseCache = () => cache.clear();
 
 
 === C:\Users\DSIML\Desktop\ships3\src\game\data.ts ===
@@ -2523,6 +2626,8 @@ export const HULL_MUL: Record<DType, number> = { laser: 0.7, kinetic: 1.25, expl
 export const DT_RU: Record<DType, string> = { laser: 'лазер', kinetic: 'пули', explosive: 'взрыв', plasma: 'плазма' };
 export interface ModDef { id: string; name: string; slot: 'hp' | 'hg' | 'fl' | 'int'; cat: 'weapon' | 'tool' | 'sys'; price: number; desc: string; dmg?: number; cd?: number; spd?: number; range?: number; en?: number; dt?: DType; homing?: number; spread?: number; v?: number; special?: boolean; yl?: number; recoil?: number; big?: boolean; mass?: number; heat?: number; pen?: number; fam?: string; vars?: boolean; ammo?: boolean; legacy?: boolean }
 /** Скорострельность (выстрелов в секунду) — вычисляется из перезарядки; редактор может задавать rof напрямую через registerModDef */
+/** Все снаряды и лучи летят на 30% дальше табличной дальности */
+export const RANGE_MUL = 1.3;
 export const modRof = (d: ModDef) => (d.cd ? 1 / d.cd : 0);
 /** Импорт/правка параметров модуля из кода или редактора: отдача, скорострельность, урон, масса… */
 export function registerModDef(patch: Partial<ModDef> & { id: string; rof?: number }) { const cur = MODS[patch.id]; const { rof, ...rest } = patch; const nd = { ...(cur || { name: patch.id, slot: 'hp', cat: 'weapon', price: 100, desc: '' }), ...rest } as ModDef; if (rof && rof > 0) nd.cd = 1 / rof; MODS[nd.id] = nd; return nd; }
@@ -2565,11 +2670,11 @@ add({ id: 'w_wave', name: 'Волновая пушка', fam: 'wave', slot: 'hp'
 add({ id: 'h_wave', name: 'Большая волновая пушка', fam: 'wave', slot: 'hg', big: true, cat: 'weapon', price: 7500, desc: 'ЭМИ-импульс на большую дистанцию: отключение на 7 с.', dmg: 10, cd: 4, spd: 1800, range: 1600, en: 50, dt: 'laser', pen: 0, v: 7 });
 add({ id: 'f_wave', name: 'Флагманская волновая пушка', fam: 'wave', slot: 'fl', big: true, cat: 'weapon', price: 70000, desc: 'Парализует электронику цели на 12 с.', dmg: 40, cd: 5, spd: 3200, range: 4000, en: 180, dt: 'laser', mass: 60, pen: 0, v: 12 });
 // --- бур (ближний — дробилка, дальний — лазер)
-add({ id: 't_drill', name: 'Бур (ближний, дробилка)', fam: 'drill', slot: 'hp', cat: 'tool', price: 280, desc: 'Дёшев и экономичен. Добыча только вплотную (до 120), зато 100% ресурсов.', range: 120, v: 7, en: 3, yl: 1 });
+add({ id: 't_drill', name: 'Бур (ближний, дробилка)', fam: 'drill', slot: 'hp', cat: 'tool', price: 280, desc: 'Дёшев и экономичен. Добыча только вплотную (до 55), зато 100% ресурсов.', range: 55, v: 7, en: 3, yl: 1 });
 add({ id: 't_mlaser', name: 'Бур (дальний, лазер)', fam: 'drill', slot: 'hp', cat: 'tool', price: 520, desc: 'Дальняя добыча (до 420), но теряется 30% ресурсов и тратит больше энергии.', range: 420, v: 3.4, en: 9, yl: 0.7 });
-add({ id: 'h_drill', name: 'Большой бур (дробилка)', fam: 'drill', slot: 'hg', big: true, cat: 'tool', price: 4200, desc: 'Колоссальная скорость добычи вплотную (до 190), 100% ресурсов.', range: 190, v: 24, en: 12, yl: 1 });
+add({ id: 'h_drill', name: 'Большой бур (дробилка)', fam: 'drill', slot: 'hg', big: true, cat: 'tool', price: 4200, desc: 'Колоссальная скорость добычи вплотную (до 85), 100% ресурсов.', range: 85, v: 24, en: 12, yl: 1 });
 add({ id: 'h_mlaser', name: 'Большой бур (лазер)', fam: 'drill', slot: 'hg', big: true, cat: 'tool', price: 4800, desc: 'Мощный дальний лазер (до 900), теряется 30% руды.', range: 900, v: 15, en: 26, yl: 0.7 });
-add({ id: 'f_drill', name: 'Флагманский бур (дробилка)', fam: 'drill', slot: 'fl', big: true, cat: 'tool', price: 70000, desc: 'Промышленная добыча: огромная скорость, дальность 320, 100% руды.', range: 320, v: 90, en: 30, yl: 1, mass: 60 });
+add({ id: 'f_drill', name: 'Флагманский бур (дробилка)', fam: 'drill', slot: 'fl', big: true, cat: 'tool', price: 70000, desc: 'Промышленная добыча: огромная скорость, дальность 150, 100% руды.', range: 150, v: 90, en: 30, yl: 1, mass: 60 });
 add({ id: 'f_mlaser', name: 'Флагманский бур (лазер)', fam: 'drill', slot: 'fl', big: true, cat: 'tool', price: 72000, desc: 'Добыча на дистанции 1400, теряется лишь 15% руды.', range: 1400, v: 55, en: 55, yl: 0.85, mass: 65 });
 // --- абордажный крюк
 add({ id: 't_grapple', name: 'Абордажный крюк', fam: 'hook', slot: 'hp', cat: 'tool', price: 600, desc: 'Цепляет корабли и глыбы. R — притянуть и абордировать автоматически. Несколько крюков усиливают тягу.', range: 650, v: 1, en: 2 });
@@ -2585,7 +2690,7 @@ add({ id: 'horizon', name: 'Щит горизонта событий', slot: 'in
 const legacy = (d: any) => { MODS[d.id] = { ...d, legacy: true } as ModDef; };
 legacy({ id: 'w_plasma', name: 'Плазмомёт', slot: 'hp', cat: 'weapon', price: 700, desc: '', dmg: 45, cd: 0.8, spd: 640, range: 780, en: 10, dt: 'plasma', recoil: 8, mass: 4, pen: 0.4 });
 legacy({ id: 't_scanner', name: 'Сканер', slot: 'hp', cat: 'tool', price: 350, desc: '', range: 800, v: 1, en: 3 });
-for (const [id, v] of [['solar', 3.5], ['reactor', 16], ['engine', 0.12], ['tank', 50], ['hold', 12], ['radshield', 2], ['armL', 0.22], ['armK', 0.22], ['armE', 0.22], ['repair', 1], ['jumpdrive', 0.1]] as [string, number][]) legacy({ id, name: id, slot: 'int', cat: 'sys', price: 200, desc: '', v });
+for (const [id, v] of [['solar', 3.5], ['reactor', 16], ['engine', 0.12], ['tank', 50], ['hold', 12], ['radshield', 2], ['armL', 0.22], ['armK', 0.22], ['armE', 0.22], ['repair', 1], ['jumpdrive', 0.1]] as [string, number][]) legacy({ id, name: ({ reactor: 'Реактор', engine: 'Двигатель', tank: 'Топливный отсек', hold: 'Хранилище', solar: 'Солнечная батарея' } as Record<string, string>)[id] || id, slot: 'int', cat: 'sys', price: 200, desc: '', v });
 /** Конвертация старых модулей: null — модуль убран из игры */
 export const LEGACY_MAP: Record<string, string | null> = { w_plasma: 'w_pulse', t_scanner: null, solar: null, reactor: null, engine: null, tank: null, hold: null, radshield: null, armL: null, armK: null, armE: null, repair: null, jumpdrive: null };
 export const isLegacy = (id: string) => !!MODS[id]?.legacy;
@@ -2757,7 +2862,8 @@ import { Room, T_FLOOR, T_DOOR, roomSolid } from './interior';
 export type FKind = 'radar' | 'mod';
 /** src: hp — оружие/инструмент (индекс в hpm), im — корпусной модуль (индекс в im), part — деталь корабля (rc/en/nv) */
 export interface FObj { k: FKind; x: number; y: number; src: 'hp' | 'im' | 'part' | ''; i: number; id: string; tx: number; ty: number; soft?: boolean }
-export interface Furniture { objs: FObj[]; blocked: Set<number> }
+/** boxes — физические границы предметов (меньше плитки: между двумя модулями рядом или по диагонали можно протиснуться) */
+export interface Furniture { objs: FObj[]; blocked: Set<number>; boxes: { x: number; y: number; h: number }[] }
 const cache = new Map<string, Furniture>();
 const walkable = (r: Room, x: number, y: number) => { if (x < 0 || y < 0 || x >= r.w || y >= r.h) return false; const v = r.t[y * r.w + x]; return v === T_FLOOR || v === T_DOOR; };
 /** Все проходимые плитки по-прежнему связаны между собой, если заблокировать плитку b */
@@ -2790,8 +2896,8 @@ export function furnish(room: Room, hp: (string | null)[], im: (string | null)[]
   const byFar = () => wallish().sort((a, b) => dHelm(b) - dHelm(a)), byNear = () => wallish().sort((a, b) => dHelm(a) - dHelm(b));
   tryPlace('mod', byNear(), 'part', 2, 'nv'); tryPlace('mod', byFar(), 'part', 0, 'rc'); tryPlace('mod', byFar(), 'part', 1, 'en');
   const pending: [FObj['src'], number, string][] = [];
-  im.forEach((id, i) => { if (id && !tryPlace('mod', byFar().concat(cands), 'im', i, id)) pending.push(['im', i, id]); });
-  hp.forEach((id, i) => { if (id && out.length < 22 && !tryPlace('mod', byNear().concat(cands), 'hp', i, id)) pending.push(['hp', i, id]); });
+  im.forEach((id, i) => { if (id && id !== 'plate' && !tryPlace('mod', byFar().concat(cands), 'im', i, id)) pending.push(['im', i, id]); });
+  void hp; // оружие и бронепластины на палубе не расставляются — они видны только на схеме корабля
   // тесные отсеки: остальные модули вешаем на стены «мягко» — их видно, но они не мешают проходу
   if (pending.length) {
     const used = new Set(out.map(o => o.ty * room.w + o.tx)); const soft: Cand[] = [];
@@ -2802,12 +2908,13 @@ export function furnish(room: Room, hp: (string | null)[], im: (string | null)[]
     soft.sort((a, b) => dHelm(a) - dHelm(b));
     for (const [src, i, id] of pending) { const q = soft.shift(); if (!q) break; out.push({ k: 'mod', x: q.x + 0.5 + q.ox, y: q.y + 0.5 + q.oy, src, i, id, tx: q.x, ty: q.y, soft: true }); }
   }
-  const f = { objs: out, blocked }; cache.set(key, f); return f;
+  const f: Furniture = { objs: out, blocked, boxes: out.filter(o => !o.soft).map(o => ({ x: o.x, y: o.y, h: 0.17 })) }; cache.set(key, f); return f;
 }
-/** Движение с коллизиями, учитывающее мебель (занятые плитки) */
-export function moveFurn(r: Room, blocked: Set<number>, x: number, y: number, dx: number, dy: number): [number, number] {
-  const q = 0.28; const solid = (px: number, py: number) => roomSolid(r, px, py) || blocked.has(Math.floor(py) * r.w + Math.floor(px));
-  const hit = (px: number, py: number) => solid(px - q, py - q) || solid(px + q, py - q) || solid(px - q, py + q) || solid(px + q, py + q);
+/** Движение с коллизиями, учитывающее мебель: у предметов маленький хитбокс, чтобы между модулями можно было пройти */
+export function moveFurn(r: Room, f: Furniture, x: number, y: number, dx: number, dy: number): [number, number] {
+  const q = 0.28; const wall = (px: number, py: number) => roomSolid(r, px - q, py - q) || roomSolid(r, px + q, py - q) || roomSolid(r, px - q, py + q) || roomSolid(r, px + q, py + q);
+  const furn = (px: number, py: number) => f.boxes.some(b => Math.abs(px - b.x) < q + b.h && Math.abs(py - b.y) < q + b.h);
+  const stuck = furn(x, y); const hit = (px: number, py: number) => wall(px, py) || (!stuck && furn(px, py));
   if (!hit(x + dx, y)) x += dx; if (!hit(x, y + dy)) y += dy; return [x, y];
 }
 
@@ -3242,11 +3349,14 @@ export function zoneAt(lx: number): Zone { return lx < -0.5 ? 'eng' : lx > 0.55 
 export const ZONE_RU: Record<Zone, string> = { eng: 'двигатели', nav: 'навигация', hold: 'трюм', core: 'корпус' };
 
 // ---------- импорт из редактора (Ship Forge) ----------
-const toRaw = (o: any): Raw => ({ hull: o.hull || [], core: o.core || [], win: o.win || [], small: o.small || [], huge: o.huge || [], eng: o.engines || o.eng || [], fl: o.fl || [], ...(o.emb ? { emb: o.emb } : {}) });
+/** Базовые модули из редактора: [{k,x,y,w,h}] или [k,x,y,w,h] (x вправо, y вперёд; w — поперёк, h — вдоль корабля) */
+const normBase = (a: any[]): [string, number, number, number, number][] => (a || []).map((b: any) => (Array.isArray(b) ? [String(b[0]), +b[1], +b[2], +b[3] || 10, +b[4] || 10] : [String(b.k || b.kind), +b.x, +b.y, +(b.w ?? b.sx ?? 10), +(b.h ?? b.sy ?? 10)]) as [string, number, number, number, number]);
+const normHs = (a: any[]): [number, number][] => (a || []).map((q: any) => (Array.isArray(q) ? [+q[0], +q[1]] : [+q.x, +q.y]) as [number, number]);
+const toRaw = (o: any): Raw => ({ hull: o.hull || [], core: o.core || [], win: o.win || [], small: o.small || [], huge: o.huge || [], eng: o.engines || o.eng || [], fl: o.fl || [], ...(o.emb ? { emb: o.emb } : {}), ...(o.base ? { base: normBase(o.base) } : {}), ...(o.hs || o.hslots ? { hs: normHs(o.hs || o.hslots) } : {}) });
 function fromDoc(d: any): { key: string; raw: Raw; ov: Record<string, number> } | null {
   if (!d || d.obj && d.obj !== 'ship') return null; const shapes: any[] = d.shapes || []; const by = (k: string) => shapes.filter(s => s.kind === k).map(s => s.pts.map((p: number[]) => [p[0], p[1]]));
   const mt: any[] = d.mounts || []; const m = (f: (a: any) => boolean) => mt.filter(f).map(a => [a.x, a.y, a.dir || 0, a.half ?? 180]);
-  const raw: Raw = { hull: by('hull'), core: by('core'), win: by('win'), small: m(a => !a.big && !a.fl) as any, huge: m(a => a.big && !a.fl) as any, fl: m(a => !!a.fl) as any, eng: (d.engines || []).map((e: any) => [e.x, e.y, e.w]) };
+  const raw: Raw = { hull: by('hull'), core: by('core'), win: by('win'), small: m(a => !a.big && !a.fl) as any, huge: m(a => a.big && !a.fl) as any, fl: m(a => !!a.fl) as any, eng: (d.engines || []).map((e: any) => [e.x, e.y, e.w]), ...(d.base || d.baseMods ? { base: normBase(d.base || d.baseMods) } : {}), ...(d.hslots || d.hs ? { hs: normHs(d.hslots || d.hs) } : {}) };
   const key = d.key || (d.klass === 'flagship' ? 'flagship' : (d.cls || 'mixed') + (d.tier || 1)); return { key, raw, ov: d.overrides || {} };
 }
 /** Импортирует одну или несколько моделей. Принимает: проект редактора {ships:[…]}, экспорт «full»/«game» JSON, ShipDoc, массив. Возвращает список применённых ключей. */
@@ -3354,10 +3464,12 @@ export interface EngineDef { x: number; y: number; w: number }
 export interface Poly { pts: [number, number][]; kind: 'hull' | 'core' | 'win' }
 /** Место эмблемы на корпусе в долях радиуса: x вперёд, y вправо, s — сторона квадрата, rot — поворот (рад, по часовой) */
 export interface EmbPlace { x: number; y: number; s: number; rot: number }
-export interface ShipLayout { polys: Poly[]; mounts: MountDef[]; engines: EngineDef[]; nSmall: number; nBig: number; hullSlots: number; ext: number; emb: EmbPlace; emblem?: { x: number; y: number; size: number; rot: number } }
+/** Базовый модуль корабля (идёт в комплекте): k — reactor|engine|tank|hold|battery; x вперёд, y вправо (доли радиуса), sx/sy — размеры по осям */
+export interface BaseDef { k: string; x: number; y: number; sx: number; sy: number }
+export interface ShipLayout { base?: BaseDef[]; hslots?: [number, number][]; polys: Poly[]; mounts: MountDef[]; engines: EngineDef[]; nSmall: number; nBig: number; hullSlots: number; ext: number; emb: EmbPlace; emblem?: { x: number; y: number; size: number; rot: number } }
 type P = [number, number]; type M = [number, number, number, number];
 /** emb — место эмблемы на корпусе: [x вправо, y вперёд, размер, поворот°] (из редактора) */
-export interface Raw { hull: P[][]; core: P[][]; win: P[][]; small: M[]; huge: M[]; eng: [number, number, number][]; fl: M[]; emb?: number[] | null; sp?: M[] }
+export interface Raw { base?: [string, number, number, number, number][]; hs?: P[]; hull: P[][]; core: P[][]; win: P[][]; small: M[]; huge: M[]; eng: [number, number, number][]; fl: M[]; emb?: number[] | null; sp?: M[] }
 const R = (hull: P[][], core: P[][], win: P[][], small: M[], huge: M[] = [], eng: [number, number, number][] = [], fl: M[] = [], emb: number[] | null = null, sp: M[] = []): Raw => ({ hull, core, win, small, huge, eng, fl, sp, ...(emb ? { emb } : {}) });
 export const RAW: Record<string, Raw> = {
   cargo1: R([[[-32, 16], [32, 16], [15, -26], [-15, -26]]], [[[-12, 30], [12, 30], [15, -26], [-15, -26]]], [[[-9, 31], [9, 31], [9, 25], [-9, 25]]], [[-28, 13, -55, 90], [28, 13, 55, 90]]),
@@ -3407,6 +3519,8 @@ export function minerLayout(cls: ShipCls, tier: number, klass = 'miner'): ShipLa
   const engines: EngineDef[] = eng.map(e => ({ x: e[1] / ext, y: e[0] / ext, w: e[2] / ext }));
   const L: ShipLayout = { polys, mounts, engines, nSmall: r.small.length, nBig: r.huge.length + (r.fl || []).length + Math.min(1, (r.sp || []).length), hullSlots: klass === 'flagship' ? 16 + CLS_HULL0[cls] - 2 + tier - 1 : CLS_HULL0[cls] + tier - 1, ext, emb: embPlace(r, ext) };
   L.emblem = { x: L.emb.x, y: L.emb.y, size: L.emb.s, rot: L.emb.rot };
+  if (r.base && r.base.length) L.base = r.base.map(b => ({ k: String(b[0]), x: b[2] / ext, y: b[1] / ext, sx: Math.abs(b[4]) / ext, sy: Math.abs(b[3]) / ext }));
+  if (r.hs && r.hs.length) L.hslots = r.hs.map(q => [q[1] / ext, q[0] / ext] as [number, number]);
   cache.set(key, L); return L;
 }
 /** Подмена чертежа шахтёра (импорт из редактора) */
@@ -3704,11 +3818,11 @@ export function wsTransport(soft = false): Transport {
 
 === C:\Users\DSIML\Desktop\ships3\src\server\ai.ts ===
 // Боты: спавн и поведение (рейдеры, торговцы, грузовики, шахтёры, патрули, галеоны)
-import { ShipType, ShipCls, CLS_LIST, MODS, varOf, ORGS, clamp, angn, mountsOf, modScale } from '../game/data';
+import { ShipType, ShipCls, CLS_LIST, MODS, varOf, ORGS, clamp, angn, mountsOf, modScale, RANGE_MUL } from '../game/data';
 import { arcFull, inArc } from '../game/ships';
 import { hashf, astNear } from '../game/galaxy';
 import { shipRoom, roomSolid } from '../game/interior';
-import { hooks, G, Ship, SysS, Player, mkShip, nid, rnd, pick, getSys, msg, addCargo, cargoFree } from './state';
+import { hooks, G, Ship, SysS, Player, mkShip, nid, rnd, pick, getSys, msg, msgShip, addCargo, cargoFree } from './state';
 import { steer } from './sim';
 import { workerById, realMineRate, escortDock } from './crew';
 import { crewSpawns, crewCapacity } from './interiorai';
@@ -3727,7 +3841,7 @@ export function spawnBot(S: SysS, role: string, o: { type: ShipType; cls?: ShipC
   const b = mkShip({ type: o.type, cls: o.cls || (o.type === 'miner' ? pick(CLS_LIST) : 'mixed'), tier: Math.min(o.tier, o.type === 'miner' ? 5 : 6), fac: o.fac, sys: S.id, x: o.x, y: o.y, a: o.a || 0, load: 'bot', weapons: o.weapons, nw: o.nw, lvl: 1 + Math.floor(zone / 4), name: o.name });
   b.ai = mkAI(role); b.wanted = o.wanted || ''; let wr = 0, ps = 0, n = 0;
   for (const m of b.hpm) if (m && MODS[m.id].cat === 'weapon') { wr = Math.max(wr, MODS[m.id].range!); ps += MODS[m.id].spd!; n++; }
-  if (n) { b.ai.wr = wr * 0.9; b.ai.ps = ps / n; }
+  if (n) { b.ai.wr = wr * 0.9 * RANGE_MUL; b.ai.ps = ps / n; }
   addCrew(b, role === 'galleon' ? 8 : 2 + b.tier, zone); b.fuel = b.st.fuelMax; return b;
 }
 const humans = (S: SysS) => S.list.filter(s => s.human && !s.ghost);
@@ -3839,7 +3953,30 @@ function parleyAI(S: SysS, b: Ship): boolean {
   if (G.time > p.until || (ai.foe && G.time - ai.foeT < 3)) { ai.parley = null; ai.foe = t.id; ai.foeT = G.time; for (const n of t.occ) ai.hostile?.add(n); return false; }
   const ang = p.ang + (G.time - (p.until - 80)) * 0.12, d = Math.max(480, Math.hypot(b.x - t.x, b.y - t.y) > 1500 ? 480 : 520); steer(b, t.x + Math.cos(ang) * d, t.y + Math.sin(ang) * d, 0.8, 40); return true;
 }
+/** SOS: игрок подаёт сигнал — в течение минуты на него откликается случайный бот (пока просто летит к кораблю) */
+export function callSos(p: Player, s: Ship) {
+  if (s.docked || s.kind === 'rock') return msg(p, 'В доке SOS не нужен', 'w');
+  if (s.sosT) return msg(p, '📡 Сигнал уже передаётся…', 'w');
+  if (G.time < (s.sosCd || 0)) return msg(p, `📡 Повторить SOS можно через ${Math.ceil((s.sosCd || 0) - G.time)} с`, 'w');
+  s.sosT = G.time + rnd(8, 58); s.sosCd = G.time + 90; s.ver++; p.dirty = true; msgShip(s, '🆘 SOS отправлен. В течение минуты на сигнал откликнется кто-нибудь поблизости.', 'c');
+}
+function sosTick(S: SysS) {
+  for (const s of S.list) {
+    if (!s.sosT || G.time < s.sosT) continue; s.sosT = 0; s.ver++; if (s.docked) continue;
+    const skip = ['derelict', 'galleon', 'crew', 'escort', 'defender', 'guard', 'war'];
+    const pool = S.list.filter(b => b.ai && b !== s && !b.docked && !b.ghost && !b.ai.sos && !b.derelict && !skip.includes(b.ai.role));
+    let b: Ship | null = pool.length ? pick(pool) : null;
+    if (!b) {
+      const zone = G.galaxy.systems[S.id].zone; const role = pick(['pirate', 'patrol', 'trader', 'miner']); const tier = Math.max(1, Math.min(4, 1 + Math.floor(Math.random() * (1 + zone / 3)))); const a = Math.random() * 6.28, R = Math.min(S.sd.R * 0.9, 3800);
+      const type: ShipType = role === 'trader' ? 'cargo' : role === 'miner' ? 'miner' : pick(['scout', 'military'] as ShipType[]);
+      b = spawnBot(S, role, { type, tier, fac: role === 'pirate' ? 'pirate' : 'indep', x: s.x + Math.cos(a) * R, y: s.y + Math.sin(a) * R, a: a + Math.PI, weapons: role === 'pirate' ? pirateWeapons(tier) : undefined });
+    }
+    b.ai.sos = { to: s.id, until: G.time + 120 }; b.ai.pause = 0; b.ai.foe = b.ai.foe && alive(b.ai.foe, S) ? b.ai.foe : 0;
+    msgShip(s, `📡 Сигнал принят: к вам направляется «${b.name}».`, 'c');
+  }
+}
 export function aiTick(S: SysS, dt: number) {
+  sosTick(S);
   const leaders = new Map<string, Ship>(); for (const b of S.list) { const g = b.ai?.grp; if (g && !leaders.has(g)) leaders.set(g, b); }
   for (const b of S.list) {
     const ai = b.ai; if (!ai) continue; b.bin = { k: 0, ax: b.x + Math.cos(b.a) * 100, ay: b.y + Math.sin(b.a) * 100, f: 0 }; b.tool = null; (b as any).beamT = 0;
@@ -3848,6 +3985,7 @@ export function aiTick(S: SysS, dt: number) {
       if (!ai.foe && lead.ai.foe && G.time - lead.ai.foeT < 20) { ai.foe = lead.ai.foe; ai.foeT = G.time; } else if (ai.foe && !lead.ai.foe) { lead.ai.foe = ai.foe; lead.ai.foeT = G.time; }
       if ((ai.role === 'miner' || ai.role === 'trader' || ai.role === 'hauler') && lead.ai.dest && ai.lastLd !== lead.ai.dest) { ai.lastLd = lead.ai.dest; const o = ai.off || (ai.off = [rnd(-350, 350), rnd(-350, 350)]); ai.dest = { x: lead.ai.dest.x + o[0], y: lead.ai.dest.y + o[1], st: lead.ai.dest.st }; ai.astId = lead.ai.astId; ai.state = lead.ai.state === 'dock' ? 'dock' : 'go'; }
     }
+    if (ai.sos) { const tg = G.ships.get(ai.sos.to); if (!tg || tg.docked || tg.sys !== S.id || G.time > ai.sos.until) ai.sos = null; else { const dd = Math.hypot(tg.x - b.x, tg.y - b.y); if (dd < 700) ai.sos = null; else { steer(b, tg.x, tg.y, 1, 400); if (dd > 3500) b.bin.k |= 16; continue; } } }
     if (ai.parley && parleyAI(S, b)) continue;
     if (ai.role === 'derelict') { b.bin.k = 2; continue; }
     if (lead && (ai.role === 'trader' || ai.role === 'hauler' || ai.role === 'miner') && !(ai.foe && G.time - ai.foeT < 8)) { const dl = Math.hypot(lead.x - b.x, lead.y - b.y); if (dl > 1500 && ai.state !== 'mine') { const o = ai.off || (ai.off = [rnd(-350, 350), rnd(-350, 350)]); steer(b, lead.x + o[0], lead.y + o[1], 1, 300); if (dl > 4000) b.bin.k |= 16; continue; } }
@@ -4377,7 +4515,7 @@ import { hash, hashf, mulberry, genSystem } from '../game/galaxy';
 import { crewTick, addFame } from './crew';
 import { stationTax, liteOf } from './stations';
 import { legacyKind } from '../game/stbase';
-import { G, Player, Ship, Quest, msg, send, addCargo, takeCargo, cargoFree, mkShip, refreshShip, mkMod, shipValue, addRep, pick, rnd, nid, Worker } from './state';
+import { G, Player, Ship, Quest, mkBase, msg, send, addCargo, takeCargo, cargoFree, mkShip, refreshShip, mkMod, shipValue, addRep, pick, rnd, nid, Worker } from './state';
 const GOOD: Record<string, (typeof GOODS)[number]> = {}; GOODS.forEach(g => (GOOD[g.id] = g));
 const OREI: Record<string, number> = {}; ORES.forEach((o, i) => (OREI[o.id] = i));
 export function wave(sys: number, idx: number, t: number) { return 0.2 * Math.sin(t / 160 + hashf(sys, idx, 5) * 6.28) + 0.12 * Math.sin(t / 57 + hashf(sys, idx, 6) * 6.28); }
@@ -4431,11 +4569,11 @@ export function buyFuel(p: Player, qty: number) {
   qty = Math.min(qty, s.st.fuelMax - s.fuel, p.credits / price); if (qty <= 0) return; p.credits -= Math.ceil(qty * price); s.fuel += qty; p.dirty = true;
 }
 export function repairQuote(p: Player, s: Ship, h: HostInfo) {
-  let c = (s.st.hullMax - s.hull) * 0.35; const md = modMaxHp(s.tier); for (const m of [...s.hpm, ...s.im]) if (m) c += (md - m.hp) * 0.5; return Math.ceil(c * repairMul(p, h.owner));
+  let c = (s.st.hullMax - s.hull) * 0.35; const md = modMaxHp(s.tier); for (const m of [...s.hpm, ...s.im, ...s.bm]) if (m) c += (md - m.hp) * 0.5; return Math.ceil(c * repairMul(p, h.owner));
 }
 export function doRepair(p: Player) {
   const h = hostOf(p), s = G.ships.get(p.ship); if (!h || !s) return; const c = repairQuote(p, s, h); if (c <= 0) return; if (p.credits < c) return msg(p, 'Не хватает кредитов на ремонт', 'w');
-  p.credits -= c; s.hull = s.st.hullMax; s.shield = s.st.shieldMax; for (const m of [...s.hpm, ...s.im]) if (m) m.hp = modMaxHp(s.tier); refreshShip(s); p.dirty = true; msg(p, `Корабль отремонтирован (−${c} кр.)`, 'g'); addRep(p, h.owner, 0.3);
+  p.credits -= c; s.hull = s.st.hullMax; s.shield = s.st.shieldMax; for (const m of [...s.hpm, ...s.im, ...s.bm]) if (m) m.hp = modMaxHp(s.tier); s.zd = { eng: 1, nav: 1, hold: 1 }; refreshShip(s); p.dirty = true; msg(p, `Корабль отремонтирован (−${c} кр.)`, 'g'); addRep(p, h.owner, 0.3);
 }
 // ---------- Магазин / верфь
 function stationHost(p: Player) { const h = hostOf(p); return h && h.kind !== 'b' ? h : null; }
@@ -4611,7 +4749,7 @@ function applyUpgrade(s: Ship) {
   const ni: (typeof s.im[number])[] = new Array(nb.slots).fill(null); s.im.forEach((m, i) => { if (i < ni.length) ni[i] = rescale(m); });
   const oldSeats = s.seats.slice(); const newSeats: (string | null)[] = new Array(1 + nb.gunSeats + nb.pass).fill(null); const remap = (i: number) => (i <= oldSeatsGun ? i : nb.gunSeats + 1 + (i - oldSeatsGun - 1));
   oldSeats.forEach((n, i) => { const j = remap(i); if (n && j < newSeats.length) newSeats[j] = n; });
-  const was = shipName(s.type, oldT, s.cls); s.tier = to; s.hpm = nh; s.im = ni; s.seats = newSeats; s.cd = new Array(nh.length).fill(0); s.fireT = new Array(nh.length).fill(-9); if (s.name === was) s.name = shipName(s.type, to, s.cls);
+  const was = shipName(s.type, oldT, s.cls); const oldBm = s.bm; s.bm = mkBase(s.type, to, s.cls).map((m, i) => { const o = oldBm[i]; if (o && o.id === m.id) m.hp = Math.min(modMaxHp(to), (o.hp / modMaxHp(oldT)) * modMaxHp(to)); return m; }); s.tier = to; s.hpm = nh; s.im = ni; s.seats = newSeats; s.cd = new Array(nh.length).fill(0); s.fireT = new Array(nh.length).fill(-9); if (s.name === was) s.name = shipName(s.type, to, s.cls);
   refreshShip(s); s.hull = s.st.hullMax; s.shield = s.st.shieldMax; s.energy = s.st.energyMax; void ob;
   const room = shipRoom(s.type, to, s.cls);
   for (const q of G.players.values()) if (q.ship === s.id) { if (q.seat >= 0) q.seat = remap(q.seat); if (q.seat < 0 && !q.hall) { q.ix = room.spawn[0]; q.iy = room.spawn[1]; } q.dirty = true; msg(q, `✅ Модернизация завершена: «${s.name}» теперь ур. ${to}. Все бонусы уровня применены, корпус и щит восстановлены.`, 'g'); }
@@ -5040,6 +5178,7 @@ export function crewTick(s: Ship, r: Room, intr: Player[], dt: number, hurt: (p:
 
 === C:\Users\DSIML\Desktop\ships3\src\server\net.ts ===
 // Сетевой слой: команды клиентов, снапшоты, группы, PvP, чат
+import { callSos } from './ai';
 import { unmountMod, mountMod, sellStored, setVariant, upgradePart, buyAmmo, setAmmo, laserMode, setStart, orderDelivery, parley, grabParcel, findSpawnHost, deliveryQuote } from './extra';
 import { folksSnap, folksInfo, talkTo } from './folks';
 import { TYPES, ShipType, ShipCls, CLS_LIST, DIFF_DEFAULT, START_CREDITS, DOCK_RANGE, ITEM_NAME, clamp, GOODS, ORG, Diff, MODS } from '../game/data';
@@ -5165,7 +5304,8 @@ function cmd(p: Player, m: any) {
     case 'sellStored': sellStored(p, num(m.si) | 0); refreshAfter(p, 'shop'); break;
     case 'varStored': { const sm = p.storage[num(m.si) | 0]; if (sm) setVariant(sm, m.var); p.dirty = true; refreshAfter(p, 'shop'); break; }
     case 'part': upgradePart(p, String(m.key)); refreshAfter(p, 'shop'); break;
-    case 'buyAmmo': buyAmmo(p, num(m.t) | 0, num(m.qty) | 0); refreshAfter(p, 'shop'); break;
+    case 'sos': callSos(p, s); break;
+    case 'buyAmmo': buyAmmo(p, num(m.k) | 0, num(m.qty) | 0); refreshAfter(p, 'shop'); break;
     case 'ammo': setAmmo(p, m.sel === undefined ? -1 : num(m.sel) | 0); break;
     case 'lmode': laserMode(p, m.idx === undefined ? -1 : num(m.idx) | 0, m.mode === undefined ? -1 : num(m.mode) | 0); if (s.docked) refreshAfter(p, 'shop'); break;
     case 'setStart': setStart(p); refreshAfter(p, 'shop'); break;
@@ -5234,7 +5374,7 @@ function joinShip(p: Player, s: Ship, tid: number, want: number) {
 function fullSig(s: Ship, p: Player) {
   let r = `${s.id}|${s.tier}|${s.name}|${s.derelict ? 1 : 0}|${s.crew.length}|${s.seats.join(',')}|${s.folks.map(f => f.id).join('.')}|${Math.round(s.st.crewMul! * 100)}|`;
   for (const m of s.hpm) r += m ? `${m.id}${m.lvl}${m.on ? 1 : 0}${Math.round(m.hp)};` : '-;';
-  for (const m of s.im) r += m ? `${m.id}${m.lvl}${m.on ? 1 : 0}${Math.round(m.hp)};` : '-;'; r += `z${Math.round(s.zd.eng * 10)}${Math.round(s.zd.nav * 10)}${Math.round(s.zd.hold * 10)}`;
+  for (const m of s.im) r += m ? `${m.id}${m.lvl}${m.on ? 1 : 0}${Math.round(m.hp)};` : '-;'; for (const m of s.bm) r += `b${Math.round(m.hp)}`; r += `${s.sosT ? 'S' : ''}z${Math.round(s.zd.eng * 10)}${Math.round(s.zd.nav * 10)}${Math.round(s.zd.hold * 10)}`;
   for (const k in s.cargo) r += `${k}:${s.cargo[k]},`;
   return r + `|${p.group}|${p.invites.length}|${p.quests.length}|${p.reg}|${p.org.workers.length}|${p.cheat ? 1 : 0}|${G.cols.find(c => c.sys === s.sys && c.until > G.time)?.id || 0}`;
 }
@@ -5266,7 +5406,7 @@ function snapOne(p: Player, doNet: boolean, netList: any[], force = false) {
     if (p.dirty || sig !== p.sig || G.time - p.lastFull > 3) {
       p.lastFull = G.time; p.dirty = false; p.sig = sig;
       o.full = {
-        ship: { parts: s.parts || { rc: 1, en: 1, nv: 1 }, ammo: s.ammo || { he: 0, ap: 0 }, ammoSel: s.ammoSel || 0, zd: s.zd, id: s.id, type: s.type, cls: s.cls, tier: s.tier, name: s.name, owner: s.owner, hp: s.hpm, im: s.im, cargo: s.cargo, seats: s.seats, derelict: s.derelict, crew: s.crew.length, folks: folksInfo(s), st: { crewReq: st.crewReq, crewHave: st.crewHave, crewMul: +(st.crewMul ?? 1).toFixed(3), hullMax: Math.round(st.hullMax), shieldMax: Math.round(st.shieldMax), energyMax: Math.round(st.energyMax), fuelMax: Math.round(st.fuelMax), speed: Math.round(st.speed), range: +st.range.toFixed(1), cargoMax: Math.round(st.cargoMax), radProt: st.radProt, resL: st.resL, resK: st.resK, resE: st.resE, regen: +st.regen.toFixed(1), solar: +st.solar.toFixed(1), jspeed: +st.jspeed.toFixed(3), dps: Math.round(st.dps), power: Math.round(st.power), horizon: st.horizon, turn: st.turn } },
+        ship: { parts: s.parts || { rc: 1, en: 1, nv: 1 }, ammo: s.ammo || { he: 0, ap: 0 }, ammoSel: s.ammoSel || 0, zd: s.zd, id: s.id, type: s.type, cls: s.cls, tier: s.tier, name: s.name, owner: s.owner, hp: s.hpm, im: s.im, bm: s.bm, sos: s.sosT ? 1 : 0, cargo: s.cargo, seats: s.seats, derelict: s.derelict, crew: s.crew.length, folks: folksInfo(s), st: { crewReq: st.crewReq, crewHave: st.crewHave, crewMul: +(st.crewMul ?? 1).toFixed(3), hullMax: Math.round(st.hullMax), shieldMax: Math.round(st.shieldMax), energyMax: Math.round(st.energyMax), fuelMax: Math.round(st.fuelMax), speed: Math.round(st.speed), range: +st.range.toFixed(1), cargoMax: Math.round(st.cargoMax), radProt: st.radProt, resL: st.resL, resK: st.resK, resE: st.resE, regen: +st.regen.toFixed(1), solar: +st.solar.toFixed(1), jspeed: +st.jspeed.toFixed(3), dps: Math.round(st.dps), power: Math.round(st.power), horizon: st.horizon, turn: st.turn } },
         credits: Math.round(p.credits), rep: p.rep, quests: p.quests, pvp: p.pvp, group: p.group, invites: p.invites.map(id => ({ id, leader: G.groups.get(id)?.leader || '?' })), won: p.won, home: p.home, start: p.start, storage: p.storage, deliv: p.deliv.map(d => ({ id: d.id, left: Math.max(0, Math.round(d.t1 - G.time)), cost: d.cost })), parcel: p.parcel ? { st: p.parcel.st } : null, fleet: p.fleet.map(id => G.ships.get(id)).filter(x => x).map(x => ({ id: x!.id, name: x!.name, type: x!.type, cls: x!.cls, tier: x!.tier, sys: x!.sys, docked: x!.docked })), cheat: p.cheat, col: G.cols.find(c => c.sys === s.sys && c.until > G.time) ? (() => { const c = G.cols.find(c => c.sys === s.sys && c.until > G.time)!; return { id: c.id, sys: c.sys, x: c.x, y: c.y, r: c.r, seed: c.seed, t0: c.t0, until: c.until, rich: c.rich, name: c.name || '', kind: c.kind || 'col' }; })() : null, left: 0, kills: p.kills, fame: Math.round(p.fame), reg: p.reg, play: Math.round(p.playtime), scanned: p.scanned.length, isHost: p.isHost,
       };
     }
@@ -5310,9 +5450,10 @@ function snapOne(p: Player, doNet: boolean, netList: any[], force = false) {
 
 === C:\Users\DSIML\Desktop\ships3\src\server\sim.ts ===
 // Физика, бой, инструменты, прыжки, стыковка, абордаж
-import { MODS, varOf, SCAN_RANGE, SHIELD_MUL, HULL_MUL, DType, modScale, modMaxHp, clamp, angn, ORG, ITEM_NAME, baseStats, FACTIONS, ORES, DOCK_RANGE, JUMP_SPOOL, jumpTransit, mountsOf as mountsOf2 } from '../game/data';
+import { MODS, varOf, SCAN_RANGE, SHIELD_MUL, HULL_MUL, DType, modScale, modMaxHp, clamp, angn, ORG, ITEM_NAME, baseStats, FACTIONS, ORES, DOCK_RANGE, JUMP_SPOOL, jumpTransit, RANGE_MUL, mountsOf as mountsOf2 } from '../game/data';
+import { baseModsOf, slotPos } from '../game/basemods';
 import { astNear, starLight, radiationAt, applyDebris, moveAst, Ast } from '../game/galaxy';
-import { collisionPoly, circlePolyPush, zoneAt, hullSlotPos } from '../game/models';
+import { collisionPoly, circlePolyPush, zoneAt } from '../game/models';
 import { inArc, flagshipLayout, minerLayout } from '../game/ships';
 import { shipRoom, roomMove, roomRay, boardPos } from '../game/interior';
 import { crewTick, killCrew, openDoors, rayDist } from './interiorai';
@@ -5325,7 +5466,7 @@ import { crewKilled, crewBounty, addFame, oreMined, crewDownShip, escortsFollow,
 const WORDER = ['w_pulse', 'w_cannon', 'w_plasma', 'w_missile', 'w_rail', 'h_laser', 'h_rail', 'h_cannon', 'f_cannon', 'f_rail', 'f_laser', 'f_missile', 'w_wave', 'h_wave', 'f_wave', 'h_missile'];
 const ZERO = { k: 0, ax: 0, ay: 0, f: 0 };
 const plr = (n: string | null) => (n ? G.players.get(n) || null : null);
-export function restat(s: Ship) { const sh = s.shield, e = s.energy, f = s.fuel; s.st = calcStats(s); s.shield = Math.min(sh, s.st.shieldMax); s.energy = Math.min(e, s.st.energyMax); s.fuel = Math.min(f, s.st.fuelMax); s.hull = Math.min(s.hull, s.st.hullMax); s.ver++; }
+export function restat(s: Ship) { const sh = s.shield, e = s.energy; s.st = calcStats(s); s.shield = Math.min(sh, s.st.shieldMax); s.energy = Math.min(e, s.st.energyMax); s.hull = Math.min(s.hull, s.st.hullMax); s.ver++; }
 /** Обход звёзд и чёрных дыр для ботов: если прямая к цели проходит через опасную зону — летим в обход (боты не должны гореть в звёздах) */
 function avoidStars(s: Ship, tx: number, ty: number): [number, number] {
   const S = G.act.get(s.sys); if (!S) return [tx, ty];
@@ -5418,15 +5559,16 @@ function physics(S: SysS, s: Ship, dt: number) {
   const st = s.st, b = s.bin, k = b.k, bot = !!s.ai; const sd = S.sd;
   const hasPilot = bot || (!!plr(s.seats[0]) && plr(s.seats[0])!.seat === 0);
   const turn = b.tn !== undefined ? b.tn : ((k & 8) ? 1 : 0) - ((k & 4) ? 1 : 0);
-  const em = 0.35 + 0.65 * s.zd.eng, nm = 0.45 + 0.55 * s.zd.nav, heavy = 1 + st.mass / 200; s.av += (turn * st.turn * nm - s.av) * Math.min(1, dt * 7 / heavy); s.a += s.av * dt; if (s.a > 7) s.a -= 6.2832; if (s.a < -7) s.a += 6.2832;
+  const engs = s.bm.filter(m => m.id === 'engine'); const em = engs.length ? engs.reduce((q, m) => q + Math.max(0, m.hp) / modMaxHp(s.tier), 0) / engs.length : 1; s.zd.eng = em; const nm = 0.45 + 0.55 * s.zd.nav, heavy = 1 + st.mass / 200; s.av += (turn * st.turn * nm - s.av) * Math.min(1, dt * 7 / heavy); s.a += s.av * dt; if (s.a > 7) s.a -= 6.2832; if (s.a < -7) s.a += 6.2832;
   const L = starLight(sd, s.x, s.y);
   let boost = (k & 16) && s.energy > st.energyMax * 0.02 && st.speed > 0;
   s.thrust = 0;
   if (st.speed > 0) {
-    if ((k & 1) && (bot || s.energy > 0)) { const acc = st.accel * em * (boost ? 2.2 : 1) * (s.emp && s.emp > G.time ? 0.4 : 1); s.vx += Math.cos(s.a) * acc * dt; s.vy += Math.sin(s.a) * acc * dt; s.thrust = boost ? 2 : 1; } else boost = false;
+    const fm = bot || s.fuel > 0 ? 1 : 0.12; // без топлива — только аварийная тяга
+    if ((k & 1) && (bot || s.energy > 0)) { if (!bot && em > 0) { const was = s.fuel; s.fuel = Math.max(0, s.fuel - (st.fuelNom || st.fuelMax) * 0.00055 * (boost ? 3 : 1) * dt); if (was > 0 && s.fuel <= 0) msgShip(s, '⛽ Топливо закончилось — доступна только аварийная тяга. Подайте SOS (P) или стыкуйтесь.', 'e'); } const acc = st.accel * em * fm * (boost ? 2.2 : 1) * (s.emp && s.emp > G.time ? 0.4 : 1); s.vx += Math.cos(s.a) * acc * dt; s.vy += Math.sin(s.a) * acc * dt; s.thrust = boost ? 2 : 1; } else boost = false;
     if (hasPilot && G.tick - s.fresh > 2) { const c = Math.cos(s.a), sn = Math.sin(s.a), vf = s.vx * c + s.vy * sn, f = Math.exp((-1.4 * dt) / (1 + st.mass / 400)); s.vx = vf * c + (s.vx - vf * c) * f; s.vy = vf * sn + (s.vy - vf * sn) * f; }
     if (k & 2) { const f = Math.exp((-2.6 * dt) / (1 + st.mass / 150)); s.vx *= f; s.vy *= f; }
-    const vmax = st.speed * em * (boost ? 2.2 : 1), sp = Math.hypot(s.vx, s.vy);
+    const vmax = st.speed * em * fm * (boost ? 2.2 : 1), sp = Math.hypot(s.vx, s.vy);
     if (sp > vmax) { const f = Math.exp((-0.55 * dt) / (1 + st.mass / 300)); s.vx *= f; s.vy *= f; } // плавное снижение скорости после форсажа
     if (!(k & 1)) { const f = Math.exp(-(hasPilot ? 0.1 : 0.9) * (G.tick - s.fresh <= 2 ? 0.1 : 1) * dt); s.vx *= f; s.vy *= f; }
   } else { const f = Math.exp(-0.05 * dt); s.vx *= f; s.vy *= f; }
@@ -5434,11 +5576,12 @@ function physics(S: SysS, s: Ship, dt: number) {
   for (const star of sd.stars) if (star.lethal) { const dx = star.x - s.x, dy = star.y - s.y, d = Math.max(200, Math.hypot(dx, dy)); if (d < 16000) { const g = 3.2e8 / (d * d); s.vx += (dx / d) * g * dt; s.vy += (dy / d) * g * dt; } }
   s.x += s.vx * dt; s.y += s.vy * dt;
   if (!bot) {
+    { const cap = st.fuelMax, nom = st.fuelNom || cap; if (s.fuel > cap + 0.01) { const was = s.fuel; s.fuel = Math.max(cap, s.fuel - nom * 0.04 * dt); if (G.tick % 60 === 0 && was > s.fuel) msgShip(s, '⚠ Утечка топлива из повреждённого топливного отсека!', 'e'); } }
     let gen = st.regen + st.solar * L.power; if (boost) gen -= st.energyMax * 0.03;
     s.energy = clamp(s.energy + gen * dt, 0, st.energyMax);
     if (G.time - s.lastHit > 3 && s.shield < st.shieldMax && s.energy > 0 && !(s.emp && s.emp > G.time)) { const a = Math.min(st.shieldMax - s.shield, st.shieldRegen * dt); s.shield += a; s.energy -= a * 0.08; }
   } else { s.energy = st.energyMax; if (G.time - s.lastHit > 4 && s.shield < st.shieldMax) s.shield = Math.min(st.shieldMax, s.shield + st.shieldRegen * dt); }
-  if (st.repair > 0 && s.energy > 1) { const u = st.repair / Math.pow(2, s.tier - 1); s.zd.eng = Math.min(1, s.zd.eng + 0.003 * u * dt); s.zd.nav = Math.min(1, s.zd.nav + 0.003 * u * dt); if (s.hull < st.hullMax) s.hull = Math.min(st.hullMax, s.hull + st.hullMax * 0.004 * u * dt); for (const m of [...s.hpm, ...s.im]) if (m && m.hp < modMaxHp(s.tier) && m.hp >= 0) { const was = m.hp <= 0; m.hp = Math.min(modMaxHp(s.tier), m.hp + modMaxHp(s.tier) * 0.01 * u * dt); if (was && m.hp > 0) restat(s); } }
+  if (st.repair > 0 && s.energy > 1) { const u = st.repair / Math.pow(2, s.tier - 1); s.zd.eng = Math.min(1, s.zd.eng + 0.003 * u * dt); s.zd.nav = Math.min(1, s.zd.nav + 0.003 * u * dt); if (s.hull < st.hullMax) s.hull = Math.min(st.hullMax, s.hull + st.hullMax * 0.004 * u * dt); for (const m of [...s.hpm, ...s.im, ...s.bm]) if (m && m.hp < modMaxHp(s.tier) && m.hp > 0) { const was = m.hp <= 0; m.hp = Math.min(modMaxHp(s.tier), m.hp + modMaxHp(s.tier) * 0.01 * u * dt); if (was && m.hp > 0) restat(s); } }
 }
 function environment(S: SysS, s: Ship, dt: number) {
   const sd = S.sd; if (s.kind === 'rock') return;
@@ -5568,14 +5711,14 @@ function weaponsTools(S: SysS, s: Ship, dt: number) {
   s.tool = null; s.beams = []; if (s.kind === 'rock') return; const _pl = plr(s.seats[0]); if (!s.ai && _pl && _pl.seat === 0 && !s.docked && (s.bin.f & 2) && !s.hpm.some(o => o && o.on && o.hp > 0 && MODS[o.id].cat === 'tool')) scanBuiltin(S, s, _pl, dt); const gs = baseStats(s.type, s.tier, s.cls).gunSeats; const pilot = plr(s.seats[0]);
   s.aimA = Math.atan2(s.bin.ay - s.y, s.bin.ax - s.x);
   for (let i = 0; i < s.hpm.length; i++) {
-    const m = s.hpm[i]; s.cd[i] -= dt; if (!m || m.hp <= 0 || !m.on) continue; const d = MODS[m.id];
+    const m = s.hpm[i]; s.cd[i] -= dt; if (!m || m.hp <= 0 || !m.on) continue; const d = MODS[m.id]; const cond = Math.max(0.05, Math.min(1, m.hp / modMaxHp(s.tier))); // −1% состояния = −1% скорострельности/скорости работы
     let c: { k: number; ax: number; ay: number; f: number } = s.bin, cp: Player | null = pilot && pilot.seat === 0 ? pilot : null;
     if (!s.ai && i >= 1 && i <= gs) { const nm = s.seats[i]; if (nm) { const gp = plr(nm); if (gp && gp.conn && gp.seat === i) { c = gp.inp; cp = gp; } else c = ZERO; } }
     const sc = modScale(s.tier, m.lvl, m.id), want = d.cat === 'weapon' ? c.f & 1 : c.f & 2; if (!want) continue;
     // угол обзора модуля: корпус мешает — нужно развернуть корабль
     const [mx, my] = mountWorld(s, i); let ang = Math.atan2(c.ay - my, c.ax - mx); const mt = mountOf(s, i); if (mt && !inArc(mt, angn(ang - s.a))) { if (want && cp && d.cat === 'weapon' && G.tick % 45 === 0 && !s.ai) msg(cp, `${d.name}: цель вне сектора обзора — развернитесь`, 'w'); continue; }
     if (d.cat === 'weapon') {
-      if (d.fam === 'laser' && m.var === 'beam') { if (!s.docked && !(s.emp && s.emp > G.time)) beamFire(S, s, i, m, d, sc, ang, mx, my, dt); continue; } // настоящий непрерывный луч
+      if (d.fam === 'laser' && m.var === 'beam') { if (!s.docked && !(s.emp && s.emp > G.time)) beamFire(S, s, i, m, d, sc, ang, mx, my, dt, cond); continue; } // настоящий непрерывный луч
       if (!want || s.cd[i] > 0 || s.docked) continue; if (s.emp && s.emp > G.time) continue;
       const vr = d.vars ? varOf(m) : null, vn = vr ? vr.n : 1; const cost = d.en! * sc * (vr ? vr.en : 1);
       // боеприпасы: стандартные бесплатны, разрывные/пробивающие расходуются
@@ -5585,17 +5728,17 @@ function weaponsTools(S: SysS, s: Ship, dt: number) {
       let pen = (d.pen ?? 0.3) * (vr ? vr.pen : 1) * (1 + 0.1 * (m.lvl - 1)), dmgM = vr ? vr.dmg : 1, sm = 1, hm = 1;
       if (d.fam === 'laser') { const md = m.mode || 0; if (md === 1) { sm = 1.8; hm = 0.5; pen *= 0.7; } else if (md === 2) { sm = 0.5; hm = 0.9; pen *= 2.3; dmgM *= 0.85; } }
       if (am === 1) { pen *= 0.5; dmgM *= 1.15; } else if (am === 2) { pen *= 2.2; dmgM *= 0.85; }
-      const spd = d.spd! * (vr ? vr.spd : 1), rng = d.range! * (vr ? vr.range : 1);
+      const spd = d.spd! * (vr ? vr.spd : 1), rng = d.range! * (vr ? vr.range : 1) * RANGE_MUL;
       for (let q = 0; q < vn; q++) {
         let an2 = ang; const spr = (d.spread || 0) + (vr ? vr.spread * 0.05 : 0); if (spr) an2 += (Math.random() - 0.5) * spr;
         const pr: Proj = { id: nid(), own: s.id, x: mx, y: my, px: mx, py: my, vx: s.vx * 0.6 + Math.cos(an2) * spd, vy: s.vy * 0.6 + Math.sin(an2) * spd, dmg: d.dmg! * sc * dmgM * s.st.wMul, dt: d.dt!, life: rng / spd, k: WORDER.indexOf(m.id), hom: d.homing || 0, tgt: 0, pen, sm, hm, am, md: m.mode || 0, emp: d.fam === 'wave' ? (d.v || 4) * (1 + 0.1 * (m.lvl - 1)) : 0 };
         if (pr.hom) { let bd = 900; for (const t of S.list) if (canHit(s, t) && t.kind !== 'rock') { const dd = Math.hypot(t.x - c.ax, t.y - c.ay); if (dd < bd) { bd = dd; pr.tgt = t.id; } } }
         if (d.fam === 'rail') pr.pierce = true; if (m.id === 'h_rail' || m.id === 'f_rail' || m.id === 'f_cannon') pr.crush = true; S.projs.push(pr);
       }
-      s.cd[i] = d.cd! * (vr ? vr.cd : 1); s.fireT[i] = G.time;
+      s.cd[i] = (d.cd! * (vr ? vr.cd : 1)) / cond; s.fireT[i] = G.time;
       if (d.recoil) { const k = (d.recoil * (vr ? Math.min(1.5, vn * 0.5 + 0.5) : 1)) / Math.sqrt(s.st.mass); s.vx -= Math.cos(ang) * k; s.vy -= Math.sin(ang) * k; s.fresh = G.tick - 3; S.ev.push(['m', mx, my, ang]); }
     } else if (d.cat === 'tool') {
-      if (!(c.f & 2)) continue; useTool(S, s, i, m, d, c, cp, dt, sc);
+      if (!(c.f & 2)) continue; useTool(S, s, i, m, d, c, cp, dt, sc * cond);
     }
   }
 }
@@ -5605,8 +5748,8 @@ function segCircleT(x1: number, y1: number, x2: number, y2: number, cx: number, 
   const b = 2 * (fx * dx + fy * dy), c = fx * fx + fy * fy - r * r; if (c <= 0) return 0; const disc = b * b - 4 * a * c; if (disc < 0) return -1; const t = (-b - Math.sqrt(disc)) / (2 * a); return t >= 0 && t <= 1 ? t : -1;
 }
 /** Непрерывный лазерный луч (вариация «Луч»): мгновенно бьёт по прямой до первой преграды — метеорит, корабль или станция; урон наносится короткими импульсами */
-function beamFire(S: SysS, s: Ship, i: number, m: Mod, d: any, sc: number, ang: number, mx: number, my: number, dt: number) {
-  const vr = varOf(m), rng = d.range * vr.range, cps = 1 / (d.cd * vr.cd), dx = Math.cos(ang), dy = Math.sin(ang);
+function beamFire(S: SysS, s: Ship, i: number, m: Mod, d: any, sc: number, ang: number, mx: number, my: number, dt: number, cond = 1) {
+  const vr = varOf(m), rng = d.range * vr.range * RANGE_MUL, cps = cond / (d.cd * vr.cd), dx = Math.cos(ang), dy = Math.sin(ang);
   if (!s.ai) { const cost = d.en * sc * vr.en * cps * dt * 0.6; if (s.energy < cost) return; s.energy -= cost; }
   const md = m.mode || 0; let sm = 1, hm = 1, pen = (d.pen ?? 0.3) * vr.pen * (1 + 0.1 * (m.lvl - 1)), dmgM = vr.dmg;
   if (md === 1) { sm = 1.8; hm = 0.5; pen *= 0.7; } else if (md === 2) { sm = 0.5; hm = 0.9; pen *= 2.3; dmgM *= 0.85; }
@@ -5709,7 +5852,8 @@ function traceModules(t: Ship, pj: Proj): Mod[] {
   const cost = (x: number, y: number) => { if (!L) return x * x * 1.25 + y * y * 1.8 < 0.8 ? 1 : 0; let k = 0; for (const p of L.polys) { if (p.kind === 'win') continue; if (inPoly(p.pts, x, y)) { if (p.kind === 'core') return 1.7; k = 1; } } return k; };
   const mts = mountsOf2(t.type, t.tier, t.cls); const cand: { m: Mod; x: number; y: number; rr: number }[] = [];
   for (let i = 0; i < t.hpm.length; i++) { const m = t.hpm[i], mt = mts[i]; if (m && m.hp > 0 && mt) cand.push({ m, x: mt.x, y: mt.y, rr: mt.fl ? 0.12 : mt.big ? 0.09 : 0.055 }); }
-  const n = t.im.length; for (let i = 0; i < n; i++) { const m = t.im[i]; if (m && m.hp > 0) { const [hx, hy] = hullSlotPos(i, n); cand.push({ m, x: hx, y: hy, rr: 0.07 }); } }
+  const n = t.im.length; for (let i = 0; i < n; i++) { const m = t.im[i]; if (m && m.hp > 0) { const [hx, hy] = slotPos(t.type, t.tier, t.cls, i, n); cand.push({ m, x: hx, y: hy, rr: 0.07 }); } }
+  { const bds = baseModsOf(t.type, t.tier, t.cls); t.bm.forEach((m, i) => { const b = bds[i]; if (m && m.hp > 0 && b) cand.push({ m, x: b.x, y: b.y, rr: Math.max(b.sx, b.sy) * 0.5 + 0.01 }); }); }
   let budget = pj.pen ?? 0.3; const step = 0.03; const he = pj.am === 1;
   if (he) for (const q of cand) if (Math.hypot(q.x - ex, q.y - ey) < 0.16 + q.rr) out.push(q.m); // разрывной взрывается на обшивке
   for (let k = 0; k < 75 && budget > 0; k++) {
@@ -5785,18 +5929,19 @@ function hitLocal(t: Ship, a: number, hx?: number, hy?: number, pj?: Proj) {
   if (hx !== undefined && hy !== undefined) { const dx = hx - t.x, dy = hy - t.y, c = Math.cos(t.a), sn = Math.sin(t.a); lx = (dx * c + dy * sn) / r; ly = (-dx * sn + dy * c) / r; } else { lx = (Math.random() * 2 - 1) * 0.9; ly = (Math.random() * 2 - 1) * 0.5; }
   const frac = a / Math.max(1, t.st.hullMax), mts = mountsOf2(t.type, t.tier, t.cls); let bm: any = null, bd = 0.3;
   for (let i = 0; i < t.hpm.length; i++) { const m = t.hpm[i], mt = mts[i]; if (!m || m.hp <= 0 || !mt) continue; const d = Math.hypot(mt.x - lx, mt.y - ly) - (mt.fl ? 0.12 : mt.big ? 0.08 : 0.04); if (d < bd) { bd = d; bm = m; } }
-  const n = t.im.length; for (let i = 0; i < n; i++) { const m = t.im[i]; if (!m || m.hp <= 0) continue; const [px, py] = hullSlotPos(i, n); const d = Math.hypot(px - lx, py - ly) - 0.05; if (d < bd) { bd = d; bm = m; } }
+  const n = t.im.length; for (let i = 0; i < n; i++) { const m = t.im[i]; if (!m || m.hp <= 0) continue; const [px, py] = slotPos(t.type, t.tier, t.cls, i, n); const d = Math.hypot(px - lx, py - ly) - 0.05; if (d < bd) { bd = d; bm = m; } }
+  { const bds = baseModsOf(t.type, t.tier, t.cls); t.bm.forEach((m, i) => { const b = bds[i]; if (!m || m.hp <= 0 || !b) return; const d = Math.hypot(b.x - lx, b.y - ly) - Math.max(b.sx, b.sy) * 0.5; if (d < bd) { bd = d; bm = m; } }); }
   if (pj && pj.pen !== undefined) { // новая модель: снаряд идёт сквозь корпус и бьёт только те модули, до которых хватило пробития
     for (const m of traceModules(t, pj)) { m.hp -= a * 0.4 + 0.4; if (m.hp <= 0) { m.hp = 0; restat(t); msgShip(t, `⚠ Модуль выведен из строя: ${MODS[m.id].name}`, 'e'); } else t.ver++; }
     bm = null;
   }
   // без щита попадание задевает и корпусные модули (батареи, щитогенераторы, бронепластины…): ближайший к точке удара
-  { let nb: Mod | null = null, nd = 1.15; const nn = t.im.length; for (let i = 0; i < nn; i++) { const m = t.im[i]; if (!m || m.hp <= 0) continue; const [px, py] = hullSlotPos(i, nn); const dd = Math.hypot(px - lx, py - ly); if (dd < nd) { nd = dd; nb = m; } }
+  { let nb: Mod | null = null, nd = 1.15; const nn = t.im.length; for (let i = 0; i < nn; i++) { const m = t.im[i]; if (!m || m.hp <= 0) continue; const [px, py] = slotPos(t.type, t.tier, t.cls, i, nn); const dd = Math.hypot(px - lx, py - ly); if (dd < nd) { nd = dd; nb = m; } }
     if (nb && Math.random() < 0.9) { nb.hp -= a * 0.5 + 0.5; if (nb.hp <= 0) { nb.hp = 0; restat(t); msgShip(t, `⚠ Модуль выведен из строя: ${MODS[nb.id].name}`, 'e'); } else t.ver++; } }
   if (bm && Math.random() < 0.75) { bm.hp -= a * 0.4 + 0.4; if (bm.hp <= 0) { bm.hp = 0; restat(t); msgShip(t, `⚠ Модуль выведен из строя: ${MODS[bm.id].name}`, 'e'); } else t.ver++; }
+  { const rc = t.bm.find(m => m.id === 'reactor'); if (rc && rc.hp <= 0 && t.hull > 0) { t.hull = 0; msgShip(t, '💥 Реактор разрушен — корабль взорвался!', 'e'); return; } }
   const z = zoneAt(lx);
-  if (z === 'eng') { const w = t.zd.eng; t.zd.eng = Math.max(0, w - frac * 4.5); if (w > 0.5 && t.zd.eng <= 0.5) msgShip(t, '⚠ Двигатели повреждены: тяга упала', 'e'); t.ver++; }
-  else if (z === 'nav') { const w = t.zd.nav; t.zd.nav = Math.max(0, w - frac * 3.5); if (w > 0.5 && t.zd.nav <= 0.5) msgShip(t, '⚠ Повреждена навигация: корабль плохо слушается руля', 'e'); t.ver++; }
+  if (z === 'nav') { const w = t.zd.nav; t.zd.nav = Math.max(0, w - frac * 3.5); if (w > 0.5 && t.zd.nav <= 0.5) msgShip(t, '⚠ Повреждена навигация: корабль плохо слушается руля', 'e'); t.ver++; }
   else if (z === 'hold') {
     t.zd.hold = Math.max(0, t.zd.hold - frac * 2); const lose = Math.min(0.3, frac * 3); const S = G.act.get(t.sys);
     if (lose > 0.004) { let any = false; for (const k in t.cargo) { const q = Math.floor(t.cargo[k] * lose + Math.random()); if (q > 0) { const tk = Math.min(q, t.cargo[k]); t.cargo[k] -= tk; if (t.cargo[k] <= 0) delete t.cargo[k]; any = true; if (S) dropItem(S, t.x + (hx ?? 0) * 0 + rnd(-30, 30), t.y + rnd(-30, 30), k, tk); } } if (any) { t.ver++; msgShip(t, '⚠ Пробит грузовой отсек: часть груза утеряна', 'w'); } }
@@ -5992,6 +6137,7 @@ export function interiorShoot(p: Player, a: number) {
 import { slotNeed, CLS_BONUS, ShipType, ShipCls, baseStats, MODS, STARTER, modScale, modPrice, lvlMul, modMaxHp, shipName, TYPES, crewMulOf, Diff, DIFF_DEFAULT, clamp, mountsOf, maxTier, LEGACY_MAP } from '../game/data';
 import { Galaxy, genSystem, SystemData, hash, Collision, applyDebris } from '../game/galaxy';
 import '../game/models';
+import { baseModsOf } from '../game/basemods';
 export interface Mod { id: string; lvl: number; hp: number; on: boolean; var?: string; mode?: number }
 export interface Crew {
   id: number; x: number; y: number; a: number; hp: number; cd: number; sk: number;
@@ -6004,7 +6150,7 @@ export interface Folk {
   /** рантайм (не сохраняется): позиция в помещении, угол, место (индекс кресла), состояние, путь, таймеры */
   x?: number; y?: number; a?: number; seat?: number; st?: 'seat' | 'walk' | 'idle'; path?: [number, number][]; wt?: number; mv?: number; talkT?: number; tx?: number; ty?: number; nextAt?: number;
 }
-export interface Stats { crewReq?: number; crewHave?: number; crewMul?: number; hullMax: number; shieldMax: number; shieldRegen: number; energyMax: number; regen: number; solar: number; speed: number; accel: number; turn: number; cargoMax: number; fuelMax: number; range: number; jspeed: number; resL: number; resK: number; resE: number; radProt: number; repair: number; horizon: boolean; power: number; radius: number; mass: number; dps: number; wMul: number; iMul: number; pvo?: number; scanR?: number }
+export interface Stats { crewReq?: number; crewHave?: number; crewMul?: number; hullMax: number; shieldMax: number; shieldRegen: number; energyMax: number; fuelNom?: number; regen: number; solar: number; speed: number; accel: number; turn: number; cargoMax: number; fuelMax: number; range: number; jspeed: number; resL: number; resK: number; resE: number; radProt: number; repair: number; horizon: boolean; power: number; radius: number; mass: number; dps: number; wMul: number; iMul: number; pvo?: number; scanR?: number }
 export interface Ship {
   id: number; kind: 'ship' | 'rock'; type: ShipType; cls: ShipCls; tier: number; name: string; owner: string | null; fac: string; sys: number;
   x: number; y: number; vx: number; vy: number; a: number; av: number; hull: number; shield: number; energy: number; fuel: number;
@@ -6013,7 +6159,7 @@ export interface Ship {
   jump: { state: 'spool' | 'transit'; t0: number; t1: number; to: number; from: number } | null; ghost: boolean; lastHit: number; hitT: number;
   cd: number[]; fireT: number[]; bin: { k: number; ax: number; ay: number; f: number; tn?: number }; tool: { kind: number; tx: number; ty: number } | null;
   thrust: number; human: boolean; pvp: boolean; grp: string | null; occ: string[]; ap: { x: number; y: number } | null; value: number; fresh: number; derelict: boolean; scanProg: number; mineAcc: number; aimA: number; wanted: string;
-  /** состояние зон корпуса (1 — цело): двигатели, навигация, трюм */ zd: { eng: number; nav: number; hold: number }; astTow: { id: number; len: number } | null;
+  /** состояние зон корпуса (1 — цело): двигатели, навигация, трюм */ zd: { eng: number; nav: number; hold: number }; /** базовые модули (реактор, двигатели, топливный отсек…): hp как у обычных модулей */ bm: Mod[]; /** SOS: время, когда откликнется бот */ sosT?: number; sosCd?: number; astTow: { id: number; len: number } | null;
   /** тела убитых членов экипажа: [x, y, угол, вариант] */ corpses?: number[][];
   /** детали корабля (реактор, двигатель, навигация), боеприпасы, ЭМИ-отключение (до момента времени) */ parts?: { rc: number; en: number; nv: number }; ammo?: { he: number; ap: number }; ammoSel?: number; emp?: number; pvoT?: number; dlv?: number;
 }
@@ -6055,9 +6201,9 @@ export function addRep(p: Player, id: string, d: number) { if (!id || id === 'in
 export function calcStats(s: Ship): Stats {
   if (s.kind === 'rock') return { hullMax: 4000, shieldMax: 0, shieldRegen: 0, energyMax: 1, regen: 0, solar: 0, speed: 0, accel: 0, turn: 0, cargoMax: 0, fuelMax: 0, range: 0, jspeed: 0, resL: 0, resK: 0, resE: 0, radProt: 99, repair: 0, horizon: false, power: 0, radius: 60, mass: 60, dps: 0, wMul: 1, iMul: 1 };
   const b = baseStats(s.type, s.tier, s.cls); const cb = s.type === 'miner' ? CLS_BONUS[s.cls] : { int: 1, wpn: 1 };
-  let hasSh = false; const pt = s.parts || { rc: 1, en: 1, nv: 1 }; let pvo = 0; let hullMax = b.hull, shieldMax = 0, shieldRegen = 0, energyMax = b.energy, regen = b.regen, solar = 0, spdM = 1, cargoMax = b.cargo, fuelMax = b.fuel, rngM = 1, jsM = 1, resL = 0, resK = 0, resE = 0, radProt = 0, repair = 0, horizon = false, dps = 0;
+  let hasSh = false; const pt = s.parts || { rc: 1, en: 1, nv: 1 }; let pvo = 0; let hullMax = b.hull, shieldMax = 0, shieldRegen = 0, energyMax = b.energy, regen = b.regen, solar = 0, spdM = 1, cargoMax = b.cargo, fuelMax = b.fuel, fuelNom = 0, rngM = 1, jsM = 1, resL = 0, resK = 0, resE = 0, radProt = 0, repair = 0, horizon = false, dps = 0;
   for (const m of s.im) {
-    if (!m || m.hp <= 0) continue; const d = MODS[m.id], sc = modScale(s.tier, m.lvl, m.id), lm = lvlMul(m.lvl), v = (d.v || 0) * cb.int;
+    if (!m || m.hp <= 0) continue; const cd0 = Math.min(1, m.hp / modMaxHp(s.tier)); const d = MODS[m.id], sc = modScale(s.tier, m.lvl, m.id) * cd0, lm = lvlMul(m.lvl) * cd0, v = (d.v || 0) * cb.int; // −1% состояния модуля = −1% его ключевой характеристики
     switch (m.id) {
       case 'battery': energyMax += v * sc; break; case 'tank': fuelMax += v * sc; break; case 'plate': hullMax += v * sc; break; case 'hold': cargoMax += v * sc; break;
     }
@@ -6069,13 +6215,15 @@ export function calcStats(s: Ship): Stats {
       case 'repair': repair += sc; break; case 'jumpdrive': rngM += v * lm; jsM += v * lm; break; case 'horizon': horizon = true; break;
     }
   }
-  for (const m of s.hpm) if (m && m.hp > 0 && m.on) { const d = MODS[m.id]; if (d.cat === 'weapon') dps += (d.dmg! / d.cd!) * modScale(s.tier, m.lvl, m.id) * cb.wpn; }
+  for (const m of s.hpm) if (m && m.hp > 0 && m.on) { const d = MODS[m.id]; if (d.cat === 'weapon') dps += (d.dmg! / d.cd!) * modScale(s.tier, m.lvl, m.id) * cb.wpn * Math.min(1, m.hp / modMaxHp(s.tier)); }
+  { const bmc = (k: string) => { const a = (s.bm || []).filter(m => m.id === k); return a.length ? a.reduce((q, m) => q + Math.max(0, m.hp) / modMaxHp(s.tier), 0) / a.length : 1; };
+    regen *= bmc('reactor'); energyMax *= bmc('battery'); cargoMax *= bmc('hold'); fuelNom = fuelMax; fuelMax *= bmc('tank'); s.zd.eng = bmc('engine'); }
   energyMax *= 1 + 0.1 * (pt.rc - 1); regen *= 1 + 0.15 * (pt.rc - 1); spdM += 0.08 * (pt.en - 1); rngM += 0.1 * (pt.nv - 1); jsM += 0.06 * (pt.nv - 1);
   // экипаж: ИИ-корабли укомплектованы всегда; у остальных пилот + нанятые члены экипажа. Нехватка людей режет все параметры
   const crewReq = b.crew || 1, crewHave = s.ai ? crewReq : 1 + (s.folks ? s.folks.filter(f => f.role === 'crew').length : 0), cm = crewMulOf(crewReq, crewHave);
   return {
     crewReq, crewHave, crewMul: cm,
-    pvo, scanR: 800 * (1 + 0.15 * (pt.nv - 1)), hullMax: hullMax * cm, shieldMax: shieldMax * cm, shieldRegen: shieldRegen * cm, energyMax: energyMax * cm, regen: regen * cm, solar, speed: b.speed * spdM * cm, accel: b.accel * spdM * cm, turn: b.turn * (1 + 0.06 * (pt.nv - 1)) * cm, cargoMax: Math.round(cargoMax * cm), fuelMax: fuelMax * cm, range: b.range * rngM * cm, jspeed: b.jspeed * jsM * cm,
+    pvo, scanR: 800 * (1 + 0.15 * (pt.nv - 1)), hullMax: hullMax * cm, shieldMax: shieldMax * cm, shieldRegen: shieldRegen * cm, energyMax: energyMax * cm, regen: regen * cm, solar, speed: b.speed * spdM * cm, accel: b.accel * spdM * cm, turn: b.turn * (1 + 0.06 * (pt.nv - 1)) * cm, cargoMax: Math.round(cargoMax * cm), fuelMax: fuelMax * cm, fuelNom: fuelNom * cm, range: b.range * rngM * cm, jspeed: b.jspeed * jsM * cm,
     resL: Math.min(0.7, resL), resK: Math.min(0.7, resK), resE: Math.min(0.7, resE), radProt, repair, horizon, power: Math.sqrt((hullMax * cm + shieldMax * cm) * Math.max(dps * cm, 4)), radius: b.radius, mass: b.mass, dps: dps * cm, wMul: cb.wpn * cm, iMul: cb.int,
   };
 }
@@ -6084,6 +6232,7 @@ export const cargoFree = (s: Ship) => Math.max(0, s.st.cargoMax - cargoUsed(s));
 export function addCargo(s: Ship, item: string, q: number) { const f = Math.min(q, cargoFree(s)); if (f > 0) s.cargo[item] = (s.cargo[item] || 0) + f; return f; }
 export function takeCargo(s: Ship, item: string, q: number) { const h = s.cargo[item] || 0, t = Math.min(h, q); if (t > 0) { s.cargo[item] = h - t; if (s.cargo[item] <= 0) delete s.cargo[item]; } return t; }
 export const mkMod = (id: string, tier: number, lvl = 1): Mod => ({ id, lvl, hp: modMaxHp(tier), on: true });
+export const mkBase = (type: ShipType, tier: number, cls: ShipCls): Mod[] => baseModsOf(type, tier, cls).map(b => mkMod(b.k, tier));
 export function seatCount(s: Ship) { const b = baseStats(s.type, s.tier, s.cls); return 1 + b.gunSeats + b.pass; }
 export interface MkOpts { type: ShipType; cls?: ShipCls; tier: number; owner?: string | null; fac?: string; sys: number; x: number; y: number; a?: number; load?: 'starter' | 'bot' | 'none'; weapons?: string[]; nw?: number; lvl?: number; name?: string }
 export function mkShip(o: MkOpts): Ship {
@@ -6092,8 +6241,9 @@ export function mkShip(o: MkOpts): Ship {
     id: nid(), kind: 'ship', type: o.type, cls: o.cls || 'mixed', tier: o.tier, name: o.name || shipName(o.type, o.tier, o.cls || 'mixed'), owner: o.owner || null, fac: o.fac || (o.owner ? 'player' : 'indep'), sys: o.sys, x: o.x, y: o.y, vx: 0, vy: 0, a: o.a || 0, av: 0,
     hull: 1, shield: 0, energy: 0, fuel: 0, folks: [], hpm: new Array(b.hardpoints).fill(null), im: new Array(b.slots).fill(null), cargo: {}, seats: new Array(1 + b.gunSeats + b.pass).fill(null), st: null as any, ver: 1,
     ai: null, crew: [], link: null, docked: null, jump: null, ghost: false, lastHit: -99, hitT: -99, cd: new Array(b.hardpoints).fill(0), fireT: new Array(b.hardpoints).fill(-9), bin: { k: 0, ax: 0, ay: 0, f: 0 }, tool: null,
-    thrust: 0, human: false, pvp: false, grp: null, occ: [], ap: null, value: 0, fresh: 0, derelict: false, scanProg: 0, mineAcc: 0, aimA: o.a || 0, wanted: '', zd: { eng: 1, nav: 1, hold: 1 }, astTow: null,
+    thrust: 0, human: false, pvp: false, grp: null, occ: [], ap: null, value: 0, fresh: 0, derelict: false, scanProg: 0, mineAcc: 0, aimA: o.a || 0, wanted: '', zd: { eng: 1, nav: 1, hold: 1 }, astTow: null, bm: [],
   };
+  s.bm = mkBase(s.type, s.tier, s.cls);
   const lv = o.lvl || 1;
   if (o.load === 'starter') {
     STARTER[o.type].hp.slice(0, Math.min(2, b.nSmall)).forEach((id, i) => (s.hpm[i] = mkMod(id, o.tier)));
@@ -6109,7 +6259,7 @@ export function mkShip(o: MkOpts): Ship {
   G.ships.set(s.id, s); return s;
 }
 export function mkRock(sys: number, x: number, y: number): Ship {
-  const s = mkShip({ type: 'miner', tier: 1, sys, x, y, fac: 'indep', load: 'none', name: 'Гигантский метеорит' }); s.kind = 'rock'; s.st = calcStats(s); s.hull = s.st.hullMax; s.value = 25000 + Math.round(Math.random() * 25000); s.hpm = []; s.im = []; s.seats = []; return s;
+  const s = mkShip({ type: 'miner', tier: 1, sys, x, y, fac: 'indep', load: 'none', name: 'Гигантский метеорит' }); s.kind = 'rock'; s.st = calcStats(s); s.hull = s.st.hullMax; s.value = 25000 + Math.round(Math.random() * 25000); s.hpm = []; s.im = []; s.bm = []; s.seats = []; return s;
 }
 export function refreshShip(s: Ship) { const h = s.hull / (s.st.hullMax || 1), sh = s.shield / (s.st.shieldMax || 1); s.st = calcStats(s); s.hull = Math.max(1, h * s.st.hullMax); s.shield = sh * s.st.shieldMax; s.energy = Math.min(s.energy, s.st.energyMax); s.fuel = Math.min(s.fuel, s.st.fuelMax); s.ver++; }
 export const shipValue = (s: Ship) => { const b = baseStats(s.type, s.tier, s.cls); let v = b.price; for (const m of [...s.hpm, ...s.im]) if (m) v += modPrice(m.id, s.tier, m.lvl); return Math.round(v); };
@@ -6127,13 +6277,14 @@ export const mountOf = (s: Ship, i: number) => mountsOf(s.type, s.tier, s.cls)[i
 export function shipInfo(s: Ship) {
   return { id: s.id, kind: s.kind, type: s.type, cls: s.cls, tier: s.tier, name: s.name, fac: s.fac, owner: s.owner, hp: s.hpm.map(m => (m ? m.id : 0)), r: s.st.radius, role: s.ai?.role || '', wanted: s.wanted || '', w: s.ai?.wid ? 1 : 0, v: s.ver };
 }
-export function serShip(s: Ship) { return { id: s.id, type: s.type, cls: s.cls, tier: s.tier, name: s.name, owner: s.owner, fac: s.fac, sys: s.sys, x: s.x, y: s.y, a: s.a, hull: s.hull, shield: s.shield, energy: s.energy, fuel: s.fuel, hpm: s.hpm, im: s.im, folks: s.folks.map(f => ({ name: f.name, role: f.role, col: f.col, spec: f.spec, qid: f.qid })), cargo: s.cargo, parts: s.parts, ammo: s.ammo, ammoSel: s.ammoSel, docked: s.docked && !s.docked.startsWith('g:') && !s.docked.startsWith('away') ? s.docked : s.docked?.startsWith('away') ? s.docked : null, tow: s.link?.kind === 'tow' ? s.link.to : 0, esc: (s as any).esc | 0, fcap: (s as any).fcap || null, upg: (s as any).upg ? { to: (s as any).upg.to, left: Math.max(0, (s as any).upg.t1 - G.time) } : null }; }
+export function serShip(s: Ship) { return { id: s.id, type: s.type, cls: s.cls, tier: s.tier, name: s.name, owner: s.owner, fac: s.fac, sys: s.sys, x: s.x, y: s.y, a: s.a, hull: s.hull, shield: s.shield, energy: s.energy, fuel: s.fuel, hpm: s.hpm, im: s.im, bm: s.bm.map(m => ({ id: m.id, hp: Math.round(m.hp * 10) / 10 })), folks: s.folks.map(f => ({ name: f.name, role: f.role, col: f.col, spec: f.spec, qid: f.qid })), cargo: s.cargo, parts: s.parts, ammo: s.ammo, ammoSel: s.ammoSel, docked: s.docked && !s.docked.startsWith('g:') && !s.docked.startsWith('away') ? s.docked : s.docked?.startsWith('away') ? s.docked : null, tow: s.link?.kind === 'tow' ? s.link.to : 0, esc: (s as any).esc | 0, fcap: (s as any).fcap || null, upg: (s as any).upg ? { to: (s as any).upg.to, left: Math.max(0, (s as any).upg.t1 - G.time) } : null }; }
 export function desShip(d: any): Ship {
   const s = mkShip({ type: d.type, cls: d.cls || 'mixed', tier: Math.min(d.tier, maxTier(d.type)), owner: d.owner, fac: d.fac, sys: d.sys, x: d.x, y: d.y, a: d.a, load: 'none', name: d.name });
   G.ships.delete(s.id); s.id = d.id; G.ships.set(s.id, s); const b0 = baseStats(s.type, s.tier, s.cls), mt = mountsOf(s.type, s.tier, s.cls);
   const mig = (m: any) => { if (!m) return null; if (m.id in LEGACY_MAP) { const to = LEGACY_MAP[m.id]; if (!to) return null; m = { ...m, id: to }; } return MODS[m.id] ? m : null; };
   s.hpm = new Array(b0.hardpoints).fill(null).map((_, i) => { const m = mig(d.hpm?.[i]); if (!m) return null; const need = slotNeed(mt[i]); return MODS[m.id].slot === need ? m : null; });
   s.im = new Array(b0.slots).fill(null).map((_, i) => { const m = mig(d.im?.[i]); return m && MODS[m.id].slot === 'int' ? m : null; });
+  if (Array.isArray(d.bm)) s.bm = s.bm.map((m, i) => (d.bm[i] && d.bm[i].id === m.id ? { ...m, hp: clamp(+d.bm[i].hp || 0, 0, modMaxHp(s.tier)) } : m));
   if (d.parts) s.parts = d.parts; if (d.ammo) s.ammo = d.ammo; if (d.ammoSel) s.ammoSel = d.ammoSel; s.folks = (d.folks || []).map((f: any) => ({ id: nid(), name: f.name, role: f.role === 'pax' ? 'pax' : 'crew', col: f.col | 0, spec: f.spec, qid: f.qid })); s.cd = new Array(b0.hardpoints).fill(0); s.fireT = new Array(b0.hardpoints).fill(-9); s.seats = new Array(1 + b0.gunSeats + b0.pass).fill(null); s.cargo = d.cargo || {}; s.docked = d.docked || null; s.st = calcStats(s);
   s.hull = clamp(d.hull, 1, s.st.hullMax); s.shield = d.shield; s.energy = d.energy; s.fuel = d.fuel; if (d.tow) s.link = { to: d.tow, kind: 'tow', len: 0 }; (s as any).esc = d.esc | 0; (s as any).fcap = d.fcap || null; if (d.upg) (s as any).upg = { to: d.upg.to, t1: G.time + d.upg.left }; return s;
 }
