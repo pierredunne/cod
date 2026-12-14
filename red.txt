@@ -1,11 +1,15 @@
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\vite-env.d.ts ===
+=== C:\Users\DSIML\Desktop\ships3\src\vite-env.d.ts ===
 /// <reference types="vite/client" />
 
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\App.tsx ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\App.tsx ===
 import Editor from './editor/App';
 export default function App() { return <Editor />; }
 
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\main.tsx ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\main.tsx ===
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
@@ -17,7 +21,9 @@ createRoot(document.getElementById("root")!).render(
   </StrictMode>
 );
 
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\index.css ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\index.css ===
 @import "tailwindcss";
 
 html, body, #root { height: 100%; margin: 0; background: #060a12; color: #cbd5e1; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
@@ -39,7 +45,9 @@ html, body, #root { height: 100%; margin: 0; background: #060a12; color: #cbd5e1
 details > summary { list-style: none; }
 details > summary::-webkit-details-marker { display: none; }
 
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\store.ts ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\store.ts ===
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ClassDef, Cls, Obj, Project, ShipDoc, StKind } from './types';
 import { cloneDoc, ensureClasses, newEmblem, newShip, presetAll, presetEmblems, presetShips, shipKey, uniqueKey } from './lib/ship';
@@ -49,7 +57,12 @@ import type { Store } from './components/Canvas';
 import { RoomDoc, cloneRoom, genShipRoom, presetRooms, uniqueRoomKey, blankFromTemplate, bindImported } from './lib/room';
 import { uid } from './lib/geom';
 import { ModuleDoc, presetModules, migrateModules, uniqueModKey, newModule, ModSlot, ModCat } from './lib/modules';
-import { SpriteDoc, presetSprites, newSprite } from './lib/sprite';
+import { SpriteDoc, SpriteGroup, presetSprites, presetUiIcons, newSprite } from './lib/sprite';
+
+/** Все стартовые спрайты: игровые + значки интерфейса */
+const allSpritePresets = () => [...presetSprites(), ...presetUiIcons()];
+/** Дописывает в старые проекты новые пресеты (по ключу), чтобы обновления игры появились без сброса */
+const mergeSprites = (cur: SpriteDoc[]) => { const keys = new Set(cur.map(s => s.key)); const add = allSpritePresets().filter(s => !keys.has(s.key)); return add.length ? [...cur, ...add] : cur; };
 
 const KEY = 'shipforge.project.v2';
 const OLD_KEY = 'shipforge.project.v1';
@@ -64,7 +77,7 @@ function fixDoc(d: any): ShipDoc {
 function build(ships: ShipDoc[], classes: ClassDef[] | undefined, currentId?: string, rooms?: RoomDoc[], roomId?: string, x: Partial<Project> = {}): Project {
   const cls = ensureClasses(classes ?? BUILTIN_CLASSES, ships);
   const rs = rooms ?? presetRooms(ships);
-  const modules = x.modules?.length ? migrateModules(x.modules) : presetModules(), sprites = x.sprites?.length ? x.sprites : presetSprites();
+  const modules = x.modules?.length ? migrateModules(x.modules) : presetModules(), sprites = x.sprites?.length ? mergeSprites(x.sprites) : allSpritePresets();
   return { modules, currentModuleId: modules.some(m => m.id === x.currentModuleId) ? x.currentModuleId! : modules[0].id, sprites, currentSpriteId: sprites.some(m => m.id === x.currentSpriteId) ? x.currentSpriteId! : (sprites[0]?.id ?? ''), rooms: rs, currentRoomId: rs.some(r => r.id === roomId) ? roomId! : (rs[0]?.id ?? ''), ships, classes: cls, currentId: ships.some(s => s.id === currentId) ? currentId! : (ships.find(s => s.obj === 'ship' && s.klass === 'miner' && s.cls === 'worker' && s.tier === 3) ?? ships[0]).id };
 }
 
@@ -191,11 +204,11 @@ export function useProject() {
       resetModules: () => { begin(); const p = P(); const modules = presetModules(); set({ ...p, modules, currentModuleId: modules[0].id }); },
       /* спрайты */
       selectSprite: (id: string) => set({ ...P(), currentSpriteId: id }),
-      createSprite: (w = 16, h = 32) => { begin(); const p = P(); const s = newSprite(p.sprites.map(x => x.key), w, h); set({ ...p, sprites: [...p.sprites, s], currentSpriteId: s.id }); },
+      createSprite: (w = 16, h = 32, group: SpriteGroup = 'custom') => { begin(); const p = P(); const s = newSprite(p.sprites.map(x => x.key), w, h, group); set({ ...p, sprites: [...p.sprites, s], currentSpriteId: s.id }); },
       dupSprite: () => { const p = P(); const c = p.sprites.find(m => m.id === p.currentSpriteId); if (!c) return; begin(); const s: SpriteDoc = JSON.parse(JSON.stringify(c)); s.id = uid(); s.shapes.forEach(x => (x.id = uid())); s.name += ' (копия)'; s.key = uniqueModKey(c.key + '_copy', p.sprites.map(x => x.key)); s.gameFn = undefined; set({ ...p, sprites: [...p.sprites, s], currentSpriteId: s.id }); },
       removeSprite: (id: string) => { const p = P(); begin(); const sprites = p.sprites.filter(m => m.id !== id); set({ ...p, sprites, currentSpriteId: p.currentSpriteId === id ? (sprites[0]?.id ?? '') : p.currentSpriteId }); },
       importSprites: (ss: SpriteDoc[], replace: boolean) => { if (!ss.length) return; begin(); const p = P(); const keys = replace ? [] : p.sprites.map(m => m.key); const fixed = ss.map(m => { const k = uniqueModKey(m.key, keys); keys.push(k); return { ...m, key: k }; }); set({ ...p, sprites: replace ? fixed : [...p.sprites, ...fixed], currentSpriteId: fixed[0].id }); },
-      resetSprites: () => { begin(); const p = P(); const sprites = presetSprites(); set({ ...p, sprites, currentSpriteId: sprites[0]?.id ?? '' }); },
+      resetSprites: () => { begin(); const p = P(); const sprites = allSpritePresets(); set({ ...p, sprites, currentSpriteId: sprites[0]?.id ?? '' }); },
       /* классы */
       addClass: (c: ClassDef) => { begin(); const p = P(); set({ ...p, classes: [...p.classes, c] }); },
       updateClass: (id: string, patch: Partial<ClassDef>) => { begin(); const p = P(); set({ ...p, classes: p.classes.map(c => (c.id === id ? { ...c, ...patch } : c)) }); },
@@ -227,8 +240,9 @@ export function useProject() {
   const store: Store = useMemo(() => ({ get: () => cur(ref.current), begin, live, edit, undo, redo }), [begin, live, edit, undo, redo]);
   return { project, ship, store, lib, room, roomStore, mod, modStore, spr, sprStore, canUndo: past.current.length > 0, canRedo: future.current.length > 0 };
 }
-.
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\types.ts ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\types.ts ===
 export type Obj = 'ship' | 'station' | 'emblem';
 /** hull/core/win — слои корабля и станции; emb — единственный тип фигуры эмблемы (цвет у каждой свой) */
 export type Kind = 'hull' | 'core' | 'win' | 'emb';
@@ -245,6 +259,15 @@ export interface Mount { id: string; x: number; y: number; dir: number; half: nu
 export interface Engine { id: string; x: number; y: number; w: number }
 /** Квадрат-метка места эмблемы на корабле: центр, сторона, поворот (° по часовой от «вперёд») */
 export interface EmblemSlot { x: number; y: number; size: number; rot: number }
+
+/** Рентген корабля (X-Ray): синий контур + ячейки внутри. Хранится в документе корабля и экспортируется вместе с ним.
+ *  Координаты как у чертежа: x вправо, y вперёд. Ячейка — повёрнутый прямоугольник (центр, ширина по x, длина по y, поворот ° по часовой). */
+export type XKind = 'hull' | 'reactor' | 'nav' | 'tank' | 'hold' | 'battery' | 'engine';
+export interface XCell { id: string; kind: XKind; x: number; y: number; w: number; h: number; rot: number; /** ключ модуля, поставленного в ячейку (для предпросмотра) */ mod?: string }
+export interface Xray {
+  /** замкнутое кольцо контура; пока manual=false — пересчитывается из слоя «Корпус» автоматически */
+  contour: Pt[]; manual: boolean; cells: XCell[];
+}
 
 export type StatKey =
   | 'price' | 'hull' | 'shield' | 'speed' | 'accel' | 'turn' | 'energy' | 'regen' | 'cargo' | 'fuel'
@@ -284,6 +307,8 @@ export interface ShipDoc {
   /** корабль: ключ эмблемы, которая показывается в квадрате (только предпросмотр) */
   emblemRef?: string;
   overrides: Partial<Record<StatKey, number>>;
+  /** рентген корабля: контур и ячейки корпусных/ключевых модулей и двигателей */
+  xray?: Xray;
 }
 
 import type { RoomDoc } from './lib/room';
@@ -321,8 +346,9 @@ export const EMB_MAX_VERTS = 12;
 /** Эмблема рисуется в квадрате 100×100 (от −50 до +50) */
 export const EMB_HALF = 50;
 export const ST_R = 100; // радиус станции R в единицах чертежа
-.
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\App.tsx ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\App.tsx ===
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Canvas, { Tool, Tpl, Underlay, toolsFor } from './components/Canvas';
 import { ColorField, EmblemPanel, Inspector, Layers, ShipPanel, StationPanel, Validation } from './components/Panels';
@@ -334,6 +360,7 @@ import WalkTest from './components/WalkTest';
 import FlightTest from './components/FlightTest';
 import ModuleEditor from './components/ModuleEditor';
 import SpriteEditor from './components/SpriteEditor';
+import XrayEditor from './components/XrayEditor';
 import PatchModal from './components/PatchModal';
 import { RoomDoc, genShipRoom, roomsOf, testStationRoom } from './lib/room';
 import { ShipThumb } from './components/ShipArt';
@@ -375,7 +402,8 @@ const OBJ_ICON: Record<Obj, string> = { ship: '🚀', station: '🛰', emblem: '
 
 export default function App() {
   const { project, ship, store, lib, room, roomStore, mod, modStore, spr, sprStore, canUndo, canRedo } = useProject();
-  const [extra, setExtra] = useState<null | 'module' | 'sprite'>(null);
+  const [extra, setExtra] = useState<null | 'module' | 'sprite' | 'ui'>(null);
+  const [xray, setXray] = useState(false);
   const [patchOpen, setPatchOpen] = useState(false);
   const [sel, setSel] = useState<Sel>(null);
   const [tool, setTool] = useState<Tool>('select');
@@ -401,6 +429,7 @@ export default function App() {
   const obj = ship.obj;
 
   useEffect(() => { setSel(null); setHidden(new Set()); }, [ship.id]);
+  useEffect(() => { if (obj !== 'ship') setXray(false); }, [obj]);
   // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y — шаг назад/вперёд во ВСЕХ режимах (корабли, станции, эмблемы, помещения, модули, спрайты).
   // Работает по физической клавише (e.code), поэтому не зависит от раскладки (Я/Z). В текстовых полях действует родная отмена браузера.
   const blockUndo = !!walkRoom || flightOpen;
@@ -498,7 +527,10 @@ export default function App() {
             🔧 Модули <span className="opacity-60">{project.modules.length}</span>
           </button>
           <button onClick={() => { setRoomMode(false); setExtra('sprite'); }} className={'px-2.5 py-1.5 text-xs transition border-l border-slate-700 whitespace-nowrap ' + (extra === 'sprite' ? 'bg-teal-700 text-white' : 'bg-[#0d1626] text-slate-400 hover:text-white')}>
-            🎨 Спрайты <span className="opacity-60">{project.sprites.length}</span>
+            🎨 Спрайты <span className="opacity-60">{project.sprites.filter(x => x.group !== 'ui').length}</span>
+          </button>
+          <button onClick={() => { setRoomMode(false); setExtra('ui'); }} className={'px-2.5 py-1.5 text-xs transition border-l border-slate-700 whitespace-nowrap ' + (extra === 'ui' ? 'bg-amber-700 text-white' : 'bg-[#0d1626] text-slate-400 hover:text-white')} title="Тот же редактор спрайтов, но для значков интерфейса (в т.ч. значки модулей) — при экспорте помечаются как interface">
+            🖼 Интерфейс <span className="opacity-60">{project.sprites.filter(x => x.group === 'ui').length}</span>
           </button>
         </div>
         <div className="flex-1" />
@@ -508,7 +540,7 @@ export default function App() {
         </div>
         <div className="flex items-center gap-2 px-3 py-1.5 border-t border-slate-800/80 overflow-x-auto bg-[#070c17] min-h-[44px] toolbar-row">
         {extra && (<>
-          <span className="text-xs text-slate-400 shrink-0">{extra === 'module' ? '🔧 Редактор модулей: внешний вид, точка крепления, параметры, уровни, тест стрельбы' : '🎨 Редактор спрайтов: люди и оружие из игры, слои, фигуры и цвета'}</span>
+          <span className="text-xs text-slate-400 shrink-0">{extra === 'module' ? '🔧 Редактор модулей: внешний вид, точка крепления, точка ствола, параметры, уровни, тест стрельбы' : extra === 'ui' ? '🖼 Редактор интерфейса: значки (в т.ч. значки модулей) — тот же редактор, экспорт с пометкой interface' : '🎨 Редактор спрайтов: люди, оружие и объекты из игры, слои, симметрия, пипетка, быстрые цвета'}</span>
           <div className="w-px h-6 bg-slate-800 mx-1" />
           <button className="btn" disabled={!canUndo} onClick={store.undo} title="Ctrl+Z">↶</button>
           <button className="btn" disabled={!canRedo} onClick={store.redo} title="Ctrl+Shift+Z">↷</button>
@@ -555,6 +587,7 @@ export default function App() {
         <div className="flex-1" />
         {!extra && !roomMode && obj !== 'emblem' && <button className="btn" onClick={walkFromDoc} title="Ходьба по помещению, привязанному к этому объекту">🚶 Ходьба{linked.length > 0 && <span className="ml-1 opacity-60">{linked.length}</span>}</button>}
         {!extra && !roomMode && obj !== 'emblem' && <button className="btn" onClick={editRooms} title="Редактор помещения этого объекта">🏠 Помещение</button>}
+        {!extra && !roomMode && obj === 'ship' && <button className={'btn ' + (xray ? '!bg-cyan-900 !border-cyan-400 !text-white' : '')} onClick={() => setXray(v => !v)} title="X-Ray: автоматический синий контур корабля, ячейки корпусных и ключевых модулей, двигателей и оружия">☢ X-Ray{xray ? ' вкл' : ''}</button>}
         {!extra && !roomMode && obj === 'ship' && <button className="btn" onClick={() => setFlightOpen(true)} title="Тестовый вылет по пустой площадке">▶ Тест полёта</button>}
         {!extra && roomMode && <button className="btn" disabled={!room} onClick={() => room && setWalkRoom(room)}>🚶 Ходьба</button>}
         {!extra && !roomMode && obj === 'ship' && <button className="btn" onClick={() => setClassesOpen(true)}>⚙ Классы</button>}
@@ -562,11 +595,13 @@ export default function App() {
       </header>
 
       {extra === 'module' && <ModuleEditor mods={project.modules} mod={mod} store={modStore} ships={project.ships} lib={lib} />}
-      {extra === 'sprite' && <SpriteEditor sprites={project.sprites} spr={spr} store={sprStore} lib={lib} />}
+      {extra === 'sprite' && <SpriteEditor mode="sprite" sprites={project.sprites} spr={spr} store={sprStore} lib={lib} />}
+      {extra === 'ui' && <SpriteEditor mode="ui" mods={project.modules} sprites={project.sprites} spr={spr} store={sprStore} lib={lib} />}
+      {!extra && !roomMode && xray && obj === 'ship' && <XrayEditor ship={ship} store={store} mods={project.modules} />}
       {!extra && roomMode && <RoomEditor room={room} store={roomStore} docs={project.ships} rooms={project.rooms} onWalk={r => setWalkRoom(r)}
         onNewFor={docId => { const d = project.ships.find(x => x.id === docId); if (!d) return; if (d.obj === 'ship') lib.genRoomFor(docId); else lib.newRoom('station', { obj: 'station', docId }); }}
         onCreate={t => lib.newRoom(t)} onSelectDoc={id => { lib.select(id); const d = project.ships.find(x => x.id === id); setRoomMode(false); if (d) last.current[d.obj] = id; }} />}
-      {!extra && !roomMode && <div className="flex-1 min-h-0 flex">
+      {!extra && !roomMode && !(xray && obj === 'ship') && <div className="flex-1 min-h-0 flex">
         {/* левая колонка */}
         <aside className="w-56 shrink-0 border-r border-slate-800 bg-[#080e1a] overflow-y-auto p-2.5">
           <div className="panel-h !mt-0">Инструменты</div>
@@ -688,8 +723,9 @@ export default function App() {
     </div>
   );
 }
-.
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\AssetExport.tsx ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\components\AssetExport.tsx ===
 import { useState } from 'react';
 import { Modal, download } from './Modals';
 
@@ -712,8 +748,9 @@ export default function AssetExport({ title, files, note, onClose }: { title: st
     </Modal>
   );
 }
-.
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\Canvas.tsx ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\components\Canvas.tsx ===
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EMB_MAX_POLYS, EMB_MAX_VERTS, EmblemSlot, Engine, Kind, MC, Mount, Pt, Sel, Shape, ShipDoc } from '../types';
 import { ShipArt, mountR, slotToWorld } from './ShipArt';
@@ -1485,8 +1522,73 @@ export default function Canvas(props: Props) {
     </div>
   );
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\FlightTest.tsx ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\components\ColorDock.tsx ===
+// Быстрые цвета (20 ячеек) + палитра под ними. Цвет из палитры по клику записывается в выбранную ячейку (можно отключить),
+// ячейки можно также перетаскивать друг на друга / из палитры, правый клик по ячейке — записать в неё текущий цвет.
+import { useEffect, useMemo, useState } from 'react';
+
+const KEY = 'shipforge.quickcolors.v1';
+export const QUICK_DEFAULT = ['#000000', '#14161a', '#222222', '#3a4150', '#8c9199', '#cfd6e0', '#ffffff', '#e8c9a0', '#8a2a2a', '#ff5050',
+  '#d8b020', '#ffd24a', '#2f7fd8', '#6fd0ff', '#2f8f3a', '#6aff8a', '#b562ff', '#ff9a3a', '#6a4a2a', '#4b3550'];
+
+const hsl = (h: number, s: number, l: number) => {
+  s /= 100; l /= 100; const k = (n: number) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  const f = (n: number) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))))).toString(16).padStart(2, '0');
+  return '#' + f(0) + f(8) + f(4);
+};
+function makePalette(): string[] {
+  const out: string[] = [];
+  for (const l of [18, 30, 42, 54, 66, 78, 90]) for (let h = 0; h < 360; h += 30) out.push(hsl(h, l > 80 || l < 22 ? 55 : 80, l));
+  for (let i = 0; i < 12; i++) out.push(hsl(0, 0, Math.round((i / 11) * 100)));
+  return out;
+}
+
+export default function ColorDock({ color, onUse }: { color: string; onUse: (hex: string, fromSlot: boolean) => void }) {
+  const [slots, setSlots] = useState<string[]>(() => { try { const a = JSON.parse(localStorage.getItem(KEY) || 'null'); if (Array.isArray(a) && a.length === 20) return a; } catch { /* */ } return QUICK_DEFAULT; });
+  const [active, setActive] = useState(0);
+  const [assign, setAssign] = useState(true);
+  const [hex, setHex] = useState(color);
+  const pal = useMemo(makePalette, []);
+  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(slots)); } catch { /* */ } }, [slots]);
+  useEffect(() => setHex(color), [color]);
+  const put = (i: number, c: string) => setSlots(s => s.map((x, k) => (k === i ? c : x)));
+  const fromPalette = (c: string) => { if (assign) put(active, c); onUse(c, false); };
+  const drop = (e: React.DragEvent, i: number) => { e.preventDefault(); const c = e.dataTransfer.getData('text/color'); if (/^#[0-9a-f]{6}$/i.test(c)) put(i, c); };
+  const sw = 'rounded-[3px] border border-black/50 cursor-pointer';
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-1.5">
+        <span className="lbl">Быстрые цвета · 20</span>
+        <button className="btn !py-0 !px-1.5 text-[10px] ml-auto" title="Записать текущий цвет в выбранную ячейку" onClick={() => put(active, color)}>⤓ в ячейку {active + 1}</button>
+      </div>
+      <div className="grid grid-cols-10 gap-[3px]">
+        {slots.map((c, i) => (
+          <button key={i} draggable onDragStart={e => e.dataTransfer.setData('text/color', c)} onDragOver={e => e.preventDefault()} onDrop={e => drop(e, i)}
+            onClick={() => { setActive(i); onUse(c, true); }} onContextMenu={e => { e.preventDefault(); put(i, color); setActive(i); }}
+            title={`${i + 1}: ${c} · ЛКМ — взять, ПКМ — записать сюда текущий цвет, можно перетащить цвет из палитры`}
+            className={sw + ' h-5 ' + (i === active ? 'ring-2 ring-sky-400 ring-offset-1 ring-offset-[#080e1a]' : '')} style={{ background: c, outline: c.toLowerCase() === color.toLowerCase() ? '1px solid #fff' : undefined }} />
+        ))}
+      </div>
+      <div className="flex items-center gap-2 pt-1">
+        <span className="lbl">Палитра</span>
+        <label className="flex items-center gap-1 text-[10px] text-slate-400 ml-auto cursor-pointer"><input type="checkbox" checked={assign} onChange={e => setAssign(e.target.checked)} className="accent-sky-400" />назначать в ячейку {active + 1}</label>
+      </div>
+      <div className="grid grid-cols-12 gap-[2px]">
+        {pal.map((c, i) => <button key={i} draggable onDragStart={e => e.dataTransfer.setData('text/color', c)} onClick={() => fromPalette(c)} title={c} className={sw + ' h-4'} style={{ background: c }} />)}
+      </div>
+      <div className="flex items-center gap-1.5">
+        <input type="color" value={/^#[0-9a-f]{6}$/i.test(color) ? color : '#ffffff'} onChange={e => fromPalette(e.target.value)} className="w-8 h-6 p-0 bg-transparent border border-slate-600 rounded cursor-pointer" title="Любой цвет" />
+        <input className="inp font-mono !w-24" value={hex} onChange={e => { setHex(e.target.value); if (/^#[0-9a-f]{6}$/i.test(e.target.value)) fromPalette(e.target.value.toLowerCase()); }} />
+        <span className="text-[10px] text-slate-500 leading-tight">Клик по палитре {assign ? 'записывает цвет в выбранную ячейку и берёт его в кисть' : 'берёт цвет в кисть'}.</span>
+      </div>
+    </div>
+  );
+}
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\components\FlightTest.tsx ===
 import { useEffect, useRef, useState } from 'react';
 import { MC, ShipDoc, ST_COL } from '../types';
 import { docExt, finalStats, shipKey } from '../lib/ship';
@@ -1711,8 +1813,9 @@ export default function FlightTest({ doc, docs, onClose }: { doc: ShipDoc; docs:
     </div>
   );
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\ImportMulti.tsx ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\components\ImportMulti.tsx ===
 import { useMemo, useRef, useState } from 'react';
 import type { ShipDoc } from '../types';
 import type { RoomDoc } from '../lib/room';
@@ -1828,8 +1931,9 @@ export function ImportModal({ onClose, onImport }: { onClose: () => void; onImpo
     </Modal>
   );
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\LayerList.tsx ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\components\LayerList.tsx ===
 // Список слоёв: перетаскивание (в том числе нескольких выбранных слоёв сразу), мультивыбор Ctrl/Shift, видимость, замок, переименование.
 import { useRef, useState } from 'react';
 
@@ -1906,8 +2010,9 @@ export default function LayerList({ items, sel, setSel, onReorder, onToggle, onR
     </div>
   );
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\Modals.tsx ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\components\Modals.tsx ===
 import { useMemo, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ClassDef, ShipDoc } from '../types';
@@ -2119,8 +2224,9 @@ export function ClassesModal({ classes, ships, onClose, lib }: {
     </Modal>
   );
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\ModuleEditor.tsx ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\components\ModuleEditor.tsx ===
 // Режим «Модули»: библиотека модулей, рисование внешнего вида (точка крепления всегда на виду), все параметры, уровни, проверка, тест стрельбы.
 import { useMemo, useState } from 'react';
 import type { ModStore } from '../store';
@@ -2146,7 +2252,7 @@ const TOOLS: { id: BTool; icon: string; label: string; key: string }[] = [
   { id: 'select', icon: '➤', label: 'Выбор / правка', key: 'V' }, { id: 'marquee', icon: '⬚', label: 'Выделение (рамка)', key: 'S' }, { id: 'rect', icon: '▭', label: 'Прямоугольник', key: 'R' }, { id: 'ellipse', icon: '◯', label: 'Круг', key: 'O' },
   { id: 'tri', icon: '△', label: 'Треугольник', key: 'T' }, { id: 'poly', icon: '⬠', label: 'N-угольник', key: 'N' }, { id: 'pen', icon: '✎', label: 'Перо', key: 'P' },
 ];
-const SLOTS: ModSlot[] = ['hp', 'hg', 'fl', 'sp', 'int'];
+const SLOTS: ModSlot[] = ['hp', 'hg', 'fl', 'sp', 'int', 'eng'];
 /** ВАЖНО: компонент объявлен снаружи ModuleEditor — иначе он пересоздаётся при каждом рендере и поля теряют фокус после каждой буквы */
 const F = ({ l, children, hint }: { l: string; children: React.ReactNode; hint?: string }) => <label className="block"><span className="lbl" title={hint}>{l}</span>{children}</label>;
 
@@ -2203,8 +2309,8 @@ export default function ModuleEditor({ mods, mod, store, ships, lib }: Props) {
   const patch = (first: boolean, p: Partial<ModuleDoc>) => apply(first, m => ({ ...m, ...p }));
   const setStat = (id: StatId, v: number | undefined, first = true) => apply(first, m => { const st = { ...m.stats }; if (v === undefined) delete st[id]; else st[id] = v; return { ...m, stats: st }; });
   const setProj = (first: boolean, p: Partial<ModuleDoc['visual']['proj']>) => apply(first, m => ({ ...m, visual: { ...m.visual, proj: { ...m.visual.proj, ...p } } }));
-  const setSlot = (slot: ModSlot) => store.edit(m => ({ ...m, slot, unique: slot === 'sp' ? true : undefined, cat: slot === 'int' ? 'sys' : m.cat === 'sys' ? 'weapon' : m.cat, tierBase: slot === 'hp' || slot === 'int' ? 2 : 1.45, priceBase: slot === 'hp' || slot === 'int' ? 2 : 1.6 }));
-  const setCat = (cat: ModCat) => store.edit(m => ({ ...m, cat, scaled: cat === 'weapon' ? ['dmg'] : ['v'], dt: cat === 'weapon' ? m.dt ?? 'laser' : undefined, slot: cat === 'sys' ? 'int' : m.slot === 'int' ? 'hp' : m.slot }));
+  const setSlot = (slot: ModSlot) => store.edit(m => ({ ...m, slot, unique: slot === 'sp' ? true : undefined, cat: slot === 'int' ? 'sys' : slot === 'eng' ? 'engine' : m.cat === 'sys' || m.cat === 'engine' ? 'weapon' : m.cat, tierBase: slot === 'hp' || slot === 'int' ? 2 : 1.45, priceBase: slot === 'hp' || slot === 'int' ? 2 : 1.6 }));
+  const setCat = (cat: ModCat) => store.edit(m => ({ ...m, cat, scaled: cat === 'weapon' ? ['dmg'] : ['v'], dt: cat === 'weapon' ? m.dt ?? 'laser' : undefined, slot: cat === 'sys' ? 'int' : cat === 'engine' ? 'eng' : m.slot === 'int' || m.slot === 'eng' ? 'hp' : m.slot }));
   const resetLook = () => confirm('Заменить внешний вид стандартным (основание + ствол)? Можно отменить Ctrl+Z.') && store.edit(m => ({ ...m, visual: defaultVisual(m.key, m.slot, m.cat, m.dt) }));
 
   /* ---------- рисование точки крепления поверх всего ---------- */
@@ -2229,7 +2335,7 @@ export default function ModuleEditor({ mods, mod, store, ships, lib }: Props) {
     ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(x - tw / 2 - 6, y + 30, tw + 12, 18); ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, x, y + 39); ctx.textBaseline = 'alphabetic';
   };
   const showMuzzle = mod.cat !== 'sys';
-  const points = showMuzzle ? [{ id: 'muzzle', x: mod.visual.muzzle[0], y: mod.visual.muzzle[1], color: '#ff4fa8', label: mod.cat === 'weapon' ? 'дульный срез' : 'рабочая точка', drag: true, shape: 'diamond' as const, r: 7 }] : [];
+  const points = showMuzzle ? [{ id: 'muzzle', x: mod.visual.muzzle[0], y: mod.visual.muzzle[1], color: '#ff4fa8', label: mod.cat === 'weapon' ? 'точка ствола' : mod.cat === 'engine' ? 'выход факела' : 'точка ствола (рабочая)', drag: true, shape: 'diamond' as const, r: 7 }] : [];
 
   const list = mods.filter(m => !filter || (m.name + m.key).toLowerCase().includes(filter.toLowerCase()));
 
@@ -2282,6 +2388,7 @@ export default function ModuleEditor({ mods, mod, store, ships, lib }: Props) {
             <button className="btn !px-1" onClick={() => lib.createModule('hp', 'weapon')} title="Малое оружие">＋ Оружие</button>
             <button className="btn !px-1" onClick={() => lib.createModule('hp', 'tool')}>＋ Инструмент</button>
             <button className="btn !px-1" onClick={() => lib.createModule('int', 'sys')}>＋ Система</button>
+            <button className="btn !px-1 !border-sky-600 !text-sky-200" onClick={() => lib.createModule('eng', 'engine')} title="Двигатель — отдельный модуль, ставится в ячейку двигателя">＋ Двигатель</button>
             <button className="btn !px-1 !border-teal-600 !text-teal-200" onClick={() => lib.createModule('sp', 'weapon')} title="Особый модуль — один на корабль">＋ Особый</button>
           </div>
         </div>
@@ -2357,7 +2464,7 @@ export default function ModuleEditor({ mods, mod, store, ships, lib }: Props) {
               <F l="Описание"><textarea className="inp h-14 resize-none" value={mod.desc} onFocus={store.begin} onChange={e => patch(false, { desc: e.target.value })} /></F>
               <div>
                 <div className="lbl mb-1">Тип слота (точка крепления на корабле)</div>
-                <div className="grid grid-cols-5 gap-1">
+                <div className="grid grid-cols-6 gap-1">
                   {SLOTS.map(sl => <button key={sl} className={'btn !px-0 !py-1.5 text-[10px] leading-tight ' + (mod.slot === sl ? 'on' : '')} style={mod.slot === sl ? { borderColor: SLOT_COLOR[sl] } : undefined} onClick={() => setSlot(sl)}><span className="block w-2 h-2 rounded-full mx-auto mb-0.5" style={{ background: SLOT_COLOR[sl] }} />{SLOT_SHORT[sl]}</button>)}
                 </div>
                 <p className="text-[10px] text-slate-500 mt-1 leading-snug">{SLOT_RU[mod.slot]}.{mod.slot === 'sp' && ' Особый модуль ставится один раз на корабль и меняет сам корабль: камикадзе или «Беспилотный шахтёр» (корабль без пилота, добывает сам).'}</p>
@@ -2521,8 +2628,9 @@ function ImportModules({ onClose, onImport }: { onClose: () => void; onImport: (
     </div>
   );
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\ModuleTest.tsx ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\components\ModuleTest.tsx ===
 // Тест модуля: модуль стоит на точке крепления (корабля или сам по себе), его можно крутить и стрелять по мишеням.
 // Характеристики считаются теми же формулами, что и в игре (уровень корабля × уровень модуля).
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -2759,8 +2867,9 @@ export default function ModuleTest({ mod, ships, onClose }: { mod: ModuleDoc; sh
     </div>
   );
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\Panels.tsx ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\components\Panels.tsx ===
 import { useEffect, useRef, useState } from 'react';
 import { EMB_MAX_POLYS, EMB_MAX_VERTS, Cls, Kind, KIND_COLOR, KIND_RU, MC, Mount, Pt, Sel, ShipDoc, StatKey, ST_COL, ST_KINDS, ST_RU, TYPE_CODE, TYPE_LIST, TYPE_RU, StKind } from '../types';
 import { Store } from './Canvas';
@@ -3266,8 +3375,9 @@ export function Validation({ issues, ship, setSel, rows, onPick }: { issues: Iss
 }
 
 void autoStats;
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\PatchModal.tsx ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\components\PatchModal.tsx ===
 import PATCHES from '../PATCHES.txt?raw';
 import { Modal, download } from './Modals';
 
@@ -3283,8 +3393,9 @@ export default function PatchModal({ onClose }: { onClose: () => void }) {
     </Modal>
   );
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\RoomEditor.tsx ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\components\RoomEditor.tsx ===
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ShipDoc } from '../types';
 import type { RoomStore } from '../store';
@@ -3881,8 +3992,9 @@ export default function RoomEditor({ room, store, docs, rooms, onWalk, onNewFor,
     </div>
   );
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\RoomModals.tsx ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\components\RoomModals.tsx ===
 import { useMemo, useState } from 'react';
 import type { Project, ShipDoc } from '../types';
 import { RoomDoc, exportRoomTs, toRoomDef, validateRoom } from '../lib/room';
@@ -3932,8 +4044,9 @@ export function RoomExportModal({ room, rooms, docs, project, onClose }: { room:
     </Modal>
   );
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\ShapeBoard.tsx ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\components\ShapeBoard.tsx ===
 // Универсальный холст для фигур (полигонов с цветом): рисование, выбор, мультивыбор (Shift/Ctrl + рамка), перенос,
 // правка вершин, масштаб и поворот выделенного. Используется в редакторе модулей и редакторе спрайтов.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -3943,7 +4056,7 @@ import { partnerRef, writeShape, PartnerRef, insertVertex, removeVertex } from '
 
 export interface BShape { id: string; pts: Pt[]; color: string; name?: string; hidden?: boolean; locked?: boolean }
 export interface BPoint { id: string; x: number; y: number; color: string; label?: string; r?: number; drag?: boolean; shape?: 'ring' | 'cross' | 'diamond' }
-export type BTool = 'select' | 'marquee' | 'rect' | 'ellipse' | 'tri' | 'poly' | 'pen';
+export type BTool = 'select' | 'marquee' | 'rect' | 'ellipse' | 'tri' | 'poly' | 'pen' | 'pick';
 export interface Xf { z: number; sx: (x: number) => number; sy: (y: number) => number }
 
 interface Props {
@@ -3968,6 +4081,11 @@ interface Props {
   /** подписи-подсказки по инструментам */
   hint?: string;
   pixelGrid?: boolean;
+  /** смещение привязки к сетке по X (для спрайтов с осью симметрии в центре) */
+  snapOx?: number;
+  /** пипетка: клик по фигуре выдаёт её цвет */
+  onPick?: (color: string, shape: BShape) => void;
+  symLabel?: string;
   /** минимальный размер новой фигуры, если просто кликнули */
   clickSize?: number;
 }
@@ -4025,7 +4143,8 @@ export default function ShapeBoard(p: Props) {
   const toW = (e: { clientX: number; clientY: number }): Pt => { const r = cv.current!.getBoundingClientRect(); const x = (e.clientX - r.left - view.ox) / view.z, y = (e.clientY - r.top - view.oy) / view.z; return [x, p.yUp ? -y : y]; };
   const T = useCallback((): Xf => ({ z: view.z, sx: (x: number) => view.ox + x * view.z, sy: (y: number) => view.oy + (p.yUp ? -y : y) * view.z }), [view, p.yUp]);
   const sn = (v: number) => (p.snap && p.grid > 0 ? snapV(v, p.grid) : v);
-  const snP = (q: Pt): Pt => [sn(q[0]), sn(q[1])];
+  const sox = p.snapOx ?? 0;
+  const snP = (q: Pt): Pt => [sn(q[0] + sox) - sox, sn(q[1])];
 
   const selShapes = p.shapes.filter(s => p.sel.includes(s.id));
   const selBox = selShapes.length ? unionBox(selShapes) : null;
@@ -4068,7 +4187,7 @@ export default function ShapeBoard(p: Props) {
     if (p.bounds) {
       const b = p.bounds; const a = X.sx(b.x0), bb = X.sx(b.x1), c1 = X.sy(b.y0), c2 = X.sy(b.y1);
       ctx.fillStyle = 'rgba(255,255,255,0.035)'; ctx.fillRect(Math.min(a, bb), Math.min(c1, c2), Math.abs(bb - a), Math.abs(c2 - c1));
-      if (p.pixelGrid && z >= 6) { ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.beginPath(); for (let x = Math.ceil(b.x0); x <= b.x1; x++) { const sx = Math.round(X.sx(x)) + 0.5; ctx.moveTo(sx, Math.min(c1, c2)); ctx.lineTo(sx, Math.max(c1, c2)); } for (let y = Math.ceil(b.y0); y <= b.y1; y++) { const sy = Math.round(X.sy(y)) + 0.5; ctx.moveTo(Math.min(a, bb), sy); ctx.lineTo(Math.max(a, bb), sy); } ctx.stroke(); }
+      if (p.pixelGrid && z >= 6) { ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.beginPath(); for (let x = Math.ceil(b.x0 - (p.snapOx ?? 0)) + (p.snapOx ?? 0); x <= b.x1 + 1e-6; x++) { const sx = Math.round(X.sx(x)) + 0.5; ctx.moveTo(sx, Math.min(c1, c2)); ctx.lineTo(sx, Math.max(c1, c2)); } for (let y = Math.ceil(b.y0); y <= b.y1; y++) { const sy = Math.round(X.sy(y)) + 0.5; ctx.moveTo(Math.min(a, bb), sy); ctx.lineTo(Math.max(a, bb), sy); } ctx.stroke(); }
       ctx.strokeStyle = 'rgba(76,201,255,0.6)'; ctx.strokeRect(Math.min(a, bb) + 0.5, Math.min(c1, c2) + 0.5, Math.abs(bb - a), Math.abs(c2 - c1));
     }
     p.drawUnder?.(ctx, X);
@@ -4139,7 +4258,7 @@ export default function ShapeBoard(p: Props) {
     // симметрия: ось и зеркальные контуры выбранных фигур
     if (p.sym) {
       ctx.save(); const ax = Math.round(X.sx(0)) + 0.5; ctx.strokeStyle = 'rgba(255,116,180,0.75)'; ctx.lineWidth = 1.5; ctx.setLineDash([8, 5]); ctx.beginPath(); ctx.moveTo(ax, 0); ctx.lineTo(ax, size.h); ctx.stroke();
-      ctx.fillStyle = 'rgba(255,116,180,0.85)'; ctx.font = '10px ui-sans-serif,system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText('ось симметрии X = 0', ax + 6, size.h - 22);
+      ctx.fillStyle = 'rgba(255,116,180,0.85)'; ctx.font = '10px ui-sans-serif,system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText(p.symLabel ?? 'ось симметрии X = 0', ax + 6, size.h - 22);
       ctx.lineWidth = 1.2; for (const s of selShapes) { const m = mirrorOf(s.pts); if (!m) continue; ctx.beginPath(); m.forEach((q, i) => (i ? ctx.lineTo(X.sx(q[0]), X.sy(q[1])) : ctx.moveTo(X.sx(q[0]), X.sy(q[1])))); ctx.closePath(); ctx.stroke(); }
       ctx.restore();
     }
@@ -4182,6 +4301,7 @@ export default function ShapeBoard(p: Props) {
       if (pen.length >= 3 && scrDist(q, pen[0]) < 10) { closePen(); return; }
       setPen([...pen, q]); return;
     }
+    if (p.tool === 'pick') { const hs = hitShape(w) ?? p.shapes.slice().reverse().find(s2 => !s2.hidden && pointInPoly(w, s2.pts)) ?? null; if (hs) p.onPick?.(hs.color, hs); return; }
     if (p.tool !== 'select' && p.tool !== 'marquee') { drag.current = { k: 'create', a: snP(w), b: snP(w) }; return; }
     // точки (крепление/дульный срез)
     for (const q of p.points ?? []) if (q.drag && scrDist([q.x, q.y], w) < (q.r ?? 9) + 6) { p.onPointBegin?.(); drag.current = { k: 'pt', id: q.id }; return; }
@@ -4241,7 +4361,7 @@ export default function ShapeBoard(p: Props) {
       if (!d.moved && Math.hypot(dx, dy) * view.z < 3) return; d.moved = true; if (!d.began) { d.began = true; P.current.begin(); }
       if (!e.altKey) {
         if (Math.hypot(dx, dy) * view.z < 6) { dx = 0; dy = 0; } // магнит к исходному месту
-        else if (p.snap && p.grid > 0) { const all = Array.from(d.orig.values()).flat(); const b = bboxOf(all); dx = snapV(b.x0 + dx, p.grid) - b.x0; dy = snapV(b.y0 + dy, p.grid) - b.y0; } // на сетку встаёт сама фигура, а не только смещение
+        else if (p.snap && p.grid > 0) { const all = Array.from(d.orig.values()).flat(); const b = bboxOf(all); dx = snapV(b.x0 + dx + sox, p.grid) - sox - b.x0; dy = snapV(b.y0 + dy, p.grid) - b.y0; } // на сетку встаёт сама фигура, а не только смещение
       }
       const upd = new Map<string, Pt[]>(); for (const [id, o] of d.orig) { const pr = d.prs.get(id); const ddx = pr && !pr.otherId ? 0 : dx; upd.set(id, o.map(q => [q[0] + ddx, q[1] + dy] as Pt)); }
       p.live(s => writeAll(s, upd, d.prs)); return;
@@ -4333,7 +4453,7 @@ export default function ShapeBoard(p: Props) {
         for (const sh of q.shapes) if (q.sel.includes(sh.id) && !sh.locked) { const pr = prs.get(sh.id); const ddx = pr && !pr.otherId ? 0 : dx; upd.set(sh.id, sh.pts.map(v => [v[0] + ddx, v[1] + dy] as Pt)); }
         q.begin(); q.live(s => writeAll(s, upd, prs)); return;
       }
-      const keys: Record<string, BTool> = { KeyV: 'select', KeyS: 'marquee', KeyR: 'rect', KeyO: 'ellipse', KeyT: 'tri', KeyN: 'poly', KeyP: 'pen' };
+      const keys: Record<string, BTool> = { KeyV: 'select', KeyS: 'marquee', KeyR: 'rect', KeyO: 'ellipse', KeyT: 'tri', KeyN: 'poly', KeyP: 'pen', KeyI: 'pick' };
       const k = keys[e.code]; if (k) { q.setTool(k); setPen([]); return; }
       if (e.key === '0') fit();
     };
@@ -4367,8 +4487,9 @@ export default function ShapeBoard(p: Props) {
     </div>
   );
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\ShipArt.tsx ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\components\ShipArt.tsx ===
 import { EmblemSlot, Engine, Kind, MC, Mount, ShipDoc, ST_COL } from '../types';
 import { docExt, mountIndex } from '../lib/ship';
 import { mountFrac, mountMode, MountMode } from '../lib/classes';
@@ -4497,8 +4618,9 @@ export function ShipThumb({ doc, size = 56 }: { doc: ShipDoc; size?: number }) {
     </svg>
   );
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\SpriteEditor.tsx ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\components\SpriteEditor.tsx ===
 // Режим «Спрайты»: люди, оружие и объекты из игры в виде слоёв-фигур, как в редакторе эмблем. Слои перетаскиваются, выделять можно рамкой и Ctrl/Shift.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SprStore } from '../store';
@@ -4507,18 +4629,23 @@ import ShapeBoard, { BShape, BTool, unionBox } from './ShapeBoard';
 import LayerList from './LayerList';
 import { ColorField, NumField } from './Panels';
 import AssetExport from './AssetExport';
-import { GROUP_RU, SPRITE_KEY_RE, SpriteDoc, SpriteGroup, drawSprite, exportSpritesJson, exportSpritesTs, parseSpritesJson, spriteCanvas } from '../lib/sprite';
+import ColorDock from './ColorDock';
+import type { ModuleDoc } from '../lib/modules';
+import { GROUP_RU, SPRITE_GROUPS, SPRITE_KEY_RE, SpriteDoc, SpriteGroup, isUi, drawSprite, exportSpritesJson, exportSpritesTs, parseSpritesJson, spriteCanvas } from '../lib/sprite';
 import { download } from './Modals';
 import { uid } from '../lib/geom';
 
 interface Props {
   sprites: SpriteDoc[]; spr: SpriteDoc | null; store: SprStore;
-  lib: { selectSprite: (id: string) => void; createSprite: (w?: number, h?: number) => void; dupSprite: () => void; removeSprite: (id: string) => void; importSprites: (s: SpriteDoc[], replace: boolean) => void; resetSprites: () => void };
+  /** sprite — спрайты игры; ui — режим «Интерфейс»: значки (экспортируются с пометкой interface) */
+  mode?: 'sprite' | 'ui'; mods?: ModuleDoc[];
+  lib: { selectSprite: (id: string) => void; createSprite: (w?: number, h?: number, group?: SpriteGroup) => void; dupSprite: () => void; removeSprite: (id: string) => void; importSprites: (s: SpriteDoc[], replace: boolean) => void; resetSprites: () => void };
 }
 const TOOLS: { id: BTool; icon: string; label: string; key: string }[] = [
   { id: 'select', icon: '➤', label: 'Выбор / правка', key: 'V' }, { id: 'marquee', icon: '⬚', label: 'Выделение (рамка)', key: 'S' }, { id: 'rect', icon: '▭', label: 'Прямоугольник', key: 'R' }, { id: 'ellipse', icon: '◯', label: 'Круг', key: 'O' },
-  { id: 'tri', icon: '△', label: 'Треугольник', key: 'T' }, { id: 'poly', icon: '⬠', label: 'N-угольник', key: 'N' }, { id: 'pen', icon: '✎', label: 'Перо', key: 'P' },
+  { id: 'tri', icon: '△', label: 'Треугольник', key: 'T' }, { id: 'poly', icon: '⬠', label: 'N-угольник', key: 'N' }, { id: 'pen', icon: '✎', label: 'Перо', key: 'P' }, { id: 'pick', icon: '💉', label: 'Пипетка', key: 'I' },
 ];
+let CLIP: { shapes: SpriteDoc['shapes']; n: number } | null = null; // буфер обмена (общий для всех спрайтов)
 
 /** CSS-цвет → {hex, alpha} (понимает #rgb, #rrggbb, rgb(), rgba()) */
 export function parseCss(c: string): { hex: string; a: number } {
@@ -4537,7 +4664,9 @@ function Thumb({ d, size = 40 }: { d: SpriteDoc; size?: number }) {
   return <canvas ref={ref} style={{ imageRendering: 'pixelated', maxWidth: size, maxHeight: size }} className="shrink-0" />;
 }
 
-export default function SpriteEditor({ sprites, spr, store, lib }: Props) {
+export default function SpriteEditor({ sprites, spr, store, lib, mode = 'sprite', mods = [] }: Props) {
+  const ui = mode === 'ui';
+  const [sym, setSym] = useState(false);
   const [tool, setTool] = useState<BTool>('select');
   const [polyN, setPolyN] = useState(6);
   const [color, setColor] = useState('#8c9199');
@@ -4549,7 +4678,7 @@ export default function SpriteEditor({ sprites, spr, store, lib }: Props) {
   const [imp, setImp] = useState(false);
   const [bg, setBg] = useState('#0b1020');
   const [filter, setFilter] = useState('');
-  const [nw, setNw] = useState(16), [nh, setNh] = useState(32);
+  const [nw, setNw] = useState(ui ? 32 : 16), [nh, setNh] = useState(ui ? 32 : 32);
 
   const shapes = (spr?.shapes ?? []) as BShape[];
   const liveShapes = (fn: (s: BShape[]) => BShape[]) => store.live(d => ({ ...d, shapes: fn(d.shapes) as SpriteDoc['shapes'] }));
@@ -4557,11 +4686,36 @@ export default function SpriteEditor({ sprites, spr, store, lib }: Props) {
   const selShapes = shapes.filter(s => sel.includes(s.id));
   useEffect(() => { setSel([]); setFitTick(t => t + 1); }, [spr?.id]);
 
-  const groups = useMemo(() => (['human', 'weapon', 'object', 'custom'] as SpriteGroup[]).map(g => ({ g, items: sprites.filter(s => s.group === g && (!filter || (s.name + s.key).toLowerCase().includes(filter.toLowerCase()))) })).filter(x => x.items.length), [sprites, filter]);
+  const groups = useMemo(() => SPRITE_GROUPS.filter(g => (g === 'ui') === ui).map(g => ({ g, items: sprites.filter(s => s.group === g && (!filter || (s.name + s.key).toLowerCase().includes(filter.toLowerCase()))) })).filter(x => x.items.length), [sprites, filter, ui]);
 
-  if (!spr) return <div className="flex-1 flex items-center justify-center"><button className="btn primary" onClick={() => lib.createSprite(16, 32)}>＋ Новый спрайт</button></div>;
+  useEffect(() => { if (spr && isUi(spr) !== ui) { const f = sprites.find(x => isUi(x) === ui); if (f) lib.selectSprite(f.id); } /* eslint-disable-next-line */ }, [ui, spr?.id]);
+  /* Ctrl+C / Ctrl+X / Ctrl+V — копирование слоёв между спрайтами */
+  const doCopy = (cut: boolean) => { const ch = shapes.filter(x => sel.includes(x.id)); if (!ch.length) return; CLIP = { shapes: JSON.parse(JSON.stringify(ch)), n: 0 }; if (cut) { store.begin(); liveShapes(a => a.filter(x => !sel.includes(x.id))); setSel([]); } };
+  const doPaste = () => {
+    if (!CLIP || !spr) return; CLIP.n++; const d = CLIP.n, nid: string[] = [];
+    const add = CLIP.shapes.map(x => { const i = uid(); nid.push(i); return { ...x, id: i, locked: false, hidden: false, pts: x.pts.map(q => [q[0] + d, q[1] + d] as Pt) }; });
+    store.begin(); liveShapes(a => [...a, ...add]); setSel(nid);
+  };
+  const kbRef = useRef({ doCopy, doPaste }); kbRef.current = { doCopy, doPaste };
+  useEffect(() => {
+    const kd = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (e.code === 'KeyC') { e.preventDefault(); kbRef.current.doCopy(false); } else if (e.code === 'KeyX') { e.preventDefault(); kbRef.current.doCopy(true); } else if (e.code === 'KeyV') { e.preventDefault(); kbRef.current.doPaste(); }
+    };
+    window.addEventListener('keydown', kd); return () => window.removeEventListener('keydown', kd);
+  }, []);
 
-  const addShape = (pts: Pt[]) => { const id = uid(); editShapes(s => [...s, { id, pts, color, name: `Слой ${s.length + 1}` }]); setSel([id]); };
+  if (!spr) return <div className="flex-1 flex items-center justify-center"><button className="btn primary" onClick={() => lib.createSprite(ui ? 32 : 16, 32, ui ? 'ui' : 'custom')}>{ui ? '＋ Новый значок' : '＋ Новый спрайт'}</button></div>;
+  const cx = spr.w / 2;
+  /** Для ShapeBoard координаты сдвинуты так, чтобы ось симметрии спрайта (его центр) была X = 0 */
+  const viewShapes = shapes.map(x => ({ ...x, pts: x.pts.map(q => [q[0] - cx, q[1]] as Pt) })) as BShape[];
+  const liveView = (fn: (s: BShape[]) => BShape[]) => store.live(d => { const c = d.w / 2; const v = d.shapes.map(x => ({ ...x, pts: x.pts.map(q => [q[0] - c, q[1]] as Pt) })) as BShape[]; return { ...d, shapes: fn(v).map(x => ({ ...x, pts: x.pts.map(q => [q[0] + c, q[1]] as Pt) })) as SpriteDoc['shapes'] }; });
+  const addView = (pts: Pt[], mirror?: Pt[]) => { const a = uid(), b = uid(); const back = (q: Pt[]) => q.map(v => [v[0] + cx, v[1]] as Pt); editShapes(s => [...s, { id: a, pts: back(pts), color, name: `Слой ${s.length + 1}` }, ...(mirror ? [{ id: b, pts: back(mirror), color, name: `Слой ${s.length + 2} (зеркало)` }] : [])]); setSel([a]); };
+  const useColor = (c: string, _fromSlot: boolean) => { setColor(c); if (sel.length) setColorSel(toCss(c, cur.a), true); };
+  const pickColor = (c: string) => { const q = parseCss(c); setColor(q.hex); };
+  const muzzleOn = !!spr.muzzle;
+
   const del = (ids: string[]) => { editShapes(s => s.filter(x => !ids.includes(x.id))); setSel([]); };
   const dup = (ids: string[]) => { const nid: string[] = []; editShapes(s => [...s, ...s.filter(x => ids.includes(x.id)).map(x => { const i = uid(); nid.push(i); return { ...x, id: i, name: (x.name ?? 'Слой') + ' копия', pts: x.pts.map(p => [p[0] + 1, p[1] + 1] as Pt) }; })]); setSel(nid); };
   const xf = (fn: (p: Pt, b: { x0: number; y0: number; x1: number; y1: number }) => Pt) => { if (!selShapes.length) return; const b = unionBox(selShapes); editShapes(s => s.map(x => (sel.includes(x.id) ? { ...x, pts: x.pts.map(p => fn(p, b)) } : x))); };
@@ -4575,8 +4729,8 @@ export default function SpriteEditor({ sprites, spr, store, lib }: Props) {
     <div className="flex-1 min-h-0 flex">
       <aside className="w-52 xl:w-56 shrink-0 border-r border-slate-800 bg-[#080e1a] flex flex-col min-h-0">
         <div className="p-2 border-b border-slate-800 space-y-1.5">
-          <input className="inp" placeholder="Поиск спрайта…" value={filter} onChange={e => setFilter(e.target.value)} />
-          <div className="flex items-center gap-1 text-[11px] text-slate-400"><input type="number" className="inp !w-12" value={nw} min={1} max={256} onChange={e => setNw(+e.target.value || 1)} />×<input type="number" className="inp !w-12" value={nh} min={1} max={256} onChange={e => setNh(+e.target.value || 1)} /><button className="btn flex-1 !px-1" onClick={() => lib.createSprite(nw, nh)}>＋ Новый</button></div>
+          <input className="inp" placeholder={ui ? 'Поиск значка…' : 'Поиск спрайта…'} value={filter} onChange={e => setFilter(e.target.value)} />
+          <div className="flex items-center gap-1 text-[11px] text-slate-400"><input type="number" className="inp !w-12" value={nw} min={1} max={256} onChange={e => setNw(+e.target.value || 1)} />×<input type="number" className="inp !w-12" value={nh} min={1} max={256} onChange={e => setNh(+e.target.value || 1)} /><button className="btn flex-1 !px-1" onClick={() => lib.createSprite(nw, nh, ui ? 'ui' : 'custom')}>＋ Новый</button></div>
         </div>
         <div className="flex-1 overflow-y-auto p-1.5 space-y-2">
           {groups.map(({ g, items }) => (
@@ -4607,7 +4761,12 @@ export default function SpriteEditor({ sprites, spr, store, lib }: Props) {
           {TOOLS.map(t => <button key={t.id} className={'btn !px-2 ' + (tool === t.id ? 'on' : '')} title={`${t.label} (${t.key})`} onClick={() => setTool(t.id)}>{t.icon}<span className="hidden 2xl:inline ml-1">{t.label}</span></button>)}
           {tool === 'poly' && <label className="flex items-center gap-1 text-[11px] text-slate-400">углов <input type="number" min={3} max={16} className="inp !w-12" value={polyN} onChange={e => setPolyN(Math.max(3, Math.min(16, +e.target.value || 3)))} /></label>}
           <div className="w-px h-5 bg-slate-800 mx-1" />
-          <input type="color" value={parseCss(color).hex} onChange={e => { setColor(e.target.value); if (sel.length) setColorSel(toCss(e.target.value, cur.a), true); }} className="w-7 h-6 p-0 bg-transparent border border-slate-600 rounded cursor-pointer" title="Цвет новых (и выбранных) фигур" />
+          <button className={'btn pink ' + (sym ? 'on' : '')} onClick={() => setSym(!sym)} title="Симметрия относительно вертикальной оси по центру спрайта: рисование и правка отражаются">⇋ Симметрия{sym ? ' вкл' : ''}</button>
+          <button className="btn !px-2" disabled={!sel.length} onClick={() => doCopy(false)} title="Копировать выбранные слои (Ctrl+C)">⎘</button>
+          <button className="btn !px-2" disabled={!CLIP} onClick={doPaste} title="Вставить (Ctrl+V) — работает и между спрайтами">📋</button>
+          <button className={'btn !px-2 ' + (muzzleOn ? 'on' : '')} onClick={() => store.edit(d => ({ ...d, muzzle: d.muzzle ? null : [Math.round(d.w / 2), Math.round(d.h * 0.15)] }))} title="Точка ствола / рабочая точка (откуда вылетает выстрел или работает инструмент)">◈ Точка ствола</button>
+          <div className="w-px h-5 bg-slate-800 mx-1" />
+          <input type="color" value={parseCss(color).hex} onChange={e => useColor(e.target.value, false)} className="w-7 h-6 p-0 bg-transparent border border-slate-600 rounded cursor-pointer" title="Цвет новых (и выбранных) фигур" />
           <label className="flex items-center gap-1 text-[11px] text-slate-400">шаг
             <select className="inp !w-16" value={grid} onChange={e => setGrid(+e.target.value)}><option value={0.25}>0.25</option><option value={0.5}>0.5</option><option value={1}>1 px</option><option value={2}>2 px</option><option value={4}>4 px</option></select>
           </label>
@@ -4617,11 +4776,13 @@ export default function SpriteEditor({ sprites, spr, store, lib }: Props) {
           <button className="btn primary" onClick={() => setExp('one')}>⬇ Экспорт</button>
         </div>
         <div className="flex-1 min-h-0 relative" style={{ background: bg }}>
-          <ShapeBoard shapes={shapes} sel={sel} setSel={setSel} begin={store.begin} live={liveShapes} tool={tool} setTool={setTool} polyN={polyN} yUp={false}
-            bounds={{ x0: 0, y0: 0, x1: spr.w, y1: spr.h }} fitRect={{ x0: 0, y0: 0, x1: spr.w, y1: spr.h }} fitTick={fitTick} grid={grid} snap={snap} pixelGrid
-            onAdd={addShape} onDelete={del} onDuplicate={dup} clickSize={Math.max(1, grid)}
-            hint={tool === 'select' ? 'ЛКМ — выбрать/двигать · зажмите ЛКМ на пустом месте — рамка выбора · Ctrl/Shift+клик — добавить к выбору · Ctrl+A — всё · стрелки — сдвиг · двойной клик по ребру — вершина' : 'Тяните, чтобы нарисовать фигуру. Esc — к выбору.'} />
-          <div className="absolute top-2 right-2 pointer-events-none px-2.5 py-1 rounded-md bg-black/60 border border-slate-700 text-xs"><span className="font-medium text-slate-100">{spr.name}</span> <span className="text-slate-500">· {spr.w}×{spr.h} · {spr.shapes.length} слоёв</span></div>
+          <ShapeBoard shapes={viewShapes} sel={sel} setSel={setSel} begin={store.begin} live={liveView} tool={tool} setTool={setTool} polyN={polyN} yUp={false} sym={sym} symLabel="ось симметрии (центр спрайта)" snapOx={cx} onPick={c => pickColor(c)}
+            bounds={{ x0: -cx, y0: 0, x1: spr.w - cx, y1: spr.h }} fitRect={{ x0: -cx, y0: 0, x1: spr.w - cx, y1: spr.h }} fitTick={fitTick} grid={grid} snap={snap} pixelGrid
+            points={spr.muzzle ? [{ id: 'muzzle', x: spr.muzzle[0] - cx, y: spr.muzzle[1], color: '#ff4fa8', label: 'ствол', drag: true, shape: 'diamond', r: 6 }] : []}
+            onPointBegin={store.begin} onPoint={(_, x, y) => store.live(d => ({ ...d, muzzle: [Math.round((x + d.w / 2) * 4) / 4, Math.round(y * 4) / 4] }))}
+            onAdd={addView} onDelete={del} onDuplicate={dup} clickSize={Math.max(1, grid)}
+            hint={tool === 'pick' ? 'Пипетка: клик по фигуре — взять её цвет в кисть. Ctrl+C / Ctrl+V — копировать и вставлять слои (в т.ч. в другой спрайт).' : tool === 'select' ? 'ЛКМ — выбрать/двигать · зажмите ЛКМ на пустом месте — рамка выбора · Ctrl/Shift+клик — добавить к выбору · Ctrl+A — всё · стрелки — сдвиг · двойной клик по ребру — вершина' : 'Тяните, чтобы нарисовать фигуру. Esc — к выбору.'} />
+          <div className="absolute top-2 right-2 pointer-events-none px-2.5 py-1 rounded-md bg-black/60 border border-slate-700 text-xs">{ui && <span className="text-amber-300 mr-1">ИНТЕРФЕЙС ·</span>}<span className="font-medium text-slate-100">{spr.name}</span> <span className="text-slate-500">· {spr.w}×{spr.h} · {spr.shapes.length} слоёв{spr.muzzle ? ' · ствол' : ''}</span></div>
         </div>
       </main>
 
@@ -4634,10 +4795,11 @@ export default function SpriteEditor({ sprites, spr, store, lib }: Props) {
           <div className="rounded border border-slate-800 p-1 flex items-center justify-center" style={{ background: bg, minWidth: 60, minHeight: 60 }}><Thumb d={spr} size={Math.min(96, spr.w * 4)} /></div>
           <div className="text-[10px] text-slate-500 leading-snug">предпросмотр<br />1× и 4×<div className="flex gap-1 mt-1">{['#0b1020', '#2a2620', '#ffffff', '#000000'].map(c => <button key={c} className="w-4 h-4 rounded border border-white/30" style={{ background: c }} onClick={() => setBg(c)} />)}</div></div>
         </div>
+        <div className="shrink-0 p-2 border-b border-slate-800 bg-[#070c17]"><ColorDock color={parseCss(color).hex} onUse={useColor} /></div>
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
           {tab === 'layers' && (
             <LayerList items={spr.shapes.map((s, i) => ({ id: s.id, name: s.name ?? `Слой ${i + 1}`, color: s.color, hidden: s.hidden, locked: s.locked }))}
-              sel={sel} setSel={setSel} onBegin={store.begin} onDelete={del} maxH="calc(100vh - 380px)"
+              sel={sel} setSel={setSel} onBegin={store.begin} onDelete={del} maxH="calc(100vh - 560px)"
               onReorder={ids => liveShapes(s => ids.map(i => s.find(x => x.id === i)!).filter(Boolean))}
               onToggle={(id, w) => store.edit(d => ({ ...d, shapes: d.shapes.map(s => (s.id === id ? { ...s, [w]: !s[w] } : s)) }))}
               onRename={(id, name) => store.edit(d => ({ ...d, shapes: d.shapes.map(s => (s.id === id ? { ...s, name } : s)) }))} />
@@ -4671,16 +4833,16 @@ export default function SpriteEditor({ sprites, spr, store, lib }: Props) {
                     </div>); })()}
                 </div>
               )}
-              <div className="panel-h">Быстрые цвета</div>
-              <div className="flex flex-wrap gap-1">{['#000000', '#14161a', '#222222', '#3a4150', '#8c9199', '#cfd6e0', '#ffffff', '#e8c9a0', '#8a2a2a', '#ff5050', '#d8b020', '#2f7fd8', '#2a6a8a', '#2f8f3a', '#6aff8a', '#6fd0ff', '#b562ff'].map(c => <button key={c} className="w-6 h-6 rounded border border-white/20" style={{ background: c }} onClick={() => { setColor(c); if (sel.length) setColorSel(toCss(c, cur.a), true); }} />)}</div>
             </>
           )}
           {tab === 'props' && (
             <>
               <label className="block"><span className="lbl">Название</span><input className="inp" value={spr.name} onFocus={store.begin} onChange={e => store.live(d => ({ ...d, name: e.target.value }))} /></label>
               <label className="block"><span className="lbl">Ключ (латиница)</span><input className={'inp font-mono ' + (SPRITE_KEY_RE.test(spr.key) ? '' : '!border-red-500')} value={spr.key} onFocus={store.begin} onChange={e => store.live(d => ({ ...d, key: e.target.value.replace(/\s+/g, '_') }))} /></label>
-              <label className="block"><span className="lbl">Группа</span><select className="inp" value={spr.group} onChange={e => store.edit(d => ({ ...d, group: e.target.value as SpriteGroup }))}>{(Object.keys(GROUP_RU) as SpriteGroup[]).map(g => <option key={g} value={g}>{GROUP_RU[g]}</option>)}</select></label>
+              <label className="block"><span className="lbl">Группа</span><select className="inp" value={spr.group} onChange={e => store.edit(d => ({ ...d, group: e.target.value as SpriteGroup }))}>{SPRITE_GROUPS.filter(g => (g === 'ui') === ui).map(g => <option key={g} value={g}>{GROUP_RU[g]}</option>)}</select></label>
               <div className="grid grid-cols-2 gap-2"><NumField label="Ширина, px" value={spr.w} min={1} max={256} onChange={(v, f) => { if (f) resize(v, spr.h); else store.live(d => ({ ...d, w: Math.max(1, Math.min(256, Math.round(v))) })); }} /><NumField label="Высота, px" value={spr.h} min={1} max={256} onChange={(v, f) => { if (f) resize(spr.w, v); else store.live(d => ({ ...d, h: Math.max(1, Math.min(256, Math.round(v))) })); }} /></div>
+              {spr.muzzle && <div className="grid grid-cols-2 gap-2"><NumField label="Ствол X, px" value={spr.muzzle[0]} step={0.25} onChange={(v, f) => { if (f) store.begin(); store.live(d => ({ ...d, muzzle: [v, d.muzzle?.[1] ?? 0] })); }} /><NumField label="Ствол Y, px" value={spr.muzzle[1]} step={0.25} onChange={(v, f) => { if (f) store.begin(); store.live(d => ({ ...d, muzzle: [d.muzzle?.[0] ?? 0, v] })); }} /></div>}
+              {ui && <label className="block"><span className="lbl">Значок какого модуля</span><select className="inp" value={spr.modId ?? ''} onChange={e => store.edit(d => ({ ...d, modId: e.target.value || undefined }))}><option value="">— не привязан —</option><option value="engine">engine (двигатель)</option>{mods.map(m => <option key={m.id} value={m.key}>{m.key} — {m.name}</option>)}</select></label>}
               <label className="block"><span className="lbl">Какую функцию игры заменяет (для патча)</span><input className="inp font-mono" placeholder="humanSprite(col,'player',0)" value={spr.gameFn ?? ''} onFocus={store.begin} onChange={e => store.live(d => ({ ...d, gameFn: e.target.value || undefined }))} /></label>
               <label className="block"><span className="lbl">Описание</span><textarea className="inp h-16 resize-none" value={spr.desc} onFocus={store.begin} onChange={e => store.live(d => ({ ...d, desc: e.target.value }))} /></label>
               <p className="text-[11px] text-slate-500 leading-snug">Цвета в «шкурках» людей в игре задаются кодом (цвет игрока / команды). В экспорте они сохраняются как есть; как подключить спрайты к игре — в PATCHES.txt, раздел «Спрайты».</p>
@@ -4689,8 +4851,8 @@ export default function SpriteEditor({ sprites, spr, store, lib }: Props) {
         </div>
       </aside>
 
-      {exp && <AssetExport title={exp === 'one' ? `Экспорт спрайта «${spr.name}»` : 'Экспорт всех спрайтов'} onClose={() => setExp(null)}
-        files={[{ label: 'TypeScript (игра)', name: exp === 'one' ? `${spr.key}.sprite.ts` : 'sprites.ts', text: exportSpritesTs(exp === 'one' ? [spr] : sprites) }, { label: 'JSON (редактор)', name: exp === 'one' ? `${spr.key}.sprite.json` : 'sprites.json', text: exportSpritesJson(exp === 'one' ? [spr] : sprites), mime: 'application/json' }]}
+      {exp && <AssetExport title={exp === 'one' ? `Экспорт ${ui ? 'значка (интерфейс)' : 'спрайта'} «${spr.name}»` : ui ? 'Экспорт всех значков интерфейса' : 'Экспорт всех спрайтов'} onClose={() => setExp(null)}
+        files={[{ label: 'TypeScript (игра)', name: exp === 'one' ? `${spr.key}.sprite.ts` : 'sprites.ts', text: exportSpritesTs(exp === 'one' ? [spr] : sprites.filter(x => isUi(x) === ui)) }, { label: 'JSON (редактор)', name: exp === 'one' ? `${spr.key}.sprite.json` : 'sprites.json', text: exportSpritesJson(exp === 'one' ? [spr] : sprites.filter(x => isUi(x) === ui)), mime: 'application/json' }]}
         note={<>Слой — <code>['#цвет', x, y, w, h]</code> (прямоугольник, как <code>R()</code> в игре) или полигон. Также доступен PNG. Подключение — PATCHES.txt, «Спрайты». <button className="underline text-sky-400" onClick={() => png(8)}>Скачать PNG ×8</button> <button className="underline text-sky-400" onClick={() => download(spr.key + '.svg', svgOf(spr), 'image/svg+xml')}>SVG</button></>} />}
       {imp && <ImportSprites onClose={() => setImp(false)} onImport={lib.importSprites} />}
     </div>
@@ -4714,12 +4876,13 @@ function ImportSprites({ onClose, onImport }: { onClose: () => void; onImport: (
     </div>
   );
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\components\WalkTest.tsx ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\components\WalkTest.tsx ===
 import { useEffect, useRef, useState } from 'react';
 import type { ShipDoc } from '../types';
-import { OBJ_BY_KIND, RoomDoc, THEMES, T_VOID, T_DOOR, T_FLOOR, T_LOCK, T_PLAQUE, T_WIN, T_CRATE, boundDoc, numberObjs, roomMove, tileSolid } from '../lib/room';
-import { TS, benchSprite, cargoSprite, crateTex, ceilTex, doorObjSprite, doorTex, floorTex, plantSprite, plaqueTex, seatSprite, terminalSprite, wallTex, windowTex, humanSprite } from '../game/textures';
+import { OBJ_BY_KIND, RoomDoc, THEMES, T_VOID, T_DOOR, T_FLOOR, T_LOCK, T_PLAQUE, T_WIN, T_PORT, T_SLIT, T_BAY, T_HATCH, isWinTile, T_CRATE, boundDoc, numberObjs, roomMove, tileSolid } from '../lib/room';
+import { TS, benchSprite, cargoSprite, crateTex, ceilTex, doorObjSprite, doorTex, floorTex, plantSprite, plaqueTex, seatSprite, terminalSprite, wallTex, windowTex, humanSprite, portTex, slitTex, bayTex, hatchTex } from '../game/textures';
 import { shipKey } from '../lib/ship';
 
 // Тестовая ходьба: рейкастер как в игре (текстурированные стены, пол/потолок, автодвери, окна в космос, спрайты объектов).
@@ -4760,7 +4923,7 @@ export default function WalkTest({ room, docs, onClose }: { room: RoomDoc; docs:
     const buf = document.createElement('canvas'), fb = document.createElement('canvas');
     let RH = 270, fimg: ImageData | null = null, f32: Uint32Array | null = null, bx: CanvasRenderingContext2D, fx: CanvasRenderingContext2D;
     let W = 0, H = 0;
-    const wt = wallTex(room.theme, th.wall, th.accent), win = windowTex(th.wall, th.accent), dr = doorTex(th.wall, th.accent, false), ldr = doorTex(th.wall, th.accent, true), crt = crateTex(), plq = plaqueTex(emblemKey, th.wall);
+    const wt = wallTex(room.theme, th.wall, th.accent), win = windowTex(th.wall, th.accent), prt = portTex(th.wall, th.accent), slt = slitTex(th.wall, th.accent), bay = bayTex(th.wall, th.accent), hch = hatchTex(th.wall, th.accent), dr = doorTex(th.wall, th.accent, false), ldr = doorTex(th.wall, th.accent, true), crt = crateTex(), plq = plaqueTex(emblemKey, th.wall);
     const floors = [0, 1, 2].map(k => floorTex(room.theme, th.wall, k)), ceil = ceilTex(room.theme, th.wall, th.accent);
     const sprites = objs.map(o => ({ o, s: spriteOf(o.k, th.accent) }));
     const npc = humanSprite('#4a7fb0', 'player', 0);
@@ -4851,11 +5014,11 @@ export default function WalkTest({ room, docs, onClose }: { room: RoomDoc; docs:
         perp = Math.max(0.05, perp); zbuf[x] = perp; if (hit < 0) continue;
         let tx = Math.floor(wx * TS); if ((side === 0 && rdx > 0) || (side === 1 && rdy < 0)) tx = TS - 1 - tx; tx = Math.max(0, Math.min(TS - 1, tx));
         const lh = ppr / perp, y0 = half - lh / 2;
-        if (hit === T_WIN) {
+        if (isWinTile(hit)) {
           bx.fillStyle = '#02040a'; bx.fillRect(x, y0, 1, lh);
           const az = Math.floor((((Math.atan2(rdy, rdx) / (Math.PI * 2)) % 1) + 1) % 1 * STAR_N); const sy = STARS.y[az]; if (sy >= 0) { bx.fillStyle = STARS.c[az] > 0.7 ? '#ffe9c0' : '#cfe0ff'; bx.fillRect(x, y0 + lh * (0.17 + sy * 0.66), 1, 1); }
         }
-        const tex = hit === T_WIN ? win : hit === T_DOOR ? dr : hit === T_LOCK ? ldr : hit === T_CRATE ? crt : hit === T_PLAQUE ? plq : wt;
+        const tex = hit === T_WIN ? win : hit === T_PORT ? prt : hit === T_SLIT ? slt : hit === T_BAY ? bay : hit === T_HATCH ? hch : hit === T_DOOR ? dr : hit === T_LOCK ? ldr : hit === T_CRATE ? crt : hit === T_PLAQUE ? plq : wt;
         bx.drawImage(tex, tx, 0, 1, TS, x, y0, 1, lh);
         const dark = Math.min(0.88, perp / 12 + (side ? 0.16 : 0)); if (dark > 0.02) { bx.fillStyle = `rgba(0,0,0,${dark.toFixed(2)})`; bx.fillRect(x, y0, 1, lh); }
       }
@@ -4901,8 +5064,351 @@ export default function WalkTest({ room, docs, onClose }: { room: RoomDoc; docs:
     </div>
   );
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\data\gameMods.ts ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\components\XrayEditor.tsx ===
+// Режим «X-Ray»: автоматический синий контур корабля + ячейки модулей внутри и оружие снаружи.
+// Контур можно править вручную (вершины), ячейки — двигать, масштабировать и вращать. Всё сохраняется в самом корабле (ShipDoc.xray)
+// и уходит в экспорт вместе с ним. Используется в интерфейсе (схема корабля) и для расчёта пробития / повреждения модулей.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { Store } from './Canvas';
+import type { Pt, ShipDoc, XCell, XKind, Xray } from '../types';
+import type { ModuleDoc } from '../lib/modules';
+import { NumField } from './Panels';
+import { XC, XK, XKINDS, autoOutline, cellCorners, cellContains, defaultCells, drawXray, rayCells, rotPoint, toLocal, xrayIssues, xrayOf } from '../lib/xray';
+import { docExt, finalStats } from '../lib/ship';
+import { distToSeg, r2, snapV, uid } from '../lib/geom';
+
+type Tool = 'select' | 'contour' | 'ray' | `add:${XKind}` | 'mount:small' | 'mount:big';
+type Sel = { t: 'cell'; id: string } | { t: 'mount'; id: string } | { t: 'vert'; i: number } | null;
+type Drag =
+  | { k: 'pan'; px: number; py: number; ox: number; oy: number }
+  | { k: 'move'; a: Pt; cell: XCell; partner: XCell | null; axis: boolean }
+  | { k: 'mmove'; a: Pt; id: string; ox: number; oy: number; pid: string | null; axis: boolean; pox: number; poy: number }
+  | { k: 'vert'; i: number; pi: number; orig: Pt }
+  | { k: 'size'; cell: XCell; partner: XCell | null; sx: number; sy: number }
+  | { k: 'rot'; cell: XCell; partner: XCell | null }
+  | { k: 'ray' };
+
+const fromLocal = (c: XCell, l: Pt): Pt => rotPoint(c.x + l[0], c.y + l[1], c.x, c.y, c.rot);
+
+export default function XrayEditor({ ship, store, mods }: { ship: ShipDoc; store: Store; mods: ModuleDoc[] }) {
+  const wrap = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), cvA = useRef<HTMLCanvasElement>(null), cvB = useRef<HTMLCanvasElement>(null);
+  const [size, setSize] = useState({ w: 700, h: 500 });
+  const [view, setView] = useState({ ox: 350, oy: 250, z: 4 });
+  const [tool, setTool] = useState<Tool>('select');
+  const [sel, setSel] = useState<Sel>(null);
+  const [mode, setMode] = useState<'info' | 'space'>('info');
+  const [sym, setSym] = useState(true), [snap, setSnap] = useState(1), [arcs, setArcs] = useState(true), [labels, setLabels] = useState(true), [showHull, setShowHull] = useState(true);
+  const [ray, setRay] = useState<{ a: Pt; b: Pt } | null>(null);
+  const [tick, setTick] = useState(0);
+  const drag = useRef<Drag | null>(null), space = useRef(false);
+  const S = useRef({ ship, store, tool, sel, sym, snap, view }); S.current = { ship, store, tool, sel, sym, snap, view };
+
+  const x = useMemo(() => xrayOf(ship), [ship]);
+  const ext = docExt(ship), need = Math.max(0, Math.round(finalStats(ship).final.slots));
+
+  /* ---------- изменение рентгена: при первой правке он «материализуется» в документ ---------- */
+  const mut = (fn: (x: Xray, d: ShipDoc) => Xray) => store.live(d => ({ ...d, xray: fn(xrayOf(d), d) }));
+  const edit = (fn: (x: Xray, d: ShipDoc) => Xray) => { store.begin(); mut(fn); };
+  const patchCell = (id: string, p: Partial<XCell>) => mut(xr => ({ ...xr, cells: xr.cells.map(c => (c.id === id ? { ...c, ...p } : c)) }));
+
+  useEffect(() => { const el = wrap.current; if (!el) return; const ro = new ResizeObserver(() => setSize({ w: Math.max(100, el.clientWidth), h: Math.max(100, el.clientHeight) })); ro.observe(el); setSize({ w: Math.max(100, el.clientWidth), h: Math.max(100, el.clientHeight) }); return () => ro.disconnect(); }, []);
+  const fit = () => { const pts: Pt[] = [...x.contour, ...ship.shapes.flatMap(s => s.pts), ...x.cells.flatMap(cellCorners)]; if (!pts.length) return; const x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1])); const z = Math.max(1, Math.min(60, Math.min((size.w - 120) / Math.max(1, x1 - x0), (size.h - 120) / Math.max(1, y1 - y0)))); setView({ z, ox: size.w / 2 - ((x0 + x1) / 2) * z, oy: size.h / 2 + ((y0 + y1) / 2) * z }); };
+  useEffect(() => { if (size.w > 150) fit(); /* eslint-disable-next-line */ }, [ship.id, size.w > 150]);
+
+  const toW = (e: { clientX: number; clientY: number }): Pt => { const r = cv.current!.getBoundingClientRect(); return [(e.clientX - r.left - view.ox) / view.z, -(e.clientY - r.top - view.oy) / view.z]; };
+  const V = { z: view.z, sx: (v: number) => view.ox + v * view.z, sy: (v: number) => view.oy - v * view.z };
+  const sn = (v: number, alt = false) => (alt || snap <= 0 ? v : snapV(v, snap));
+  const snP = (p: Pt, alt = false): Pt => [sn(p[0], alt), sn(p[1], alt)];
+  const px = (p: Pt, q: Pt) => Math.hypot((p[0] - q[0]) * view.z, (p[1] - q[1]) * view.z);
+
+  /* ---------- отрисовка ---------- */
+  useLayoutEffect(() => {
+    const c = cv.current; if (!c) return; const dpr = window.devicePixelRatio || 1; c.width = Math.floor(size.w * dpr); c.height = Math.floor(size.h * dpr);
+    const ctx = c.getContext('2d')!; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = mode === 'space' ? '#02050c' : '#0a1220'; ctx.fillRect(0, 0, size.w, size.h);
+    let step = snap > 0 ? snap : 1; while (step * view.z < 9) step *= 2;
+    ctx.strokeStyle = 'rgba(120,150,200,0.07)'; ctx.lineWidth = 1; ctx.beginPath();
+    const xa = (0 - view.ox) / view.z, xb = (size.w - view.ox) / view.z, ya = -(size.h - view.oy) / view.z, yb = -(0 - view.oy) / view.z;
+    for (let g = Math.floor(xa / step) * step; g <= xb; g += step) { const s = Math.round(V.sx(g)) + 0.5; ctx.moveTo(s, 0); ctx.lineTo(s, size.h); }
+    for (let g = Math.floor(ya / step) * step; g <= yb; g += step) { const s = Math.round(V.sy(g)) + 0.5; ctx.moveTo(0, s); ctx.lineTo(size.w, s); }
+    ctx.stroke(); ctx.strokeStyle = 'rgba(29,180,255,0.22)'; ctx.beginPath(); ctx.moveTo(Math.round(V.sx(0)) + 0.5, 0); ctx.lineTo(Math.round(V.sx(0)) + 0.5, size.h); ctx.stroke();
+    const selId = sel?.t === 'cell' ? sel.id : sel?.t === 'mount' ? 'm:' + sel.id : null;
+    drawXray(ctx, ship, V, { mode, sel: selId, arcs, labels, handles: tool === 'contour' || sel?.t === 'vert', selVert: sel?.t === 'vert' ? sel.i : -1, showHull });
+    if (sym) { ctx.save(); ctx.setLineDash([7, 5]); ctx.strokeStyle = 'rgba(255,116,180,0.5)'; ctx.beginPath(); ctx.moveTo(Math.round(V.sx(0)) + 0.5, 0); ctx.lineTo(Math.round(V.sx(0)) + 0.5, size.h); ctx.stroke(); ctx.restore(); }
+    // ручки выбранной ячейки
+    if (sel?.t === 'cell' && tool === 'select') {
+      const cl = x.cells.find(q => q.id === sel.id);
+      if (cl) {
+        for (const p of cellCorners(cl)) { ctx.fillStyle = '#06101c'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.fillRect(V.sx(p[0]) - 4, V.sy(p[1]) - 4, 8, 8); ctx.strokeRect(V.sx(p[0]) - 4, V.sy(p[1]) - 4, 8, 8); }
+        const t = fromLocal(cl, [0, cl.h / 2]), r = fromLocal(cl, [0, cl.h / 2 + 18 / view.z]);
+        ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.moveTo(V.sx(t[0]), V.sy(t[1])); ctx.lineTo(V.sx(r[0]), V.sy(r[1])); ctx.stroke(); ctx.fillStyle = '#ffd24a'; ctx.beginPath(); ctx.arc(V.sx(r[0]), V.sy(r[1]), 5.5, 0, 6.3); ctx.fill(); ctx.stroke();
+      }
+    }
+    // тест пробития
+    if (ray) {
+      const hits = rayCells(x.cells, ray.a, ray.b); ctx.strokeStyle = '#ffe14a'; ctx.lineWidth = 2; ctx.setLineDash([8, 4]); ctx.beginPath(); ctx.moveTo(V.sx(ray.a[0]), V.sy(ray.a[1])); ctx.lineTo(V.sx(ray.b[0]), V.sy(ray.b[1])); ctx.stroke(); ctx.setLineDash([]);
+      hits.forEach((h, i) => { const q = cellCorners(h.cell); ctx.beginPath(); q.forEach((p, k) => (k ? ctx.lineTo(V.sx(p[0]), V.sy(p[1])) : ctx.moveTo(V.sx(p[0]), V.sy(p[1])))); ctx.closePath(); ctx.fillStyle = 'rgba(255,225,74,0.22)'; ctx.fill(); ctx.strokeStyle = '#ffe14a'; ctx.stroke(); ctx.fillStyle = '#ffe14a'; ctx.font = 'bold 12px ui-monospace,monospace'; ctx.textAlign = 'center'; ctx.fillText(String(i + 1), V.sx(h.cell.x), V.sy(h.cell.y) - 12); });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ship, view, size, sel, tool, mode, sym, snap, arcs, labels, showHull, ray, tick]);
+
+  /* ---------- превью (инфо / космос) в правой панели ---------- */
+  useLayoutEffect(() => {
+    const pts: Pt[] = x.contour.length ? x.contour : ship.shapes.flatMap(s => s.pts); if (!pts.length) return;
+    const x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1]));
+    for (const [ref, m] of [[cvA, 'info'], [cvB, 'space']] as const) {
+      const c = ref.current; if (!c) continue; const W = 150, H = 150, dpr = window.devicePixelRatio || 1; c.width = W * dpr; c.height = H * dpr; const ctx = c.getContext('2d')!; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = m === 'info' ? '#475670' : '#020510'; ctx.fillRect(0, 0, W, H); const z = Math.min((W - 34) / Math.max(1, x1 - x0), (H - 34) / Math.max(1, y1 - y0)), ox = W / 2 - ((x0 + x1) / 2) * z, oy = H / 2 + ((y0 + y1) / 2) * z;
+      drawXray(ctx, ship, { z, sx: v => ox + v * z, sy: v => oy - v * z }, { mode: m, arcs: true, labels: m === 'info' });
+    }
+  }, [ship, x]);
+
+  /* ---------- поиск партнёров для симметрии ---------- */
+  const partnerCell = (c: XCell): XCell | null => (!sym || Math.abs(c.x) < 0.01 ? null : x.cells.find(p => p.id !== c.id && p.kind === c.kind && Math.abs(p.x + c.x) < 0.6 && Math.abs(p.y - c.y) < 0.6) ?? null);
+  const mirrorCell = (c: XCell): XCell => ({ ...c, id: uid(), x: -c.x, rot: -c.rot });
+
+  const hitCell = (w: Pt): XCell | null => { const h = x.cells.filter(c => cellContains(c, w)); return h.sort((a, b) => a.w * a.h - b.w * b.h)[0] ?? null; };
+  const hitMount = (w: Pt) => ship.mounts.find(m => px([m.x, m.y], w) < Math.max(9, (m.fl ? 0.09 : m.big ? 0.07 : 0.045) * ext * view.z + 3));
+
+  const onDown = (e: React.PointerEvent) => {
+    const c = cv.current!; c.setPointerCapture(e.pointerId); c.focus();
+    if (e.button === 1 || e.button === 2 || space.current) { drag.current = { k: 'pan', px: e.clientX, py: e.clientY, ox: view.ox, oy: view.oy }; return; }
+    if (e.button !== 0) return;
+    const w = toW(e), alt = e.altKey;
+    if (tool === 'ray') { setRay({ a: w, b: w }); drag.current = { k: 'ray' }; return; }
+    if (tool.startsWith('add:')) {
+      const kind = tool.slice(4) as XKind, d = XK[kind], p = snP(w, alt); const cell: XCell = { id: uid(), kind, x: p[0], y: p[1], w: r2(d.w * ext, 1), h: r2(d.h * ext, 1), rot: 0 };
+      const add = [cell]; if (sym && Math.abs(p[0]) > 0.6) add.push(mirrorCell(cell));
+      edit(xr => ({ ...xr, cells: [...xr.cells, ...add] })); setSel({ t: 'cell', id: cell.id }); if (!e.shiftKey) setTool('select'); return;
+    }
+    if (tool === 'mount:small' || tool === 'mount:big') {
+      const p = snP(w, alt), m = { id: uid(), x: p[0], y: p[1], dir: 0, half: 180, big: tool === 'mount:big' }; const add = [m]; if (sym && Math.abs(p[0]) > 0.6) add.push({ ...m, id: uid(), x: -p[0] });
+      store.edit(d => ({ ...d, mounts: [...d.mounts, ...add] })); setSel({ t: 'mount', id: m.id }); if (!e.shiftKey) setTool('select'); return;
+    }
+    if (tool === 'contour') {
+      const i = x.contour.findIndex(p => px(p, w) < 9);
+      if (i >= 0) { startVert(i); return; }
+      setSel(null); return;
+    }
+    // выбор: ручки выбранной ячейки → вершины (если выбраны) → оружие → ячейки
+    if (sel?.t === 'cell') {
+      const cl = x.cells.find(q => q.id === sel.id);
+      if (cl) {
+        const rot = fromLocal(cl, [0, cl.h / 2 + 18 / view.z]); if (px(rot, w) < 10) { store.begin(); drag.current = { k: 'rot', cell: cl, partner: partnerCell(cl) }; return; }
+        const cs: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+        for (const [sx, sy] of cs) { const p = fromLocal(cl, [sx * cl.w / 2, sy * cl.h / 2]); if (px(p, w) < 9) { store.begin(); drag.current = { k: 'size', cell: cl, partner: partnerCell(cl), sx, sy }; return; } }
+      }
+    }
+    if (sel?.t === 'vert') { const i = x.contour.findIndex(p => px(p, w) < 9); if (i >= 0) { startVert(i); return; } }
+    const m = hitMount(w);
+    if (m) { const pm = sym && Math.abs(m.x) > 0.01 ? ship.mounts.find(q => q.id !== m.id && q.big === m.big && !!q.fl === !!m.fl && Math.abs(q.x + m.x) < 0.6 && Math.abs(q.y - m.y) < 0.6) : undefined; setSel({ t: 'mount', id: m.id }); store.begin(); drag.current = { k: 'mmove', a: w, id: m.id, ox: m.x, oy: m.y, pid: pm?.id ?? null, axis: sym && Math.abs(m.x) < 0.01, pox: pm?.x ?? 0, poy: pm?.y ?? 0 }; return; }
+    const cl = hitCell(w);
+    if (cl) { setSel({ t: 'cell', id: cl.id }); store.begin(); drag.current = { k: 'move', a: w, cell: cl, partner: partnerCell(cl), axis: sym && Math.abs(cl.x) < 0.01 }; return; }
+    setSel(null);
+  };
+  const startVert = (i: number) => {
+    const p = x.contour[i]; let pi = -1; if (sym && Math.abs(p[0]) > 0.01) { let bd = 0.9; x.contour.forEach((q, k) => { const dd = Math.hypot(q[0] + p[0], q[1] - p[1]); if (k !== i && dd < bd) { bd = dd; pi = k; } }); }
+    setSel({ t: 'vert', i }); store.begin();
+    // первая ручная правка: контур запоминается и перестаёт пересчитываться автоматически
+    mut(xr => ({ ...xr, manual: true, contour: xr.contour.map(q => [q[0], q[1]] as Pt) }));
+    drag.current = { k: 'vert', i, pi, orig: p };
+  };
+
+  const onMove = (e: React.PointerEvent) => {
+    const d = drag.current; if (!d) return;
+    if (d.k === 'pan') { setView(v => ({ ...v, ox: d.ox + e.clientX - d.px, oy: d.oy + e.clientY - d.py })); return; }
+    const w = toW(e), alt = e.altKey;
+    if (d.k === 'ray') { setRay(r => (r ? { ...r, b: w } : r)); return; }
+    if (d.k === 'move') {
+      let dx = w[0] - d.a[0], dy = w[1] - d.a[1]; const np = snP([d.cell.x + dx, d.cell.y + dy], alt); if (d.axis) np[0] = 0;
+      patchCell(d.cell.id, { x: np[0], y: np[1] }); if (d.partner) patchCell(d.partner.id, { x: -np[0], y: np[1] }); dx = 0; return;
+    }
+    if (d.k === 'mmove') {
+      const np = snP([d.ox + w[0] - d.a[0], d.oy + w[1] - d.a[1]], alt); if (d.axis) np[0] = 0;
+      store.live(s => ({ ...s, mounts: s.mounts.map(m => (m.id === d.id ? { ...m, x: np[0], y: np[1] } : m.id === d.pid ? { ...m, x: -np[0], y: np[1] } : m)) })); return;
+    }
+    if (d.k === 'vert') {
+      const p = snP(w, alt), px0 = Math.abs(d.orig[0]) < 0.01 && sym ? 0 : p[0];
+      mut(xr => ({ ...xr, manual: true, contour: xr.contour.map((q, k) => (k === d.i ? [px0, p[1]] as Pt : k === d.pi ? [-px0, p[1]] as Pt : q)) })); return;
+    }
+    if (d.k === 'size') {
+      const cl = d.cell, opp: Pt = [-d.sx * cl.w / 2, -d.sy * cl.h / 2], L = toLocal(cl, snP(w, alt)); const nw = Math.max(0.5, Math.abs(L[0] - opp[0])), nh = Math.max(0.5, Math.abs(L[1] - opp[1]));
+      const cen = fromLocal(cl, [(L[0] + opp[0]) / 2, (L[1] + opp[1]) / 2]); const ctr: Pt = [r2(cen[0], 2), r2(cen[1], 2)];
+      patchCell(cl.id, { x: ctr[0], y: ctr[1], w: r2(nw, 2), h: r2(nh, 2) }); if (d.partner) patchCell(d.partner.id, { x: -ctr[0], y: ctr[1], w: r2(nw, 2), h: r2(nh, 2) }); return;
+    }
+    if (d.k === 'rot') {
+      let a = (Math.atan2(w[0] - d.cell.x, w[1] - d.cell.y) * 180) / Math.PI; a = e.shiftKey || !alt ? Math.round(a / (e.shiftKey ? 15 : 1)) : a; patchCell(d.cell.id, { rot: a }); if (d.partner) patchCell(d.partner.id, { rot: -a });
+    }
+  };
+  const onUp = () => { drag.current = null; setTick(t => t + 1); };
+  const onWheel = (e: React.WheelEvent) => { const r = cv.current!.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top; setView(v => { const z = Math.max(0.5, Math.min(120, v.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15))), k = z / v.z; return { z, ox: mx - (mx - v.ox) * k, oy: my - (my - v.oy) * k }; }); };
+  const onDbl = (e: React.MouseEvent) => {
+    if (tool !== 'contour' && sel?.t !== 'vert') return; const w = toW(e), ct = x.contour;
+    const i = ct.findIndex(p => px(p, w) < 9);
+    if (i >= 0) { if (ct.length > 3) edit(xr => ({ ...xr, manual: true, contour: xr.contour.filter((_, k) => k !== i) })); setSel(null); return; }
+    for (let k = 0; k < ct.length; k++) { const a = ct[k], b = ct[(k + 1) % ct.length]; if (distToSeg(w, a, b) * view.z < 8) { const at = snP(w, e.altKey); edit(xr => ({ ...xr, manual: true, contour: [...xr.contour.slice(0, k + 1), at, ...xr.contour.slice(k + 1)] })); setSel({ t: 'vert', i: k + 1 }); return; } }
+  };
+
+  const del = () => {
+    if (!sel) return;
+    if (sel.t === 'cell') { const c = x.cells.find(q => q.id === sel.id); const p = c ? partnerCell(c) : null; edit(xr => ({ ...xr, cells: xr.cells.filter(q => q.id !== sel.id && q.id !== p?.id) })); }
+    else if (sel.t === 'mount') store.edit(d => ({ ...d, mounts: d.mounts.filter(m => m.id !== sel.id) }));
+    else if (x.contour.length > 3) edit(xr => ({ ...xr, manual: true, contour: xr.contour.filter((_, k) => k !== sel.i) }));
+    setSel(null);
+  };
+  useEffect(() => {
+    const kd = (ev: KeyboardEvent) => {
+      const t = ev.target as HTMLElement; if (t && ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return; const q = S.current;
+      if (ev.code === 'Space') { space.current = true; ev.preventDefault(); return; }
+      if (ev.ctrlKey || ev.metaKey) return;
+      if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); document.getElementById('xr-del')?.click(); return; }
+      if (ev.key === 'Escape') { setTool('select'); setSel(null); setRay(null); return; }
+      const map: Record<string, Tool> = { KeyV: 'select', KeyE: 'contour', KeyR: 'ray', KeyK: 'add:hull', KeyG: 'mount:small', KeyH: 'mount:big' };
+      if (map[ev.code]) { setTool(map[ev.code]); return; }
+      if (ev.key.startsWith('Arrow') && q.sel) {
+        ev.preventDefault(); const g = (q.snap > 0 ? q.snap : 0.5) * (ev.shiftKey ? 5 : 1), dx = ev.key === 'ArrowLeft' ? -g : ev.key === 'ArrowRight' ? g : 0, dy = ev.key === 'ArrowUp' ? g : ev.key === 'ArrowDown' ? -g : 0;
+        q.store.begin();
+        if (q.sel.t === 'cell') { const id = q.sel.id; q.store.live(d => { const xr = xrayOf(d); return { ...d, xray: { ...xr, cells: xr.cells.map(c => (c.id === id ? { ...c, x: c.x + dx, y: c.y + dy } : c)) } }; }); }
+        else if (q.sel.t === 'mount') { const id = q.sel.id; q.store.live(d => ({ ...d, mounts: d.mounts.map(m => (m.id === id ? { ...m, x: m.x + dx, y: m.y + dy } : m)) })); }
+        else { const i = q.sel.i; q.store.live(d => { const xr = xrayOf(d); return { ...d, xray: { ...xr, manual: true, contour: xr.contour.map((p, k) => (k === i ? [p[0] + dx, p[1] + dy] as Pt : p)) } }; }); }
+      }
+    };
+    const ku = (ev: KeyboardEvent) => { if (ev.code === 'Space') space.current = false; };
+    window.addEventListener('keydown', kd); window.addEventListener('keyup', ku); return () => { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
+  }, []);
+
+  const selCell = sel?.t === 'cell' ? x.cells.find(c => c.id === sel.id) : undefined;
+  const selMount = sel?.t === 'mount' ? ship.mounts.find(m => m.id === sel.id) : undefined;
+  const count = (k: XKind) => x.cells.filter(c => c.kind === k).length;
+  const issues = xrayIssues(ship);
+  const png = (m: 'info' | 'space') => {
+    const pts: Pt[] = x.contour.length ? x.contour : ship.shapes.flatMap(s => s.pts); if (!pts.length) return; const k = 8, pad = 16;
+    const x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1]));
+    const W = Math.ceil((x1 - x0) * k + pad * 2), H = Math.ceil((y1 - y0) * k + pad * 2), c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d')!;
+    drawXray(ctx, ship, { z: k, sx: v => pad + (v - x0) * k, sy: v => pad + (y1 - v) * k }, { mode: m, arcs: true, labels: m === 'info' }); // прозрачный фон — только контур и ячейки
+    c.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${ship.key || 'ship'}_xray_${m}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); });
+  };
+
+  const toolBtn = (t: Tool, icon: string, label: string, color?: string) => (
+    <button key={t} className={'btn text-left flex items-center gap-1.5 ' + (tool === t ? 'on' : '')} onClick={() => setTool(t)} title={label}><span className="w-4 text-center font-bold" style={{ color }}>{icon}</span><span className="truncate">{label}</span></button>
+  );
+  const modOpts = (k: XKind) => mods.filter(m => (k === 'hull' ? m.slot === 'int' : k === 'engine' ? m.slot === 'eng' : false));
+
+  return (
+    <div className="flex-1 min-h-0 flex">
+      <aside className="w-52 shrink-0 border-r border-slate-800 bg-[#080e1a] overflow-y-auto p-2.5 space-y-1">
+        <div className="panel-h !mt-0">Правка</div>
+        <div className="grid grid-cols-1 gap-1">
+          {toolBtn('select', '➤', 'Выбор / перенос (V)')}
+          {toolBtn('contour', '⬡', 'Контур — вершины (E)', XC.line)}
+        </div>
+        <div className="panel-h">Ячейки внутри</div>
+        <div className="grid grid-cols-1 gap-1">
+          {XKINDS.map(k => toolBtn(`add:${k}`, XK[k].ch, XK[k].name + (k === 'hull' ? ' (K)' : ''), XK[k].color))}
+        </div>
+        <div className="panel-h">Оружие снаружи</div>
+        <div className="grid grid-cols-1 gap-1">
+          {toolBtn('mount:small', '●', 'Малый модуль (G)', '#3ddc6b')}
+          {toolBtn('mount:big', '⬤', 'Огромный модуль (H)', '#b562ff')}
+        </div>
+        <div className="panel-h">Проверка пробития</div>
+        {toolBtn('ray', '⟶', 'Луч снаряда (R)', '#ffe14a')}
+        {ray && <p className="text-[11px] text-slate-400 leading-snug">Луч прошёл через: {rayCells(x.cells, ray.a, ray.b).map((h, i) => `${i + 1}. ${XK[h.cell.kind].name}`).join(' → ') || 'ничего'}</p>}
+        <div className="panel-h">Вид</div>
+        <button className={'btn pink w-full ' + (sym ? 'on' : '')} onClick={() => setSym(!sym)}>⇋ Симметрия {sym ? 'вкл' : 'выкл'}</button>
+        <label className="flex items-center gap-1 text-xs text-slate-400 pt-1">Сетка
+          <select className="inp !w-16" value={snap} onChange={e => setSnap(+e.target.value)}><option value={0}>нет</option><option value={0.5}>0.5</option><option value={1}>1</option><option value={2}>2</option><option value={5}>5</option></select>
+        </label>
+        <div className="flex rounded-lg border border-slate-700 overflow-hidden mt-1">
+          <button className={'flex-1 py-1 text-[11px] ' + (mode === 'info' ? 'bg-sky-700 text-white' : 'bg-[#0d1626] text-slate-400')} onClick={() => setMode('info')} title="Как в инфо-меню / на станции: синий контур, красные подписи, оранжевые углы обзора">Инфо-меню</button>
+          <button className={'flex-1 py-1 text-[11px] ' + (mode === 'space' ? 'bg-emerald-700 text-white' : 'bg-[#0d1626] text-slate-400')} onClick={() => setMode('space')} title="Как в космосе: зелёные модули и значки">Космос</button>
+        </div>
+        <label className="flex items-center gap-1.5 text-[11px] text-slate-400 pt-1"><input type="checkbox" checked={arcs} onChange={e => setArcs(e.target.checked)} className="accent-sky-400" />углы обзора оружия</label>
+        <label className="flex items-center gap-1.5 text-[11px] text-slate-400"><input type="checkbox" checked={labels} onChange={e => setLabels(e.target.checked)} className="accent-sky-400" />буквы на ячейках</label>
+        <label className="flex items-center gap-1.5 text-[11px] text-slate-400"><input type="checkbox" checked={showHull} onChange={e => setShowHull(e.target.checked)} className="accent-sky-400" />слой «Корпус» подложкой</label>
+        <button className="btn w-full mt-1" onClick={fit}>⌖ Показать всё</button>
+      </aside>
+
+      <main ref={wrap} className="flex-1 min-w-0 relative overflow-hidden">
+        <canvas ref={cv} tabIndex={0} style={{ width: size.w, height: size.h, touchAction: 'none', outline: 'none', cursor: tool === 'select' ? 'default' : 'crosshair' }} className="block"
+          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel} onDoubleClick={onDbl} onContextMenu={e => e.preventDefault()} />
+        <div className="absolute left-3 top-3 text-[11px] text-slate-500 pointer-events-none max-w-[70%] leading-snug">
+          {tool === 'contour' ? 'Контур: тяните вершины · двойной клик по ребру — новая вершина · двойной клик по вершине — удалить. После правки контур перестаёт обновляться сам.' : tool.startsWith('add:') ? 'Кликните внутри корабля, чтобы поставить ячейку (Shift — ставить несколько).' : tool === 'ray' ? 'Протяните луч через корабль — увидите, какие модули он пробьёт и в каком порядке.' : 'ЛКМ — выбрать и двигать · углы — размер · жёлтый кружок — поворот (Shift — шаг 15°) · колесо — масштаб · ПКМ/пробел — сдвиг · Alt — без привязки'}
+        </div>
+        <div className="absolute top-3 right-3 px-2.5 py-1 rounded-md bg-black/60 border border-slate-700 text-xs pointer-events-none"><span className="text-cyan-300 font-semibold">X-RAY</span> <span className="text-slate-500">· {ship.name} · контур {x.manual ? 'ручной' : 'авто'}</span></div>
+      </main>
+
+      <aside className="w-80 shrink-0 border-l border-slate-800 bg-[#080e1a] overflow-y-auto p-3 space-y-3">
+        <div className="grid grid-cols-2 gap-2">
+          {([['info', cvA, 'Инфо-меню'], ['space', cvB, 'Космос']] as const).map(([m, ref, l]) => (
+            <div key={m} className="text-center"><canvas ref={ref} style={{ width: 150, height: 150 }} className="rounded-md border border-slate-700 mx-auto" /><button className="btn !py-0.5 mt-1 text-[11px] w-full" onClick={() => png(m)}>PNG · {l}</button></div>
+          ))}
+        </div>
+        <div>
+          <div className="panel-h !mt-0">Контур</div>
+          <p className="text-[11px] text-slate-500 leading-snug mb-1.5">Строится автоматически по слою «Корпус» ({x.contour.length} вершин). {x.manual ? 'Сейчас правлен вручную — не обновляется.' : 'Пока вы его не тронете — следует за корпусом.'}</p>
+          <div className="grid grid-cols-2 gap-1">
+            <button className="btn" onClick={() => edit(xr => ({ ...xr, manual: false, contour: autoOutline(ship) }))}>↻ По корпусу</button>
+            <button className="btn" onClick={() => setTool('contour')}>⬡ Править</button>
+          </div>
+        </div>
+        <div>
+          <div className="panel-h !mt-0">Ячейки</div>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px]">
+            {XKINDS.map(k => <div key={k} className="flex items-center gap-1.5"><span className="w-4 h-4 rounded-sm border text-[10px] font-bold flex items-center justify-center" style={{ borderColor: XK[k].color, color: XK[k].color }}>{XK[k].ch}</span><span className="text-slate-400 truncate">{XK[k].name.split(' ')[0]}</span><b className={'ml-auto ' + (k === 'hull' && count(k) !== need ? 'text-amber-300' : 'text-slate-200')}>{count(k)}{k === 'hull' ? `/${need}` : k === 'engine' ? `/${ship.engines.length}` : ''}</b></div>)}
+          </div>
+          <div className="grid grid-cols-2 gap-1 mt-2">
+            <button className="btn" onClick={() => confirm('Расставить ячейки по умолчанию? Текущие будут заменены (Ctrl+Z отменит).') && edit(xr => ({ ...xr, cells: defaultCells(ship) }))}>Расставить авто</button>
+            <button className="btn danger" onClick={() => confirm('Удалить все ячейки?') && edit(xr => ({ ...xr, cells: [] }))}>Очистить</button>
+          </div>
+        </div>
+
+        {selCell && (
+          <div className="space-y-2 rounded-lg border border-slate-700 p-2">
+            <div className="flex items-center gap-2"><span className="text-xs font-semibold" style={{ color: XK[selCell.kind].color }}>{XK[selCell.kind].ch} · {XK[selCell.kind].name}</span><button id="xr-del" className="btn danger !py-0 ml-auto" onClick={del}>Удалить</button></div>
+            <p className="text-[10px] text-slate-500 leading-snug">{XK[selCell.kind].hint}</p>
+            <select className="inp" value={selCell.kind} onChange={e => edit(xr => ({ ...xr, cells: xr.cells.map(c => (c.id === selCell.id ? { ...c, kind: e.target.value as XKind, mod: undefined } : c)) }))}>{XKINDS.map(k => <option key={k} value={k}>{XK[k].ch} — {XK[k].name}</option>)}</select>
+            <div className="grid grid-cols-2 gap-2">
+              <NumField label="X" value={selCell.x} step={0.5} onChange={(v, f) => { if (f) store.begin(); patchCell(selCell.id, { x: v }); }} />
+              <NumField label="Y" value={selCell.y} step={0.5} onChange={(v, f) => { if (f) store.begin(); patchCell(selCell.id, { y: v }); }} />
+              <NumField label="Ширина" value={selCell.w} step={0.5} min={0.5} onChange={(v, f) => { if (f) store.begin(); patchCell(selCell.id, { w: v }); }} />
+              <NumField label="Длина" value={selCell.h} step={0.5} min={0.5} onChange={(v, f) => { if (f) store.begin(); patchCell(selCell.id, { h: v }); }} />
+              <NumField label="Поворот °" value={selCell.rot} step={5} onChange={(v, f) => { if (f) store.begin(); patchCell(selCell.id, { rot: v }); }} />
+            </div>
+            {modOpts(selCell.kind).length > 0 && <label className="block"><span className="lbl">Модуль в ячейке (предпросмотр)</span><select className="inp" value={selCell.mod ?? ''} onChange={e => edit(xr => ({ ...xr, cells: xr.cells.map(c => (c.id === selCell.id ? { ...c, mod: e.target.value || undefined } : c)) }))}><option value="">— пусто —</option>{modOpts(selCell.kind).map(m => <option key={m.id} value={m.key}>{m.key} — {m.name}</option>)}</select></label>}
+          </div>
+        )}
+        {selMount && (
+          <div className="space-y-2 rounded-lg border border-slate-700 p-2">
+            <div className="flex items-center gap-2"><span className="text-xs font-semibold text-sky-300">О · модуль-оружие ({selMount.sp ? 'особый' : selMount.fl ? 'флагманский' : selMount.big ? 'огромный' : 'малый'})</span><button id="xr-del" className="btn danger !py-0 ml-auto" onClick={del}>Удалить</button></div>
+            <div className="grid grid-cols-2 gap-2">
+              <NumField label="X" value={selMount.x} step={0.5} onChange={(v, f) => { if (f) store.begin(); store.live(d => ({ ...d, mounts: d.mounts.map(m => (m.id === selMount.id ? { ...m, x: v } : m)) })); }} />
+              <NumField label="Y" value={selMount.y} step={0.5} onChange={(v, f) => { if (f) store.begin(); store.live(d => ({ ...d, mounts: d.mounts.map(m => (m.id === selMount.id ? { ...m, y: v } : m)) })); }} />
+              <NumField label="Направление °" value={selMount.dir} step={5} onChange={(v, f) => { if (f) store.begin(); store.live(d => ({ ...d, mounts: d.mounts.map(m => (m.id === selMount.id ? { ...m, dir: v } : m)) })); }} />
+              <NumField label="Полуугол °" value={selMount.half} step={5} min={5} max={180} onChange={(v, f) => { if (f) store.begin(); store.live(d => ({ ...d, mounts: d.mounts.map(m => (m.id === selMount.id ? { ...m, half: v } : m)) })); }} />
+            </div>
+          </div>
+        )}
+        {sel?.t === 'vert' && x.contour[sel.i] && (
+          <div className="space-y-2 rounded-lg border border-slate-700 p-2">
+            <div className="flex items-center gap-2"><span className="text-xs font-semibold" style={{ color: XC.line }}>Вершина контура #{sel.i + 1}</span><button id="xr-del" className="btn danger !py-0 ml-auto" onClick={del}>Удалить</button></div>
+            <div className="grid grid-cols-2 gap-2">
+              <NumField label="X" value={x.contour[sel.i][0]} step={0.5} onChange={(v, f) => { if (f) store.begin(); mut(xr => ({ ...xr, manual: true, contour: xr.contour.map((p, k) => (k === sel.i ? [v, p[1]] as Pt : p)) })); }} />
+              <NumField label="Y" value={x.contour[sel.i][1]} step={0.5} onChange={(v, f) => { if (f) store.begin(); mut(xr => ({ ...xr, manual: true, contour: xr.contour.map((p, k) => (k === sel.i ? [p[0], v] as Pt : p)) })); }} />
+            </div>
+          </div>
+        )}
+        {!sel && <div className="hidden"><button id="xr-del" onClick={del} /></div>}
+        {issues.length > 0 && <div className="space-y-1">{issues.map((i, k) => <div key={k} className={'text-[11px] rounded px-2 py-1 ' + (i.level === 'warn' ? 'bg-amber-950/50 text-amber-200' : i.level === 'err' ? 'bg-red-950/50 text-red-300' : 'bg-slate-900 text-slate-400')}>{i.text}</div>)}</div>}
+        <p className="text-[11px] text-slate-500 leading-snug">X-Ray хранится в самом корабле и уходит в экспорт вместе с ним (в JSON — секция <code>xray</code>, готовые <code>base</code> и <code>hs</code> для Raw игры; в TS — блок «X-Ray»). По нему игра рисует схему корабля и считает пробитие и повреждение модулей.</p>
+      </aside>
+    </div>
+  );
+}
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\data\gameMods.ts ===
 // Модули игры (src/game/data.ts → MODS). Сгенерировано из исходников игры.
 export const GAME_MODS: Record<string, any>[] = [{"id":"w_pulse","name":"Импульсный лазер","slot":"hp","cat":"weapon","price":300,"desc":"Быстрый лазер. Хорош против щитов.","dmg":9,"cd":0.22,"spd":1500,"range":950,"en":3,"dt":"laser","recoil":0,"mass":2},
 {"id":"w_cannon","name":"Автопушка","slot":"hp","cat":"weapon","price":350,"desc":"Скорострельные пули. Хороша против корпуса.","dmg":5,"cd":0.11,"spd":1200,"range":820,"en":0.8,"dt":"kinetic","spread":0.06,"recoil":1.5,"mass":3},
@@ -4939,8 +5445,9 @@ export const GAME_MODS: Record<string, any>[] = [{"id":"w_pulse","name":"Имп�
 {"id":"repair","name":"Ремонтные дроны","slot":"int","cat":"sys","price":600,"desc":"Чинят корпус и модули в полёте.","v":1},
 {"id":"jumpdrive","name":"Прыжковый усилитель","slot":"int","cat":"sys","price":900,"desc":"+10% дальность и скорость прыжка.","v":0.1},
 {"id":"horizon","name":"Щит горизонта событий","slot":"int","cat":"sys","price":150000,"desc":"Единственное, что позволяет пережить вход в Сердце — чёрную дыру.","v":1,"special":true}];
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\data\gameRaw.ts ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\data\gameRaw.ts ===
 // Исходные чертежи шахтёров из игры (src/game/ships.ts → RAW). Координаты: x — вправо, y — вперёд.
 // Формат точки модуля: [x, y, направление°, полуугол°]
 type P = [number, number]; type M = [number, number, number, number];
@@ -4963,8 +5470,9 @@ export const GAME_RAW: Record<string, RawShip> = {
   worker4: R([[[-32, -12], [32, -12], [46, -46], [-46, -46]]], [[[-46, 20], [-30, 20], [-30, -28], [-46, -28]], [[-14, 46], [14, 46], [14, -32], [-14, -32]], [[30, 24], [46, 24], [46, -26], [30, -26]]], [[[-45, 23], [-31, 23], [-31, 18], [-45, 18]], [[-12, 49], [12, 49], [12, 43], [-12, 43]], [[31, 27], [45, 27], [45, 22], [31, 22]]], [[-38, -2, 0, 180], [38, -2, 0, 180]], [[0, 6, 0, 180]]),
   worker5: R([[[-48, 42], [48, 42], [54, -50], [-54, -50]]], [[[-14, 48], [-44, 42], [-52, -32], [-14, -20]], [[14, 48], [44, 42], [52, -32], [14, -20]], [[-12, -14], [12, -14], [10, -48], [-10, -48]]], [[[-9, -16], [9, -16], [9, -22], [-9, -22]], [[-4, 50], [4, 50], [4, 46], [-4, 46]]], [[0, 40, 0, 50], [-30, 6, 0, 180]], [[30, 6, 0, 180]]),
 };
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\game\emblemBridge.ts ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\game\emblemBridge.ts ===
 // Мост между эмблемами редактора (полигоны в квадрате 100×100, у каждого свой цвет) и текстурами игры.
 import type { ShipDoc } from '../types';
 
@@ -5001,11 +5509,58 @@ export function emblemBitmap(id: string, px = 64): HTMLCanvasElement | null {
   drawEmblemDoc(c.getContext('2d')!, d, px / 2, px / 2, px * 0.94);
   return c;
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\game\roomArt.ts ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\game\recorder.ts ===
+// «Рекордер» канваса: вместо рисования пикселей запоминает заливки и линии как цветные полигоны.
+// С его помощью любая рисующая функция игры (client/textures.ts) превращается в слои-фигуры для редактора спрайтов.
+import type { Pt } from '../types';
+export interface RecPoly { c: string; pts: Pt[] }
+interface Grad { stops: [number, string][]; addColorStop(o: number, c: string): void }
+const mkGrad = (): Grad => { const g: Grad = { stops: [], addColorStop(o, c) { g.stops.push([o, c]); } }; return g; };
+const colorOf = (s: unknown): string => {
+  if (typeof s === 'string') return s;
+  const g = s as Grad | undefined; if (g?.stops?.length) { const st = [...g.stops].sort((a, b) => a[0] - b[0]); return st[Math.min(st.length - 1, Math.floor(st.length / 2))][1]; }
+  return '#ffffff';
+};
+export class Rec2D {
+  fillStyle: unknown = '#000'; strokeStyle: unknown = '#000'; lineWidth = 1; globalCompositeOperation = 'source-over'; imageSmoothingEnabled = false; lineJoin = 'miter';
+  polys: RecPoly[] = [];
+  private sub: Pt[][] = [];
+  private get on() { return this.globalCompositeOperation === 'source-over'; }
+  private cur(): Pt[] { if (!this.sub.length) this.sub.push([]); return this.sub[this.sub.length - 1]; }
+  fillRect(x: number, y: number, w: number, h: number) { if (this.on && w > 0 && h > 0) this.polys.push({ c: colorOf(this.fillStyle), pts: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] }); }
+  strokeRect(x: number, y: number, w: number, h: number) { const c = colorOf(this.strokeStyle), t = this.lineWidth; if (!this.on) return; for (const r of [[x, y, w, t], [x, y + h - t, w, t], [x, y, t, h], [x + w - t, y, t, h]]) this.polys.push({ c, pts: [[r[0], r[1]], [r[0] + r[2], r[1]], [r[0] + r[2], r[1] + r[3]], [r[0], r[1] + r[3]]] }); }
+  clearRect() { /* игнорируем */ }
+  drawImage() { /* игнорируем */ }
+  save() {} restore() {}
+  beginPath() { this.sub = []; }
+  closePath() { const s = this.cur(); if (s.length) s.push([s[0][0], s[0][1]]); }
+  moveTo(x: number, y: number) { this.sub.push([[x, y]]); }
+  lineTo(x: number, y: number) { this.cur().push([x, y]); }
+  arc(cx: number, cy: number, r: number, a0: number, a1: number) { this.ellipse(cx, cy, r, r, 0, a0, a1); }
+  ellipse(cx: number, cy: number, rx: number, ry: number, rot: number, a0: number, a1: number) {
+    const full = Math.abs(a1 - a0) >= 6.28, n = Math.max(8, Math.min(32, Math.round((Math.max(rx, ry) + 2) * 2.4))), s = this.cur(); const cr = Math.cos(rot), sr = Math.sin(rot);
+    for (let i = 0; i <= n; i++) { const a = a0 + ((a1 - a0) * i) / n, px = Math.cos(a) * rx, py = Math.sin(a) * ry; s.push([cx + px * cr - py * sr, cy + px * sr + py * cr]); }
+    if (full) s.pop();
+  }
+  fill() { if (!this.on) return; const c = colorOf(this.fillStyle); for (const s of this.sub) if (s.length >= 3) this.polys.push({ c, pts: s.map(p => [p[0], p[1]] as Pt) }); }
+  stroke() {
+    if (!this.on) return; const c = colorOf(this.strokeStyle), t = Math.max(0.5, this.lineWidth) / 2;
+    for (const s of this.sub) for (let i = 0; i + 1 < s.length; i++) {
+      const a = s[i], b = s[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 1e-6) continue; const nx = (-dy / L) * t, ny = (dx / L) * t;
+      this.polys.push({ c, pts: [[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]] });
+    }
+  }
+  createLinearGradient() { return mkGrad(); }
+  createRadialGradient() { return mkGrad(); }
+}
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\game\roomArt.ts ===
 // Отрисовка помещения в 2D (вид сверху) текстурами игры: стены, окна, двери, пол, спрайты объектов.
-import { TS, wallTex, windowTex, doorTex, crateTex, plaqueTex, floorTex, ceilTex, terminalSprite, seatSprite, doorObjSprite, cargoSprite, benchSprite, plantSprite } from './textures';
-import { RoomDoc, RObjKind, THEMES, T_FLOOR, T_WALL, T_WIN, T_CRATE, T_DOOR, T_TECH, T_PLAQUE, T_LOCK, T_VOID, OBJ_BY_KIND, TILE_BY_CODE } from '../lib/room';
+import { TS, wallTex, windowTex, doorTex, crateTex, plaqueTex, floorTex, ceilTex, terminalSprite, portTex, slitTex, bayTex, hatchTex, seatSprite, doorObjSprite, cargoSprite, benchSprite, plantSprite } from './textures';
+import { RoomDoc, RObjKind, THEMES, T_FLOOR, T_WALL, T_WIN, T_CRATE, T_DOOR, T_TECH, T_PLAQUE, T_LOCK, T_VOID, T_PORT, T_SLIT, T_BAY, T_HATCH, isWinTile, OBJ_BY_KIND, TILE_BY_CODE } from '../lib/room';
 
 type Cv = HTMLCanvasElement;
 const u32cache = new Map<string, Cv>();
@@ -5024,6 +5579,10 @@ export function tileCanvas(code: number, theme: string, emblemKey: string): Cv |
   switch (code) {
     case T_WALL: case T_TECH: return wallTex(theme, th.wall, th.accent);
     case T_WIN: return windowTex(th.wall, th.accent);
+    case T_PORT: return portTex(th.wall, th.accent);
+    case T_SLIT: return slitTex(th.wall, th.accent);
+    case T_BAY: return bayTex(th.wall, th.accent);
+    case T_HATCH: return hatchTex(th.wall, th.accent);
     case T_DOOR: return doorTex(th.wall, th.accent, false);
     case T_LOCK: return doorTex(th.wall, th.accent, true);
     case T_CRATE: return crateTex();
@@ -5062,7 +5621,7 @@ export function drawRoom(ctx: CanvasRenderingContext2D, r: RoomDoc, o: DrawOpts)
       continue;
     }
     if (code === T_FLOOR || code === T_DOOR || code === T_LOCK) ctx.drawImage(floorCanvas(r.theme, r.floor[i] | 0), px, py, s, s);
-    else if (code === T_WIN) { ctx.fillStyle = '#04060e'; ctx.fillRect(px, py, s, s); }
+    else if (isWinTile(code)) { ctx.fillStyle = '#04060e'; ctx.fillRect(px, py, s, s); }
     const t = tileCanvas(code, r.theme, o.emblemKey);
     if (t) ctx.drawImage(t, px, py, s, s);
     if (code === T_TECH) { ctx.fillStyle = th.accent; ctx.globalAlpha = 0.35; ctx.fillRect(px + s * 0.1, py + s * 0.1, s * 0.8, Math.max(1, s * 0.06)); ctx.globalAlpha = 1; }
@@ -5104,11 +5663,13 @@ export function roomThumb(r: RoomDoc, size: number, emblemKey: string): string {
   const ctx = c.getContext('2d')!; drawRoom(ctx, r, { cell, ox: 0, oy: 0, w: c.width, h: c.height, mode: cell < 5 ? 'plan' : 'tex', emblemKey, objs: cell >= 5, markers: false });
   return c.toDataURL();
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\game\textures.ts ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\game\textures.ts ===
 // Процедурные текстуры и спрайты для рейкастера интерьеров (пиксель-арт 64×64, всё рисуется кодом, без внешних картинок).
 // Набор готов к замене из редактора: registerTexture('wall:miner', canvas) подменяет любую текстуру.
 import { EMBLEMS, emblemBitmap, emblemVersion } from './emblemBridge';
+import { Rec2D, RecPoly } from './recorder';
 export const TS = 64;
 type Cv = HTMLCanvasElement;
 const mk = (w = TS, h = TS): [Cv, CanvasRenderingContext2D] => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d')!; x.imageSmoothingEnabled = false; return [c, x]; };
@@ -5188,19 +5749,18 @@ export function ceilTex(theme: string, col: [number, number, number], accent: st
 }
 // ---- спрайты (пиксель-арт на маленьком холсте)
 const spr = new Map<string, Cv>();
-export interface RectRec { c: string; x: number; y: number; w: number; h: number }
-let recSink: { w: number; h: number; rects: RectRec[] } | null = null;
-/** Снимает «чертёж» спрайта: прогоняет рисующую функцию игры с записью всех R(...) прямоугольников (для редактора спрайтов) */
-export function captureSprite(make: () => unknown): { w: number; h: number; rects: RectRec[] } {
-  recSink = { w: 0, h: 0, rects: [] };
+let recSink: { w: number; h: number; ctx: Rec2D } | null = null;
+/** Снимает «чертёж» спрайта: прогоняет рисующую функцию игры через рекордер канваса — каждая заливка/линия становится полигоном-слоем (для редактора спрайтов) */
+export function captureSprite(make: () => unknown): { w: number; h: number; polys: RecPoly[] } {
+  recSink = { w: 0, h: 0, ctx: new Rec2D() };
   try { make(); } finally { /* ниже */ }
-  const r = recSink; recSink = null; return r;
+  const r = recSink; recSink = null; return { w: r.w, h: r.h, polys: r.ctx.polys };
 }
 function sprite(key: string, w: number, h: number, draw: (x: CanvasRenderingContext2D) => void): Cv {
-  if (recSink) { recSink.w = w; recSink.h = h; draw({} as CanvasRenderingContext2D); return document.createElement('canvas'); }
+  if (recSink) { recSink.w = w; recSink.h = h; draw(recSink.ctx as unknown as CanvasRenderingContext2D); return document.createElement('canvas'); }
   let c = spr.get(key); if (!c) { const [cv, x] = mk(w, h); draw(x); c = cv; spr.set(key, c); } return c;
 }
-const R = (x: CanvasRenderingContext2D, c: string, a: number, b: number, w: number, h: number) => { if (recSink) { recSink.rects.push({ c, x: a, y: b, w, h }); return; } x.fillStyle = c; x.fillRect(a, b, w, h); };
+const R = (x: CanvasRenderingContext2D, c: string, a: number, b: number, w: number, h: number) => { x.fillStyle = c; x.fillRect(a, b, w, h); };
 const shade = (hex: string, k: number) => { const n = parseInt(hex.slice(1), 16); const f = (v: number) => Math.max(0, Math.min(255, Math.round(v * k))); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
 /** Человек: скафандр, шлем с визором, ремень, оружие. 16×32 пикселей. */
 export function humanSprite(col: string, kind: 'player' | 'crew', phase = 0): Cv {
@@ -5215,6 +5775,23 @@ export function humanSprite(col: string, kind: 'player' | 'crew', phase = 0): Cv
     R(x, 'rgba(0,0,0,0.25)', 11, 1, 1, 8);
   });
 }
+/** Убитый человечек: лежит на полу в луже крови (3 варианта позы). 32×14 пикселей. */
+export function corpseSprite(variant = 0, kind: 'crew' | 'player' = 'crew', col = '#8a2a2a'): Cv {
+  const key = `corpse:${variant}:${kind}:${col}`; return sprite(key, 32, 14, x => {
+    const suit = kind === 'crew' ? '#8a2a2a' : col, dark = shade(suit.startsWith('#') ? suit : '#808080', 0.55), skin = '#e8c9a0'; const f = variant % 2 ? -1 : 1; const X = (a: number, w = 1) => (f > 0 ? a : 32 - a - w);
+    // лужа крови
+    x.fillStyle = 'rgba(110,8,8,0.85)'; x.beginPath(); x.ellipse(16 + f * 1, 9, 13, 4, 0, 0, 6.283); x.fill(); x.fillStyle = 'rgba(170,16,16,0.7)'; x.beginPath(); x.ellipse(15 + f * 2, 9, 8, 2.4, 0, 0, 6.283); x.fill();
+    // ноги, торс, голова (вид сбоку, лежит)
+    R(x, '#14161a', X(24, 5), 8, 5, 3); R(x, dark, X(17, 8), 7, 8, 3); R(x, dark, X(18, 8), 9, 8, 2);
+    R(x, suit, X(8, 10), 6, 10, 5); R(x, shade(suit.startsWith('#') ? suit : '#808080', 1.25), X(9, 8), 6, 8, 1); R(x, '#222', X(16, 2), 6, 2, 5); R(x, '#d8b020', X(16, 2), 8, 1, 1);
+    R(x, '#cfd6e0', X(0, 8), 5, 8, 6); R(x, '#aab3c0', X(1, 6), 9, 6, 2); R(x, '#ff5050', X(2, 4), 6, 4, 3); R(x, 'rgba(255,255,255,0.6)', X(3, 2), 6, 2, 1);
+    // руки: раскинуты по-разному
+    if (variant === 0) { R(x, dark, X(6, 6), 3, 6, 2); R(x, skin, X(5, 2), 3, 2, 2); } else if (variant === 1) { R(x, dark, X(10, 7), 11, 7, 2); R(x, skin, X(17, 2), 11, 2, 2); R(x, dark, X(7, 4), 4, 4, 2); } else { R(x, dark, X(4, 6), 11, 6, 2); R(x, skin, X(3, 2), 11, 2, 2); R(x, dark, X(12, 6), 3, 6, 2); R(x, skin, X(18, 2), 3, 2, 2); }
+    // оброненное оружие и тёмные брызги
+    R(x, '#5a5f6a', X(variant === 2 ? 26 : 2, 5), 12, 5, 2); R(x, '#222', X(variant === 2 ? 29 : 2, 2), 11, 2, 1);
+    x.fillStyle = 'rgba(90,0,0,0.9)'; for (let i = 0; i < 6; i++) x.fillRect(4 + ((i * 5 + variant * 3) % 24), 4 + ((i * 3) % 9), 1, 1);
+  });
+}
 export const crewTint = '#8a2a2a';
 export function terminalSprite(kind: 'trade' | 'quest' | 'serv'): Cv {
   return sprite('term:' + kind, 20, 28, x => {
@@ -5225,10 +5802,28 @@ export function terminalSprite(kind: 'trade' | 'quest' | 'serv'): Cv {
   });
 }
 export function seatSprite(kind: 'helm' | 'gun' | 'pass', accent: string): Cv {
-  return sprite('seat:' + kind + accent, 24, 28, x => {
-    if (kind === 'helm') { R(x, '#171a20', 2, 22, 20, 6); R(x, '#2a303c', 5, 12, 14, 12); R(x, '#394152', 6, 4, 12, 10); R(x, accent, 8, 7, 8, 2); R(x, '#0a0c10', 1, 14, 5, 9); R(x, '#0a0c10', 18, 14, 5, 9); R(x, accent, 3, 15, 1, 1); R(x, '#8cffb0', 20, 16, 1, 1); R(x, '#12151a', 7, 18, 10, 3); }
-    else if (kind === 'gun') { R(x, '#171a20', 4, 23, 16, 5); R(x, '#262a32', 7, 15, 10, 9); R(x, '#1a1c20', 10, 5, 4, 12); R(x, '#ff6a6a', 10, 2, 4, 3); R(x, '#3a3f4a', 4, 12, 16, 3); R(x, '#12151a', 8, 18, 8, 2); }
-    else { R(x, '#171a20', 3, 23, 18, 5); R(x, '#2c3340', 5, 16, 14, 8); R(x, '#394152', 6, 6, 12, 11); R(x, '#4b556b', 6, 6, 12, 2); R(x, '#12151a', 4, 14, 2, 8); R(x, '#12151a', 18, 14, 2, 8); }
+  // Кресло (вид спереди, 24×28): колонна и крестовина, подушка сиденья, высокая спинка с подголовником, подлокотники
+  return sprite('seat2:' + kind + accent, 24, 28, x => {
+    const base = () => { R(x, 'rgba(0,0,0,0.35)', 3, 26, 18, 2); R(x, '#14171c', 2, 25, 20, 2); R(x, '#232831', 4, 24, 16, 1); R(x, '#1b1f26', 10, 19, 4, 6); R(x, '#2f3643', 10, 19, 1, 6); R(x, '#0c0e12', 1, 26, 3, 2); R(x, '#0c0e12', 20, 26, 3, 2); };
+    const cushion = (c: string, hi: string) => { R(x, '#10131a', 4, 17, 16, 6); R(x, c, 4, 16, 16, 6); R(x, hi, 5, 16, 14, 2); R(x, 'rgba(0,0,0,0.3)', 4, 21, 16, 1); R(x, 'rgba(255,255,255,0.08)', 4, 16, 1, 5); };
+    if (kind === 'helm') {
+      base(); R(x, '#10131a', 5, 2, 14, 16); R(x, '#2b3342', 5, 3, 14, 14); R(x, '#3d485c', 6, 4, 12, 11); R(x, '#2b3342', 7, 0, 10, 5); R(x, '#4b5870', 8, 1, 8, 2); // спинка и подголовник
+      R(x, accent, 11, 6, 2, 9); R(x, 'rgba(255,255,255,0.18)', 6, 4, 1, 11); R(x, 'rgba(0,0,0,0.25)', 17, 4, 1, 11);
+      cushion('#323b4c', '#46536a');
+      R(x, '#0f1217', 1, 11, 4, 3); R(x, '#252b36', 1, 10, 4, 2); R(x, '#0f1217', 19, 11, 4, 3); R(x, '#252b36', 19, 10, 4, 2); R(x, '#171b22', 2, 13, 2, 9); R(x, '#171b22', 20, 13, 2, 9); // подлокотники
+      R(x, '#0a0c10', 2, 6, 1, 5); R(x, accent, 1, 5, 3, 2); R(x, '#8cffb0', 20, 12, 2, 1); R(x, accent, 2, 11, 1, 1); // джойстик и индикаторы
+    } else if (kind === 'gun') {
+      base(); R(x, '#10131a', 6, 4, 12, 14); R(x, '#262b34', 6, 5, 12, 12); R(x, '#343b48', 7, 6, 10, 8); R(x, '#262b34', 8, 2, 8, 4); R(x, '#3a4251', 9, 3, 6, 1); // узкая спинка
+      R(x, '#8a2a2a', 7, 6, 1, 10); R(x, '#8a2a2a', 16, 6, 1, 10); R(x, '#1a1d22', 9, 13, 6, 2); R(x, '#d8b020', 11, 13, 2, 2); // ремни и замок
+      cushion('#2a303b', '#3b4352');
+      R(x, '#15181d', 3, 12, 3, 9); R(x, '#15181d', 18, 12, 3, 9); R(x, '#2b313c', 3, 12, 3, 2); R(x, '#2b313c', 18, 12, 3, 2); // подлокотники
+      R(x, '#0a0c10', 4, 8, 1, 5); R(x, '#ff6a6a', 3, 7, 3, 2); R(x, '#0a0c10', 19, 8, 1, 5); R(x, '#ff6a6a', 18, 7, 3, 2); // рукоятки спуска
+    } else {
+      base(); R(x, '#10131a', 5, 3, 14, 15); R(x, '#2e3644', 5, 4, 14, 13); R(x, '#414d63', 6, 5, 12, 10); R(x, '#2e3644', 8, 1, 8, 4); R(x, '#4d5b74', 9, 2, 6, 1); // мягкая спинка
+      R(x, '#8d99ad', 6, 5, 1, 11); R(x, '#8d99ad', 17, 5, 1, 11); x.strokeStyle = '#a7b3c7'; x.lineWidth = 1; x.beginPath(); x.moveTo(7, 5.5); x.lineTo(17, 15.5); x.moveTo(17, 5.5); x.lineTo(7, 15.5); x.stroke(); R(x, '#d8b020', 11, 10, 2, 2); // ремни крест-накрест
+      cushion('#38425a', '#4f5c78');
+      R(x, '#171b22', 2, 13, 3, 8); R(x, '#171b22', 19, 13, 3, 8); R(x, '#2b313c', 2, 13, 3, 1); R(x, '#2b313c', 19, 13, 3, 1);
+    }
   });
 }
 export function doorObjSprite(kind: 'hatch' | 'hangar' | 'shipdoor'): Cv {
@@ -5254,8 +5849,119 @@ export function weaponSprite(accent: string): Cv {
   });
 }
 export function flashSprite(): Cv { return sprite('flash', 24, 24, x => { const g = x.createRadialGradient(12, 12, 1, 12, 12, 12); g.addColorStop(0, 'rgba(255,255,230,1)'); g.addColorStop(0.35, 'rgba(255,220,120,0.9)'); g.addColorStop(1, 'rgba(255,120,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 24, 24); x.fillStyle = '#fff'; x.fillRect(11, 2, 2, 20); x.fillRect(2, 11, 20, 2); }); }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\classes.ts ===
+
+// =================== Окна разных видов (стекло — прозрачная дыра; рама рисуется поверх неба) ===================
+const wallBase = (x: CanvasRenderingContext2D, col: [number, number, number]) => { x.fillStyle = rgb(col, 0.85); x.fillRect(0, 0, TS, TS); for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { x.fillStyle = rgb(col, 0.78 + ((i + j) % 2) * 0.1); x.fillRect(i * 32 + 1, j * 32 + 1, 30, 30); x.fillStyle = 'rgba(255,255,255,0.12)'; x.fillRect(i * 32 + 1, j * 32 + 1, 30, 1); x.fillStyle = 'rgba(0,0,0,0.35)'; x.fillRect(i * 32 + 1, j * 32 + 30, 30, 1); } };
+/** Доля высоты клетки, в которой видно небо, для колонки tx (0..63) окна данного вида; null — колонка глухая */
+export function winHole(kind: number, tx: number): [number, number] | null {
+  if (kind === 9) { const d = tx + 0.5 - 32; if (Math.abs(d) >= 19) return null; const e = Math.sqrt(361 - d * d) / 64; return [0.5 - e, 0.5 + e]; }
+  if (kind === 10) return tx >= 4 && tx < 60 ? [25 / 64, 37 / 64] : null;
+  if (kind === 11) return tx >= 3 && tx < 61 ? [6 / 64, 57 / 64] : null;
+  return [0.14, 0.86];
+}
+export function portTex(col: [number, number, number], accent: string): Cv {
+  return memo('port:' + col.join(), () => { const [c, x] = mk(); wallBase(x, col); noise(x, 41, 0.2);
+    x.globalCompositeOperation = 'destination-out'; x.beginPath(); x.arc(32, 32, 19, 0, 6.283); x.fill(); x.globalCompositeOperation = 'source-over';
+    x.lineWidth = 4; x.strokeStyle = '#2b313b'; x.beginPath(); x.arc(32, 32, 21, 0, 6.283); x.stroke(); x.lineWidth = 1; x.strokeStyle = 'rgba(255,255,255,0.35)'; x.beginPath(); x.arc(32, 32, 23, 3.6, 5.6); x.stroke(); x.strokeStyle = 'rgba(0,0,0,0.6)'; x.beginPath(); x.arc(32, 32, 19, 0.4, 2.4); x.stroke();
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.283 + 0.2; x.fillStyle = '#9aa3b0'; x.fillRect(32 + Math.cos(a) * 26 - 1, 32 + Math.sin(a) * 26 - 1, 3, 3); x.fillStyle = 'rgba(0,0,0,0.6)'; x.fillRect(32 + Math.cos(a) * 26, 32 + Math.sin(a) * 26 + 1, 2, 1); }
+    x.fillStyle = accent; x.fillRect(29, 4, 6, 2); return c; });
+}
+export function slitTex(col: [number, number, number], accent: string): Cv {
+  return memo('slit:' + col.join(), () => { const [c, x] = mk(); wallBase(x, col); noise(x, 43, 0.2);
+    x.globalCompositeOperation = 'destination-out'; x.fillRect(4, 25, 56, 12); x.globalCompositeOperation = 'source-over';
+    x.fillStyle = '#20252d'; x.fillRect(2, 22, 60, 3); x.fillRect(2, 37, 60, 3); x.fillRect(2, 22, 2, 18); x.fillRect(60, 22, 2, 18); x.fillStyle = 'rgba(255,255,255,0.25)'; x.fillRect(2, 22, 60, 1); x.fillStyle = 'rgba(0,0,0,0.5)'; x.fillRect(4, 37, 56, 1);
+    for (let i = 0; i < 6; i++) { x.fillStyle = i % 2 ? '#d8b020' : '#16181c'; x.fillRect(4 + i * 10, 41, 5, 3); } x.fillStyle = accent; x.fillRect(28, 16, 8, 2); rivets(x, 2, 22, 60, 18); return c; });
+}
+export function bayTex(col: [number, number, number], accent: string): Cv {
+  return memo('bay:' + col.join(), () => { const [c, x] = mk(); wallBase(x, col); noise(x, 45, 0.2);
+    x.globalCompositeOperation = 'destination-out'; x.fillRect(3, 6, 58, 51); x.globalCompositeOperation = 'source-over';
+    x.fillStyle = '#242a33'; x.fillRect(0, 0, TS, 6); x.fillRect(0, 57, TS, 7); x.fillRect(0, 6, 3, 51); x.fillRect(61, 6, 3, 51); x.fillStyle = 'rgba(255,255,255,0.22)'; x.fillRect(0, 0, TS, 1); x.fillRect(3, 6, 58, 1);
+    x.fillStyle = '#2f3641'; x.fillRect(30, 6, 4, 51); x.fillRect(3, 30, 58, 3); x.fillStyle = 'rgba(255,255,255,0.2)'; x.fillRect(30, 6, 1, 51); x.fillRect(3, 30, 58, 1); x.fillStyle = accent; x.fillRect(26, 2, 12, 2); rivets(x, 0, 0, TS, 6); for (const [a, b] of [[30, 30], [31, 30]]) { x.fillStyle = '#c9d2de'; x.fillRect(a, b, 1, 1); } return c; });
+}
+/** Стена с круглым шлюзовым люком: рама с жёлто-чёрной разметкой, штурвал-замок, индикаторы и манометр */
+export function hatchTex(col: [number, number, number], accent: string): Cv {
+  return memo('hatch:' + col.join(), () => { const [c, x] = mk(); wallBase(x, col); noise(x, 47, 0.25);
+    x.fillStyle = 'rgba(0,0,0,0.45)'; x.beginPath(); x.arc(32, 33, 28, 0, 6.283); x.fill(); // тень рамы
+    for (let k = 0; k < 24; k++) { x.fillStyle = k % 2 ? '#d8b020' : '#15171b'; x.beginPath(); x.arc(32, 32, 27, (k / 24) * 6.283, ((k + 1) / 24) * 6.283); x.lineTo(32, 32); x.fill(); }
+    x.fillStyle = '#2a3039'; x.beginPath(); x.arc(32, 32, 23, 0, 6.283); x.fill(); x.fillStyle = '#3a424e'; x.beginPath(); x.arc(32, 32, 20, 0, 6.283); x.fill(); x.fillStyle = '#4a5462'; x.beginPath(); x.arc(32, 32, 17, 0, 6.283); x.fill();
+    x.strokeStyle = 'rgba(255,255,255,0.25)'; x.lineWidth = 1; x.beginPath(); x.arc(32, 32, 20, 3.4, 5.4); x.stroke(); x.strokeStyle = 'rgba(0,0,0,0.5)'; x.beginPath(); x.arc(32, 32, 20, 0.3, 2.3); x.stroke();
+    // иллюминатор в створке
+    x.fillStyle = '#0a1018'; x.beginPath(); x.arc(32, 24, 5, 0, 6.283); x.fill(); x.fillStyle = 'rgba(120,200,255,0.5)'; x.beginPath(); x.arc(31, 23, 2, 0, 6.283); x.fill();
+    // штурвал замка
+    x.strokeStyle = '#c4cbd6'; x.lineWidth = 2; x.beginPath(); x.arc(32, 38, 6, 0, 6.283); x.stroke(); for (let k = 0; k < 4; k++) { const a = (k / 4) * 6.283 + 0.4; x.beginPath(); x.moveTo(32, 38); x.lineTo(32 + Math.cos(a) * 8, 38 + Math.sin(a) * 8); x.stroke(); } x.fillStyle = '#e9edf3'; x.fillRect(31, 37, 3, 3);
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.283; x.fillStyle = '#8c95a3'; x.fillRect(32 + Math.cos(a) * 21 - 1, 32 + Math.sin(a) * 21 - 1, 3, 3); }
+    // панель с индикаторами справа и манометр слева
+    x.fillStyle = '#10141a'; x.fillRect(56, 18, 6, 16); x.fillStyle = '#ff3a2a'; x.fillRect(57, 20, 4, 3); x.fillStyle = '#ffd24a'; x.fillRect(57, 25, 4, 3); x.fillStyle = '#5dff8a'; x.fillRect(57, 30, 4, 3);
+    x.fillStyle = '#10141a'; x.beginPath(); x.arc(5, 24, 5, 0, 6.283); x.fill(); x.strokeStyle = '#9aa3b0'; x.lineWidth = 1; x.stroke(); x.strokeStyle = accent; x.beginPath(); x.moveTo(5, 24); x.lineTo(8, 21); x.stroke();
+    x.fillStyle = '#d8b020'; x.fillRect(22, 57, 20, 5); x.fillStyle = '#111'; for (let k = 0; k < 5; k++) x.fillRect(23 + k * 4, 58, 2, 3); return c; });
+}
+
+// =================== Люди экипажа и пассажиры (стоя / сидя) ===================
+const SUITS = ['#3a7bd5', '#d5823a', '#3ad58a', '#b04ad5', '#d5c93a', '#7a8a99', '#d53a5a', '#4ad5cf'], HAIRS = ['#2a1a10', '#6a3a1a', '#d5b04a', '#111111', '#8a8a8a', '#a03a1a'], SKINS = ['#e8c9a0', '#c98f65', '#8d5a3a', '#f1d6b8'];
+export function folkSprite(role: 'crew' | 'pax', col: number, phase = 0, seated = false): Cv {
+  const key = `folk:${role}:${col}:${phase}:${seated ? 1 : 0}`; return sprite(key, 16, seated ? 22 : 32, x => {
+    const suit = SUITS[col % 8], hair = HAIRS[(col * 3 + 1) % 6], skin = SKINS[(col * 5 + 2) % 4], dark = shade(suit, 0.6), lite = shade(suit, 1.25);
+    const head = (y0: number) => { R(x, skin, 5, y0 + 1, 6, 6); R(x, hair, 5, y0, 6, 2); R(x, hair, 4, y0 + 1, 1, 3); if (col % 3 === 0) R(x, hair, 11, y0 + 1, 1, 4); R(x, '#222', 6, y0 + 4, 1, 1); R(x, '#222', 9, y0 + 4, 1, 1); R(x, 'rgba(120,40,30,0.7)', 7, y0 + 6, 2, 1); if (role === 'crew') { R(x, '#14161a', 4, y0 - 1, 8, 2); R(x, accentOf(col), 7, y0 - 1, 2, 1); } };
+    if (seated) { // сидит: торс прямо, бёдра вперёд, голени вниз
+      R(x, '#14161a', 4, 19, 3, 3); R(x, '#14161a', 9, 19, 3, 3); R(x, role === 'crew' ? dark : '#2c3140', 4, 15, 3, 5); R(x, role === 'crew' ? dark : '#2c3140', 9, 15, 3, 5); R(x, role === 'crew' ? dark : '#2c3140', 4, 14, 8, 3);
+      R(x, suit, 3, 5, 10, 10); R(x, lite, 4, 6, 8, 2); R(x, role === 'crew' ? '#e8e8e8' : shade(suit, 0.8), 6, 5, 4, 2); R(x, dark, 1, 7, 2, 6); R(x, dark, 13, 7, 2, 6); R(x, skin, 1, 13, 2, 2); R(x, skin, 13, 13, 2, 2); head(-1); return;
+    }
+    const lg = phase ? 1 : 0; R(x, '#14161a', 4 + lg, 28, 3, 4); R(x, '#14161a', 9 - lg, 28, 3, 4); R(x, role === 'crew' ? dark : '#2c3140', 4 + lg, 19, 3, 10); R(x, role === 'crew' ? dark : '#2c3140', 9 - lg, 19, 3, 10);
+    R(x, suit, 3, 9, 10, 11); R(x, lite, 4, 10, 8, 2); R(x, '#222', 3, 17, 10, 2); R(x, '#d8b020', 7, 17, 2, 2); R(x, dark, 1, 10, 2, 9 + lg); R(x, dark, 13, 10, 2, 9 - lg); R(x, skin, 1, 19 + lg, 2, 2); R(x, skin, 13, 19 - lg, 2, 2);
+    if (role === 'crew') { R(x, '#e8e8e8', 6, 9, 4, 2); R(x, accentOf(col), 3, 10, 2, 1); R(x, accentOf(col), 11, 10, 2, 1); R(x, '#ffd24a', 5, 13, 2, 1); } else { R(x, shade(suit, 0.85), 3, 9, 3, 10); R(x, '#caa46a', 12, 17, 3, 4); R(x, '#8a6a3a', 12, 17, 3, 1); }
+    head(1);
+  });
+}
+const accentOf = (c: number) => ['#ffd24a', '#5dff8a', '#ff6a6a', '#6ad0ff'][c % 4];
+
+// =================== Внутренние модули корабля (2D-спрайты, 3 состояния: исправен / повреждён / сломан) ===================
+export function moduleSprite(kind: string, state: number, accent = '#6fd0ff'): Cv {
+  const key = `mod:${kind}:${state}`; return sprite(key, 28, 34, x => {
+    const plinth = () => { R(x, '#12151a', 1, 30, 26, 4); R(x, '#1d222b', 2, 29, 24, 2); };
+    switch (kind) {
+      case 'rc': { plinth(); R(x, '#242a35', 6, 22, 16, 8); R(x, '#2f3744', 7, 6, 14, 18); const g = x.createLinearGradient(8, 0, 20, 0); g.addColorStop(0, '#0a5a6a'); g.addColorStop(0.5, '#6af0ff'); g.addColorStop(1, '#0a5a6a'); x.fillStyle = g; x.fillRect(9, 8, 10, 15); for (let i = 0; i < 4; i++) R(x, '#1a1f28', 7, 9 + i * 4, 14, 2); R(x, '#3a4350', 5, 4, 18, 4); R(x, '#8cffb0', 11, 2, 6, 2); R(x, '#12151a', 2, 14, 4, 12); R(x, '#12151a', 22, 14, 4, 12); R(x, '#ffd24a', 3, 16, 2, 2); break; }
+      case 'en': { plinth(); R(x, '#242a35', 3, 14, 22, 15); R(x, '#323a47', 4, 15, 20, 5); R(x, '#12151a', 7, 9, 14, 8); const g = x.createRadialGradient(14, 24, 1, 14, 24, 10); g.addColorStop(0, '#fff0b0'); g.addColorStop(0.4, '#ff9a3a'); g.addColorStop(1, '#5a1a0a'); x.fillStyle = g; x.beginPath(); x.arc(14, 23, 9, 0, 6.283); x.fill(); R(x, '#0a0c10', 12, 21, 4, 4); for (let i = 0; i < 6; i++) { x.strokeStyle = '#2a2018'; x.lineWidth = 1; x.beginPath(); x.moveTo(14, 23); x.lineTo(14 + Math.cos(i) * 9, 23 + Math.sin(i) * 9); x.stroke(); } R(x, '#4b5566', 1, 6, 3, 20); R(x, '#4b5566', 24, 6, 3, 20); R(x, '#ff9a3a', 12, 5, 4, 3); break; }
+      case 'nv': { plinth(); R(x, '#1b2029', 4, 6, 20, 24); R(x, '#2c3340', 5, 7, 18, 3); R(x, '#05080c', 6, 11, 16, 11); x.fillStyle = '#6ad0ff'; for (const [a, b] of [[8, 14], [12, 18], [16, 13], [19, 19], [10, 20], [20, 14]]) x.fillRect(a, b, 1, 1); x.strokeStyle = 'rgba(106,208,255,0.6)'; x.lineWidth = 1; x.beginPath(); x.moveTo(8.5, 14.5); x.lineTo(12.5, 18.5); x.lineTo(16.5, 13.5); x.lineTo(19.5, 19.5); x.stroke(); for (let i = 0; i < 6; i++) R(x, i % 2 ? '#ffd24a' : '#445', 7 + i * 3, 25, 2, 2); R(x, '#8a93a3', 13, 1, 2, 5); x.strokeStyle = '#8a93a3'; x.beginPath(); x.arc(14, 3, 5, 3.4, 6.0); x.stroke(); break; }
+      case 'shieldgen': { plinth(); R(x, '#242a35', 8, 20, 12, 10); R(x, '#323a47', 10, 12, 8, 9); x.strokeStyle = '#8fd8ff'; x.lineWidth = 2; x.beginPath(); x.ellipse(14, 10, 10, 8, 0, 0, 6.283); x.stroke(); const g = x.createRadialGradient(14, 10, 1, 14, 10, 9); g.addColorStop(0, 'rgba(180,235,255,0.95)'); g.addColorStop(1, 'rgba(60,150,255,0.1)'); x.fillStyle = g; x.beginPath(); x.ellipse(14, 10, 8, 6, 0, 0, 6.283); x.fill(); R(x, '#5dff8a', 4, 24, 2, 2); R(x, accent, 22, 24, 2, 2); break; }
+      case 'battery': { plinth(); for (let i = 0; i < 3; i++) { R(x, '#1a1f28', 3 + i * 8, 10, 7, 20); R(x, '#2f3744', 4 + i * 8, 11, 5, 18); R(x, '#ffd24a', 5 + i * 8, 7, 3, 3); R(x, '#5dff8a', 4 + i * 8, 14 + i * 3, 5, 12 - i * 3); R(x, 'rgba(255,255,255,0.25)', 4 + i * 8, 11, 1, 18); } x.fillStyle = '#ffd24a'; x.beginPath(); x.moveTo(15, 14); x.lineTo(11, 21); x.lineTo(14, 21); x.lineTo(12, 27); x.lineTo(18, 19); x.lineTo(15, 19); x.fill(); break; }
+      case 'plate': { plinth(); R(x, '#12151a', 3, 8, 22, 22); for (let i = 0; i < 3; i++) { R(x, shade('#8a93a3', 0.7 + i * 0.12), 4 + i * 2, 6 + i * 3, 18, 22 - i * 3); R(x, 'rgba(255,255,255,0.2)', 4 + i * 2, 6 + i * 3, 18, 1); R(x, '#14161a', 6 + i * 2, 10 + i * 3, 2, 2); R(x, '#14161a', 18 + i * 2, 10 + i * 3, 2, 2); } for (let i = 0; i < 6; i++) R(x, i % 2 ? '#d8b020' : '#16181c', 5 + i * 3, 27, 3, 2); break; }
+      case 'pvo': { plinth(); R(x, '#242a35', 5, 18, 18, 12); R(x, '#05080c', 7, 20, 14, 7); x.strokeStyle = '#ff5a4a'; x.lineWidth = 1; x.beginPath(); x.arc(14, 23.5, 3, 0, 6.283); x.moveTo(9, 23.5); x.lineTo(19, 23.5); x.moveTo(14, 20); x.lineTo(14, 27); x.stroke(); R(x, '#3a4350', 12, 10, 4, 8); x.strokeStyle = '#9aa3b0'; x.lineWidth = 2; x.beginPath(); x.moveTo(14, 12); x.lineTo(8, 4); x.moveTo(14, 12); x.lineTo(20, 4); x.stroke(); R(x, '#ff5a4a', 6, 2, 3, 3); R(x, '#ff5a4a', 19, 2, 3, 3); break; }
+      case 'horizon': { plinth(); R(x, '#1b1426', 5, 8, 18, 22); const g = x.createRadialGradient(14, 17, 1, 14, 17, 9); g.addColorStop(0, '#000'); g.addColorStop(0.6, '#3a1a6a'); g.addColorStop(1, '#b562ff'); x.fillStyle = g; x.beginPath(); x.arc(14, 17, 9, 0, 6.283); x.fill(); x.strokeStyle = '#d9a8ff'; x.lineWidth = 1; x.beginPath(); x.ellipse(14, 17, 12, 3, 0.3, 0, 6.283); x.stroke(); break; }
+      case 'tool': { plinth(); R(x, '#242a35', 6, 18, 16, 12); R(x, '#323a47', 7, 19, 14, 3); x.fillStyle = '#ffb84a'; x.beginPath(); x.moveTo(14, 2); x.lineTo(19, 18); x.lineTo(9, 18); x.fill(); for (let i = 0; i < 4; i++) { R(x, '#8a5a1a', 10 + (i % 2), 6 + i * 3, 8 - (i % 2) * 2, 1); } R(x, '#ff6a3a', 5, 24, 2, 2); break; }
+      default: { // оружейный шкаф/казённик: цвет ствола по семейству
+        const col = kind.startsWith('w:laser') ? '#ff5a5a' : kind.startsWith('w:ball') ? '#d0d0d0' : kind.startsWith('w:launch') ? '#ffa040' : kind.startsWith('w:rail') ? '#6ab8ff' : kind.startsWith('w:wave') ? '#c07bff' : '#aab';
+        plinth(); R(x, '#1b2029', 3, 14, 22, 16); R(x, '#2c3340', 4, 15, 20, 3); R(x, '#0f1217', 5, 8, 8, 10); R(x, '#242a35', 12, 10, 14, 6); R(x, col, 22, 11, 5, 4); R(x, 'rgba(255,255,255,0.4)', 22, 11, 5, 1); for (let i = 0; i < 4; i++) R(x, i < 3 ? col : '#445', 6 + i * 4, 21, 2, 6); R(x, '#8cffb0', 6, 12, 2, 2); break; }
+    }
+    if (state >= 1) { // повреждения: копоть, трещины, искры
+      x.globalCompositeOperation = 'source-atop'; x.fillStyle = state === 2 ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0.22)'; x.fillRect(0, 0, 28, 34); x.globalCompositeOperation = 'source-over';
+      x.strokeStyle = 'rgba(0,0,0,0.85)'; x.lineWidth = 1; x.beginPath(); x.moveTo(8, 12); x.lineTo(12, 17); x.lineTo(10, 22); x.lineTo(15, 27); x.moveTo(20, 9); x.lineTo(17, 15); x.lineTo(21, 20); x.stroke();
+      if (state === 2) { x.fillStyle = '#ff3a2a'; x.fillRect(3, 3, 3, 3); x.strokeStyle = '#ff6a4a'; x.beginPath(); x.moveTo(8, 5); x.lineTo(20, 25); x.moveTo(20, 5); x.lineTo(8, 25); x.stroke(); x.fillStyle = 'rgba(40,40,40,0.5)'; x.fillRect(11, 0, 6, 4); }
+    }
+  });
+}
+/** Как называется спрайт модуля по id */
+export function modKind(src: string, id: string): string {
+  if (src === 'part') return id; if (id === 'shieldgen' || id === 'battery' || id === 'plate' || id === 'pvo' || id === 'horizon') return id;
+  if (src === 'hp') { if (id.endsWith('drill') || id.endsWith('mlaser') || id.includes('grapple')) return 'tool'; const f = id.slice(2); return 'w:' + (id.includes('pulse') || id.endsWith('laser') ? 'laser' : id.includes('cannon') ? 'ball' : id.includes('missile') ? 'launch' : id.includes('rail') ? 'rail' : id.includes('wave') ? 'wave' : f); } return 'plate';
+}
+const cacheMod = new Map<string, Cv>();
+/** Стол с радаром: тактическая голограмма показывает реальные корабли вокруг. Перерисовывается ~10 раз в секунду */
+export function radarTableSprite(t: number, blips: { x: number; y: number; c: string }[]): Cv {
+  const k = 'radar'; let c = cacheMod.get(k); if (!c) { c = document.createElement('canvas'); c.width = 48; c.height = 36; cacheMod.set(k, c); } if (recSink) { recSink.w = 48; recSink.h = 36; } const x = (recSink ? recSink.ctx : c.getContext('2d')!) as CanvasRenderingContext2D; x.imageSmoothingEnabled = false; x.clearRect(0, 0, 48, 36);
+  R(x, 'rgba(0,0,0,0.35)', 4, 32, 40, 4); R(x, '#14171d', 9, 24, 30, 10); R(x, '#232a34', 12, 18, 24, 12); R(x, '#323a47', 14, 20, 20, 3); R(x, '#0c0f14', 11, 33, 26, 2);
+  x.fillStyle = '#2b323e'; x.beginPath(); x.ellipse(24, 14, 22, 9, 0, 0, 6.283); x.fill(); x.fillStyle = '#3a4351'; x.beginPath(); x.ellipse(24, 13, 22, 8, 0, 0, 6.283); x.fill();
+  x.fillStyle = '#04120c'; x.beginPath(); x.ellipse(24, 13, 19, 7, 0, 0, 6.283); x.fill();
+  x.strokeStyle = 'rgba(90,255,150,0.45)'; x.lineWidth = 1; for (const q of [0.35, 0.68, 1]) { x.beginPath(); x.ellipse(24, 13, 18 * q, 6.4 * q, 0, 0, 6.283); x.stroke(); } x.beginPath(); x.moveTo(6, 13); x.lineTo(42, 13); x.moveTo(24, 6.6); x.lineTo(24, 19.4); x.stroke();
+  const a = (t / 900) % 6.283; const g = x.createLinearGradient(24, 13, 24 + Math.cos(a) * 18, 13 + Math.sin(a) * 6.4); g.addColorStop(0, 'rgba(120,255,170,0.9)'); g.addColorStop(1, 'rgba(120,255,170,0)'); x.strokeStyle = g; x.lineWidth = 1.5; x.beginPath(); x.moveTo(24, 13); x.lineTo(24 + Math.cos(a) * 18, 13 + Math.sin(a) * 6.4); x.stroke();
+  for (const b of blips) { const px = 24 + b.x * 17.5, py = 13 + b.y * 6.2; x.fillStyle = b.c; x.fillRect(Math.round(px) - 1, Math.round(py) - 1, 2, 2); if (((t / 300) | 0) % 2) { x.fillStyle = 'rgba(255,255,255,0.7)'; x.fillRect(Math.round(px), Math.round(py), 1, 1); } }
+  x.fillStyle = '#9fe8ff'; x.fillRect(23, 12, 2, 2); x.fillStyle = 'rgba(160,255,200,0.14)'; x.beginPath(); x.ellipse(24, 10, 17, 5, 0, 0, 6.283); x.fill();
+  return c;
+}
+
+
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\lib\classes.ts ===
 import { ClassDef, ShipDoc } from '../types';
 
 export const BUILTIN_CLASSES: ClassDef[] = [
@@ -5286,8 +5992,9 @@ export function mountFrac(m: { big: boolean; fl?: boolean; sp?: boolean }, mode:
   if (mode === 'flag') return m.fl ? 0.1 : m.big ? 0.06 : 0.035;
   return m.fl || m.big ? 0.15 : 0.085;
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\contour.ts ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\lib\contour.ts ===
 // Контур корабля: объединение всех полигонов слоя «Корпус» → внешняя граница (и дыры), с упрощением.
 // Запекается в экспорт при включённой галочке «Сохранить контур» — игре не нужно считать объединение полигонов на лету.
 import polygonClipping from 'polygon-clipping';
@@ -5335,8 +6042,17 @@ export function computeContour(d: Pick<ShipDoc, 'shapes'>, dec = 1, eps = 0.35):
   for (const poly of core) poly.forEach((ring, i) => { if (i === 0) { const f = fix(ring); if (f.length >= 3) coreR.push(f); } });
   return { outline, holes, core: coreR, area: r2(area, 1), perimeter: r2(per, 1) };
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\edit.ts ===
+
+/** Силуэт корабля: объединение корпуса, ядра и кабины (то, что игрок видит как корабль). Возвращает кольца внешней границы */
+export function silhouette(d: Pick<ShipDoc, 'shapes'>, dec = 2, eps = 0.5): Pt[][] {
+  const un = unionOf(d.shapes.filter(s => s.kind !== 'emb').map(s => s.pts));
+  const out: Pt[][] = [];
+  for (const poly of un) { const ring = poly[0]; if (!ring) continue; const f = simplify(ring.slice(0, ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1] ? -1 : undefined), eps).map(p => [r2(p[0], dec), r2(p[1], dec)] as Pt); if (f.length >= 3) out.push(f); }
+  return out;
+}
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\lib\edit.ts ===
 import { Engine, Mount, Pt, Shape } from '../types';
 import { applySymShape, mountPartner, shapePartner } from './geom';
 
@@ -5420,14 +6136,16 @@ export function removeVertex<T extends { id: string; pts: Pt[] }>(shapes: T[], i
   if (s.pts.length - rm.size < 3) return shapes;
   return shapes.map(x => (x.id === id ? { ...x, pts: x.pts.filter((_, k) => !rm.has(k)) } : x));
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\exporter.ts ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\lib\exporter.ts ===
 import { ShipDoc, StatKey, TYPE_CODE, TYPE_RU, ST_RU, Kind } from '../types';
 import { docExt, engineCode, extOf, finalStats, shipKey, STAT_ORDER } from './ship';
 import { r2 } from './geom';
 import { getClass } from './classes';
 import { stationStats, turretCounts } from './station';
 import { computeContour } from './contour';
+import { xrayExport, xrayTs } from './xray';
 
 export type ExportMode = 'shape' | 'game' | 'full';
 export interface ExportOpts { dec: number; /** запечь контур корпуса (объединение hull) в экспорт */ contour?: boolean }
@@ -5480,6 +6198,7 @@ export function contourTs(d: ShipDoc, dec: number) {
   const rings = (a: number[][][]) => `[${a.map(r => poly(r, dec)).join(', ')}]`;
   return `  ${shipKey(d)}: C(${rings(c.outline)}, ${rings(c.holes)}, ${rings(c.core)}),`;
 }
+const XRAY_HEAD = '// X-Ray корабля (контур + ячейки корпусных/ключевых модулей и двигателей) → src/game/ships.ts, патч «X-Ray». X({contour, hull, key, engines, base, hs}); base/hs — готовые поля Raw.\n';
 const CONTOUR_HEAD = "// Контур корпуса (запечён редактором) → src/game/ships.ts, патч «Контур». C(outline, holes, core): кольца вершин в координатах чертежа.\n";
 
 /* ---------- станции ---------- */
@@ -5551,6 +6270,7 @@ export function buildFull(d: ShipDoc, dec: number, contour = false): Record<stri
       emblem: d.emblem ? { ...(() => { const [a, b] = nrm(d.emblem!.x, d.emblem!.y); return { x: a, y: b }; })(), size: r2(d.emblem.size / ext, 5), rot: n(d.emblem.rot, 1) } : null,
     },
     ...(contour ? { contour: contourJson(d, dec) } : {}),
+    xray: xrayExport(d, dec), // рентген: контур и ячейки — едут вместе с кораблём
     meta, source,
   };
 }
@@ -5571,14 +6291,14 @@ export function buildExport(d: ShipDoc, mode: ExportMode, fmt: 'ts' | 'json', o:
   const r = rawOf(d, dec);
   if (fmt === 'json') {
     const ct = o.contour ? { contour: contourJson(d, dec) } : {};
-    if (mode === 'shape') return JSON.stringify({ key, hull: r.hull, core: r.core, win: r.win, ...ct }, null, 2);
-    if (mode === 'game') return JSON.stringify({ key, typeCode: TYPE_CODE[d.cls], engineCode: engineCode(d), hull: r.hull, core: r.core, win: r.win, small: r.small, huge: r.huge, fl: r.fl, sp: r.sp, engines: r.engines, emblem: r.emb, ...ct }, null, 2);
+    if (mode === 'shape') return JSON.stringify({ key, hull: r.hull, core: r.core, win: r.win, ...ct, xray: xrayExport(d, dec) }, null, 2);
+    if (mode === 'game') return JSON.stringify({ key, typeCode: TYPE_CODE[d.cls], engineCode: engineCode(d), hull: r.hull, core: r.core, win: r.win, small: r.small, huge: r.huge, fl: r.fl, sp: r.sp, engines: r.engines, emblem: r.emb, ...ct, xray: xrayExport(d, dec) }, null, 2);
     return JSON.stringify(buildFull(d, dec, !!o.contour), null, 2);
   }
   const cl = getClass(d.klass);
   const header = `// ${d.name} — ${cl.name}, ${TYPE_RU[d.cls].toLowerCase()} [${TYPE_CODE[d.cls]}], уровень ${d.tier}, код для движка: ${engineCode(d)}  (вставить в RAW в src/game/ships.ts)\n`;
   const codeBlk = `\n\n// Код для движка: тип ${TYPE_CODE[d.cls]} (${TYPE_RU[d.cls].toLowerCase()}), уровень ${d.tier} → вставить в SHIP_CODE (патч «Коды L/A/H»)\n${codeTs(d)}\n`;
-  const ctr = o.contour ? '\n\n' + CONTOUR_HEAD + contourTs(d, dec) + '\n' : '';
+  const ctr = (o.contour ? '\n\n' + CONTOUR_HEAD + contourTs(d, dec) + '\n' : '') + '\n\n' + XRAY_HEAD + xrayTs(d, dec, key) + '\n';
   if (mode === 'shape' || mode === 'game') return header + rawTs(d, mode, dec) + ctr + codeBlk;
   const f = buildFull(d, dec), { final } = finalStats(d);
   let s = header + rawTs(d, 'game', dec) + ctr + codeBlk + '\n';
@@ -5600,6 +6320,7 @@ export function buildAllTs(all: ShipDoc[], mode: ExportMode, dec: number, contou
   if (ships.length) parts.push(`// ── src/game/ships.ts ──\nconst RAW: Record<string, Raw> = {\n${ships.map(s => rawTs(s, mode === 'shape' ? 'shape' : 'game', dec)).join('\n')}\n};`);
   if (ships.length) parts.push(`// ── коды для движка: L — лёгкий, A — средний, H — тяжёлый + уровень (патч «Коды L/A/H») ──\nconst SHIP_CODE: Record<string, string> = {\n${ships.map(s => codeTs(s)).join('\n')}\n};`);
   if (ships.length && contour) parts.push(`${CONTOUR_HEAD}const SHIP_CONTOUR: Record<string, Contour> = {\n${ships.map(s => contourTs(s, dec)).join('\n')}\n};`);
+  if (ships.length) parts.push(`${XRAY_HEAD}const SHIP_XRAY: Record<string, XRayDef> = {\n${ships.map(s => xrayTs(s, dec, shipKey(s))).join('\n')}\n};`);
   if (sts.length) parts.push(`// ── станции (патч «Станции»), 100 ед. = радиус R ──\nconst STATION_RAW: Record<string, StRaw> = {\n${sts.map(s => stationTs(s, dec)).join('\n')}\n};`);
   if (embs.length) parts.push(`// ── эмблемы (патч «Эмблемы»), квадрат 100×100 ──\nconst EMBLEMS: Record<string, EmbPoly[]> = {\n${embs.map(s => emblemTs(s, dec)).join('\n')}\n};`);
   return parts.join('\n\n');
@@ -5695,8 +6416,9 @@ if (raw) {
   // турели (raw.small / raw.big) и сверхоружие (raw.special) — позиции в том же масштабе k
 }
 // ─── src/server/stations.ts → turretTick(): точки выстрела — raw.small/raw.big вместо окружности st.r*0.7`;
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\geom.ts ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\lib\geom.ts ===
 import { Pt, Shape, Mount, Engine } from '../types';
 
 export const uid = () => Math.random().toString(36).slice(2, 9);
@@ -5842,8 +6564,9 @@ export function fitTemplate(tpl: Pt[], x0: number, y0: number, x1: number, y1: n
 
 export const snapV = (v: number, g: number) => (g > 0 ? Math.round(Math.round(v / g) * g * 1e6) / 1e6 + 0 : v); // без хвостов 0.30000000000000004 и без −0
 export const r2 = (v: number, d = 2) => { const k = Math.pow(10, d); const r = Math.round(v * k) / k; return Object.is(r, -0) ? 0 : r; };
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\importAny.ts ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\lib\importAny.ts ===
 // Универсальный разбор файла при импорте: корабли / станции / эмблемы (parseImport) и помещения (parseRooms).
 import type { ShipDoc } from '../types';
 import { parseImport, parseEmblemsTs, parseGameEmblems, shipKey } from './ship';
@@ -5912,8 +6635,9 @@ export function mergeParsed(list: Parsed[]): { ships: ShipDoc[]; rooms: RoomDoc[
   }
   return { ships: [...ships.values()], rooms: [...rooms.values()], dup };
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\modules.ts ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\lib\modules.ts ===
 // Модули (оружие, инструменты, системы, особые): модель данных, формулы уровней, пресеты из игры, экспорт.
 // Система координат модуля — «в калибрах турели»: (0,0) = ТОЧКА КРЕПЛЕНИЯ (центр поворота), +y = направление ствола (вверх), 1 ед. = радиус основания турели.
 // Игра сама подставляет радиус по размеру корабля, поэтому модуль подстраивается под любой корабль автоматически.
@@ -5921,16 +6645,16 @@ import { Pt } from '../types';
 import { uid, regularPoly } from './geom';
 import { GAME_MODS } from '../data/gameMods';
 
-export type ModSlot = 'hp' | 'hg' | 'fl' | 'int' | 'sp';
-export type ModCat = 'weapon' | 'tool' | 'sys';
+export type ModSlot = 'hp' | 'hg' | 'fl' | 'int' | 'sp' | 'eng';
+export type ModCat = 'weapon' | 'tool' | 'sys' | 'engine';
 export type DType = 'laser' | 'kinetic' | 'explosive' | 'plasma';
 export type StatId = 'dmg' | 'cd' | 'spd' | 'range' | 'en' | 'homing' | 'spread' | 'recoil' | 'mass' | 'v' | 'yl';
 export type ModStats = Partial<Record<StatId, number>>;
 
-export const SLOT_RU: Record<ModSlot, string> = { hp: 'Малый (зелёный)', hg: 'Огромный (фиолетовый)', fl: 'Флагманский (золотой)', int: 'Корпусной (внутри)', sp: 'Особый (бирюзовый, 1 на корабль)' };
-export const SLOT_SHORT: Record<ModSlot, string> = { hp: 'малый', hg: 'огромный', fl: 'флагманский', int: 'корпусной', sp: 'особый' };
-export const SLOT_COLOR: Record<ModSlot, string> = { hp: '#3ddc6b', hg: '#b562ff', fl: '#ffb04a', int: '#94a3b8', sp: '#22e0d0' };
-export const CAT_RU: Record<ModCat, string> = { weapon: 'Оружие', tool: 'Инструмент', sys: 'Система' };
+export const SLOT_RU: Record<ModSlot, string> = { hp: 'Малый (зелёный)', hg: 'Огромный (фиолетовый)', fl: 'Флагманский (золотой)', int: 'Корпусной (внутри)', sp: 'Особый (бирюзовый, 1 на корабль)', eng: 'Двигатель (ячейка двигателя внутри корпуса, синий)' };
+export const SLOT_SHORT: Record<ModSlot, string> = { hp: 'малый', hg: 'огромный', fl: 'флагманский', int: 'корпусной', sp: 'особый', eng: 'двигатель' };
+export const SLOT_COLOR: Record<ModSlot, string> = { hp: '#3ddc6b', hg: '#b562ff', fl: '#ffb04a', int: '#94a3b8', sp: '#22e0d0', eng: '#38bdf8' };
+export const CAT_RU: Record<ModCat, string> = { weapon: 'Оружие', tool: 'Инструмент', sys: 'Система', engine: 'Двигатель' };
 export const DT_RU: Record<DType, string> = { laser: 'лазер', kinetic: 'пули', explosive: 'взрыв', plasma: 'плазма' };
 export const DT_COLOR: Record<DType, string> = { laser: '#ff6a6a', kinetic: '#d6d6d6', explosive: '#ffa040', plasma: '#6aff8a' };
 
@@ -5940,13 +6664,13 @@ export const STAT_DEFS: StatDef[] = [
   { id: 'cd', label: 'Перезарядка, с', hint: 'cd (скорострельность = 1/cd)', step: 0.01, cats: ['weapon'] },
   { id: 'spd', label: 'Скорость снаряда', hint: 'spd', step: 10, cats: ['weapon'] },
   { id: 'range', label: 'Дальность', hint: 'range', step: 10, cats: ['weapon', 'tool'] },
-  { id: 'en', label: 'Расход энергии', hint: 'en', step: 0.5, cats: ['weapon', 'tool'] },
+  { id: 'en', label: 'Расход энергии', hint: 'en', step: 0.5, cats: ['weapon', 'tool', 'engine'] },
   { id: 'homing', label: 'Самонаведение', hint: 'homing (0 — нет)', step: 0.1, cats: ['weapon'] },
   { id: 'spread', label: 'Разброс, рад', hint: 'spread', step: 0.01, cats: ['weapon'] },
   { id: 'recoil', label: 'Отдача', hint: 'recoil', step: 1, cats: ['weapon'] },
-  { id: 'v', label: 'Мощность / эффект', hint: 'v — скорость добычи или значение эффекта системы', step: 0.1, cats: ['tool', 'sys'] },
+  { id: 'v', label: 'Мощность / эффект', hint: 'v — скорость добычи, значение эффекта системы или тяга двигателя (множитель к тяге/скорости корабля)', step: 0.1, cats: ['tool', 'sys', 'engine'] },
   { id: 'yl', label: 'Выход ресурса (0…1)', hint: 'yl', step: 0.05, cats: ['tool'] },
-  { id: 'mass', label: 'Масса', hint: 'mass', step: 1, cats: ['weapon', 'tool', 'sys'] },
+  { id: 'mass', label: 'Масса', hint: 'mass', step: 1, cats: ['weapon', 'tool', 'sys', 'engine'] },
 ];
 export const STAT_BY_ID = Object.fromEntries(STAT_DEFS.map(s => [s.id, s])) as Record<StatId, StatDef>;
 
@@ -6014,6 +6738,11 @@ export function defaultVisual(id: string, slot: ModSlot, cat: ModCat, dt?: DType
   const len = BARREL[id] ?? (slot === 'fl' ? 3.4 : big ? 2.5 : 1.8);
   const bw = slot === 'fl' ? 0.8 : big ? 0.62 : 0.5;
   const shapes: ModShape[] = [];
+  if (cat === 'engine') {
+    const ec = color || '#38bdf8';
+    shapes.push({ id: uid(), name: 'Корпус двигателя', pts: rect(-0.9, -0.9, 0.9, 0.9), color: '#2a3342' }, { id: uid(), name: 'Сопло', pts: [[-0.6, -0.9], [0.6, -0.9], [0.9, -1.7], [-0.9, -1.7]], color: '#10141c' }, { id: uid(), name: 'Факел', pts: [[-0.4, -1.7], [0.4, -1.7], [0, -2.9]], color: ec });
+    return { shapes, muzzle: [0, -1.7], proj: { kind: 'none', color: ec, len: 0, width: 0, trail: false, flash: ec } };
+  }
   if (cat === 'sys') {
     shapes.push({ id: uid(), name: 'Корпус', pts: rect(-1, -1, 1, 1), color: '#2a3342' }, { id: uid(), name: 'Индикатор', pts: circle(0.45, 12), color: c });
     return { shapes, muzzle: [0, 0], proj: { kind: 'none', color: c, len: 0, width: 0, trail: false, flash: c } };
@@ -6031,12 +6760,12 @@ export function defaultVisual(id: string, slot: ModSlot, cat: ModCat, dt?: DType
 }
 
 export function newModule(taken: string[] = [], slot: ModSlot = 'hp', cat: ModCat = 'weapon'): ModuleDoc {
-  let k = slot === 'sp' ? 'sp_module' : 'mod_new', n = 2; const base = k; while (taken.includes(k)) k = base + n++;
+  let k = slot === 'sp' ? 'sp_module' : slot === 'eng' ? 'eng_new' : 'mod_new', n = 2; const base = k; while (taken.includes(k)) k = base + n++;
   const dt: DType | undefined = cat === 'weapon' ? 'laser' : undefined;
-  const stats: ModStats = cat === 'weapon' ? { dmg: 10, cd: 0.5, spd: 1200, range: 900, en: 3, recoil: 0, mass: 2 } : cat === 'tool' ? { range: 300, v: 3, en: 3, yl: 1, mass: 2 } : { v: 10, mass: 2 };
+  const stats: ModStats = cat === 'engine' ? { v: 1, en: 1, mass: 4 } : cat === 'weapon' ? { dmg: 10, cd: 0.5, spd: 1200, range: 900, en: 3, recoil: 0, mass: 2 } : cat === 'tool' ? { range: 300, v: 3, en: 3, yl: 1, mass: 2 } : { v: 10, mass: 2 };
   const big = slot !== 'hp' && slot !== 'int';
   return {
-    id: uid(), key: k, name: slot === 'sp' ? 'Особый модуль' : 'Новый модуль', desc: '', slot, cat, price: 500, dt, stats, scaled: cat === 'weapon' ? ['dmg'] : ['v'],
+    id: uid(), key: k, name: slot === 'sp' ? 'Особый модуль' : slot === 'eng' ? 'Новый двигатель' : 'Новый модуль', desc: '', slot, cat, price: 500, dt, stats, scaled: cat === 'weapon' ? ['dmg'] : ['v'],
     lvlStep: 0.25, tierBase: big ? 1.45 : 2, priceBase: big ? 1.6 : 2, levels: defaultLevels(MAX_LVL_GAME, 0.25), gameLevels: 0, unique: slot === 'sp' ? true : undefined,
     visual: defaultVisual(k, slot, cat, dt), inGame: false,
   };
@@ -6067,11 +6796,23 @@ function specialExamples(): ModuleDoc[] {
 
 /** Миграция старых сохранений: «Рой дронов-шахтёров» заменяется на «Беспилотный шахтёр» (id сохраняется) */
 export function migrateModules(mods: ModuleDoc[]): ModuleDoc[] {
-  return mods.map(m => { const x = m.key === 'sp_miner_drones' ? { ...autoMinerModule(), id: m.id } : m; return x.gameLevels === undefined ? { ...x, gameLevels: gameLevelsOf(x) } : x; });
+  const out = mods.map(m => { const x = m.key === 'sp_miner_drones' ? { ...autoMinerModule(), id: m.id } : m; return x.gameLevels === undefined ? { ...x, gameLevels: gameLevelsOf(x) } : x; });
+  return out.some(m => m.slot === 'eng') ? out : [...out, ...engineModules()]; // двигатели — отдельные модули (новое)
 }
 
 export function presetModules(): ModuleDoc[] {
-  return [...specialExamples(), ...presetModulesGame()];
+  return [...specialExamples(), ...engineModules(), ...presetModulesGame()];
+}
+/** Двигатели как отдельные модули: ставятся в ячейки двигателей рентгена корабля (см. режим X-Ray) */
+function engineModules(): ModuleDoc[] {
+  const mk = (key: string, name: string, desc: string, v: number, en: number, mass: number, price: number, color: string): ModuleDoc => {
+    const d = newModule([], 'eng', 'engine'); d.key = key; d.name = name; d.desc = desc; d.stats = { v, en, mass }; d.price = price; d.visual = defaultVisual(key, 'eng', 'engine', undefined, color); d.scaled = ['v']; d.inGame = false; return d;
+  };
+  return [
+    mk('eng_basic', 'Маршевый двигатель', 'Стандартный двигатель: v — множитель тяги и скорости (1 = как у встроенного двигателя корабля).', 1, 1, 4, 500, '#38bdf8'),
+    mk('eng_boost', 'Форсажный двигатель', 'Больше тяги и скорости, но больше энергии и массы.', 1.35, 2, 6, 1400, '#ff9a3a'),
+    mk('eng_eco', 'Экономичный двигатель', 'Меньше тяги, почти не тратит энергию. Лёгкий.', 0.8, 0.4, 3, 400, '#6aff8a'),
+  ];
 }
 function presetModulesGame(): ModuleDoc[] {
   return GAME_MODS.map(g => {
@@ -6172,8 +6913,9 @@ export function parseModulesJson(text: string): ModuleDoc[] {
   const j = JSON.parse(text); const arr: any[] = Array.isArray(j) ? j : j.modules ?? (j.visual ? [j] : []);
   return arr.filter(x => x && x.key && x.visual).map(x => { const c = clone(x) as ModuleDoc; return { ...c, id: uid(), gameLevels: c.gameLevels ?? gameLevelsOf(c) } as ModuleDoc; });
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\room.ts ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\lib\room.ts ===
 // Помещения: модель данных, плитки и объекты игры, импорт/экспорт RoomDef, автогенерация по кораблю, проверка, коллизии.
 import type { ShipDoc } from '../types';
 import { uid } from './geom';
@@ -6182,12 +6924,19 @@ import { finalStats, shipKey } from './ship';
 /* ---------- плитки (коды совпадают с src/game/interior.ts) ---------- */
 /** T_VOID — клетка «пусто»: вне корпуса, ничего нет. В файл игры уходит пробелом ' ' (игра читает его как глухую стену, снаружи её не видно) */
 export const T_FLOOR = 0, T_WALL = 1, T_WIN = 2, T_CRATE = 4, T_DOOR = 5, T_TECH = 6, T_PLAQUE = 7, T_LOCK = 8, T_VOID = 9;
+/** Новые виды окон игры (в игре коды 9–12; здесь 10–13, т.к. 9 занято «пустотой»; в файл уходят буквами O S B H): иллюминатор, бойница, эркер, стена со шлюзовым люком */
+export const T_PORT = 10, T_SLIT = 11, T_BAY = 12, T_HATCH = 13;
+export const isWinTile = (v: number) => v === T_WIN || v === T_PORT || v === T_SLIT || v === T_BAY;
 
 export interface TileDef { code: number; ch: string; name: string; hint: string; color: string; solid: boolean }
 export const TILES: TileDef[] = [
   { code: T_FLOOR, ch: '.', name: 'Пол', hint: 'Проходимая плитка. Вид палубы — слоем «Пол».', color: '#2a2620', solid: false },
   { code: T_WALL, ch: '#', name: 'Стена', hint: 'Панели, вентрешётка, разметка.', color: '#96784a', solid: true },
   { code: T_WIN, ch: 'W', name: 'Окно', hint: 'Стекло с видом на космос.', color: '#4aa3ff', solid: true },
+  { code: T_PORT, ch: 'O', name: 'Иллюминатор', hint: 'Новое: круглое окно в стене (грузовые корабли).', color: '#5fb8ff', solid: true },
+  { code: T_SLIT, ch: 'S', name: 'Бойница', hint: 'Новое: узкая щель-окно (военные корабли).', color: '#3f7fc0', solid: true },
+  { code: T_BAY, ch: 'B', name: 'Эркер', hint: 'Новое: большое окно с переплётом (разведчики).', color: '#7fd0ff', solid: true },
+  { code: T_HATCH, ch: 'H', name: 'Стена с люком', hint: 'Новое: стена с круглым шлюзовым люком. Игра сама превращает ближайшую к объекту «Люк выхода» стену в такую плиту.', color: '#d8b020', solid: true },
   { code: T_DOOR, ch: 'D', name: 'Автодверь', hint: 'Открывается при приближении.', color: '#8cffb0', solid: false },
   { code: T_LOCK, ch: 'L', name: 'Запертая дверь', hint: 'Красный индикатор, не проходима.', color: '#ff5a4a', solid: true },
   { code: T_CRATE, ch: 'C', name: 'Ящики', hint: 'Груз, непроходим.', color: '#8a6a3a', solid: true },
@@ -6196,8 +6945,8 @@ export const TILES: TileDef[] = [
   { code: T_VOID, ch: ' ', name: 'Пусто', hint: 'Полностью пустая клетка: вне корпуса, ни стены, ни пола. Нужна для корпуса любой формы.', color: '#000000', solid: true },
 ];
 export const TILE_BY_CODE: Record<number, TileDef> = Object.fromEntries(TILES.map(t => [t.code, t]));
-export const CH_TO_CODE: Record<string, number> = { '#': T_WALL, '.': T_FLOOR, ',': T_FLOOR, W: T_WIN, C: T_CRATE, D: T_DOOR, T: T_TECH, E: T_PLAQUE, L: T_LOCK, ' ': T_VOID };
-const CODE_TO_CH: Record<number, string> = { [T_FLOOR]: '.', [T_WALL]: '#', [T_WIN]: 'W', [T_CRATE]: 'C', [T_DOOR]: 'D', [T_TECH]: 'T', [T_PLAQUE]: 'E', [T_LOCK]: 'L', [T_VOID]: ' ' };
+export const CH_TO_CODE: Record<string, number> = { '#': T_WALL, '.': T_FLOOR, ',': T_FLOOR, W: T_WIN, O: T_PORT, S: T_SLIT, B: T_BAY, H: T_HATCH, C: T_CRATE, D: T_DOOR, T: T_TECH, E: T_PLAQUE, L: T_LOCK, ' ': T_VOID };
+const CODE_TO_CH: Record<number, string> = { [T_FLOOR]: '.', [T_WALL]: '#', [T_WIN]: 'W', [T_PORT]: 'O', [T_SLIT]: 'S', [T_BAY]: 'B', [T_HATCH]: 'H', [T_CRATE]: 'C', [T_DOOR]: 'D', [T_TECH]: 'T', [T_PLAQUE]: 'E', [T_LOCK]: 'L', [T_VOID]: ' ' };
 
 export const FLOORS = [
   { id: 0, name: 'Палуба', color: '#3a3630' },
@@ -6399,9 +7148,9 @@ export function genShipRoom(ship: ShipDoc, taken: string[] = []): RoomDoc {
   for (let y = 0; y < W; y++) for (let x = 0; x < L; x++) {
     let v = T_FLOOR;
     if (x === 0 || y === 0 || x === L - 1 || y === W - 1) {
-      v = T_WALL;
-      if (x === L - 1 && y > 0 && y < W - 1) v = T_WIN;
-      else if ((y === 0 || y === W - 1) && x > 1 && x < L - 1 && x % 2 === 0) v = T_WIN;
+      v = T_WALL; const type = r.theme;
+      if (x === L - 1 && y > 0 && y < W - 1) v = type === 'scout' ? T_BAY : T_WIN;
+      else if ((y === 0 || y === W - 1) && x > 1 && x < L - 1) { const every = type === 'military' ? 4 : type === 'scout' ? 1 : 2; if (x % every === 0 && (type !== 'military' || x % 8 === 4 || tier < 3)) v = type === 'military' ? T_SLIT : type === 'cargo' ? T_PORT : type === 'scout' ? (x % 2 ? T_BAY : T_WIN) : (x % 4 === 0 ? T_PORT : T_WIN); }
     }
     r.tiles[y * L + x] = v;
   }
@@ -6503,7 +7252,7 @@ export function validateRoom(r: RoomDoc, docs: ShipDoc[], keys: string[] = []): 
     const { final } = finalStats(bd);
     if (cnt('gun') !== Math.round(final.gunSeats)) w(`Орудийных кресел ${cnt('gun')}, у корабля ${Math.round(final.gunSeats)} (по числу модулей − 1).`);
     if (cnt('pass') !== Math.round(final.pass)) w(`Пассажирских мест ${cnt('pass')}, у корабля ${Math.round(final.pass)}.`);
-    if (!r.tiles.includes(T_WIN)) out.push({ level: 'info', text: 'Нет окон — вид на космос не будет виден.' });
+    if (!r.tiles.some(isWinTile)) out.push({ level: 'info', text: 'Нет окон — вид на космос не будет виден.' });
   } else if (bd?.obj === 'station') {
     if (!cnt('shipdoor') && !cnt('hangar')) w('Нет шлюза к кораблю (shipdoor) или выхода в ангар.');
     if (!cnt('trade') && !cnt('quest') && !cnt('serv')) out.push({ level: 'info', text: 'Нет терминалов торговли/заданий/сервиса.' });
@@ -6595,8 +7344,9 @@ export function shapeFromShip(r: RoomDoc, ship: ShipDoc, cells = 26): RoomDoc {
   const out = wallAround({ ...r, w, h, tiles, floor, objs: [], spawn: [w / 2, mid + 0.5], hatch: [3.5, mid + 0.5] });
   return out;
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\ship.ts ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\lib\ship.ts ===
 import { EMB_MAX_POLYS, EMB_MAX_VERTS, ClassDef, Cls, Engine, EmblemSlot, Kind, Mount, Pt, Shape, ShipDoc, StatKey, TYPE_CODE, TYPE_HULL0, TYPE_LIST, TYPE_RU } from '../types';
 import { GAME_RAW, RawShip } from '../data/gameRaw';
 import { uid } from './geom';
@@ -6831,7 +7581,7 @@ export function presetAll(): ShipDoc[] { return [...presetShips(), ...presetStat
 /* ---------- копирование ---------- */
 export function cloneDoc(d: ShipDoc): ShipDoc {
   const c: ShipDoc = JSON.parse(JSON.stringify(d));
-  c.id = uid(); c.shapes.forEach(s => (s.id = uid())); c.mounts.forEach(s => (s.id = uid())); c.engines.forEach(s => (s.id = uid()));
+  c.id = uid(); c.shapes.forEach(s => (s.id = uid())); c.mounts.forEach(s => (s.id = uid())); c.engines.forEach(s => (s.id = uid())); c.xray?.cells.forEach(s => (s.id = uid()));
   return c;
 }
 
@@ -6932,30 +7682,43 @@ export function parseGameEmblems(text: string): ShipDoc[] {
   }
   return out;
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\sprite.ts ===
-// Спрайты (люди, оружие от первого лица, объекты интерьера): фигуры + цвета, как в редакторе эмблем.
-// Пресеты «снимаются» с кода игры: рисующие функции прогоняются с записью прямоугольников R(...), каждый становится фигурой-слоем.
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\lib\sprite.ts ===
+// Спрайты (люди, оружие от первого лица, объекты интерьера, модули, значки интерфейса): фигуры + цвета, как в редакторе эмблем.
+// Пресеты «снимаются» с кода игры: рисующие функции прогоняются через рекордер канваса, каждая заливка/линия становится фигурой-слоем.
 import type { Pt } from '../types';
 import { uid } from './geom';
-import { captureSprite, humanSprite, weaponSprite, terminalSprite, seatSprite, doorObjSprite, cargoSprite, benchSprite } from '../game/textures';
+import { captureSprite, humanSprite, weaponSprite, terminalSprite, seatSprite, doorObjSprite, cargoSprite, benchSprite, plantSprite, corpseSprite, folkSprite, moduleSprite, radarTableSprite } from '../game/textures';
+import { presetModules } from './modules';
 
-export type SpriteGroup = 'human' | 'weapon' | 'object' | 'custom';
-export const GROUP_RU: Record<SpriteGroup, string> = { human: 'Люди', weapon: 'Оружие', object: 'Объекты', custom: 'Свои' };
+export type SpriteGroup = 'human' | 'weapon' | 'object' | 'module' | 'ui' | 'custom';
+export const GROUP_RU: Record<SpriteGroup, string> = { human: 'Люди', weapon: 'Оружие', object: 'Объекты', module: 'Модули в помещении', ui: 'Интерфейс · значки', custom: 'Свои' };
+export const SPRITE_GROUPS: SpriteGroup[] = ['human', 'weapon', 'object', 'module', 'custom', 'ui'];
 export interface SpriteShape { id: string; pts: Pt[]; color: string; name?: string; hidden?: boolean; locked?: boolean }
 export interface SpriteDoc {
   id: string; key: string; name: string; desc: string; group: SpriteGroup; w: number; h: number; shapes: SpriteShape[];
   /** какую функцию игры (client/textures.ts) заменяет спрайт, например humanSprite:player:0 */
   gameFn?: string;
+  /** точка ствола / рабочая точка (откуда вылетает выстрел / работает инструмент), в пикселях спрайта */
+  muzzle?: Pt | null;
+  /** для значков модулей: id модуля из каталога, к которому привязан значок */
+  modId?: string;
 }
+export const isUi = (d: Pick<SpriteDoc, 'group'>) => d.group === 'ui';
 
 export const SPRITE_KEY_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
-const rectPts = (x: number, y: number, w: number, h: number): Pt[] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 
-function fromCapture(key: string, name: string, group: SpriteGroup, gameFn: string, make: () => unknown, desc = ''): SpriteDoc {
+function fromCapture(key: string, name: string, group: SpriteGroup, gameFn: string, make: () => unknown, desc = '', muzzle?: Pt): SpriteDoc {
   const c = captureSprite(make);
-  return { id: uid(), key, name, desc, group, w: c.w, h: c.h, gameFn, shapes: c.rects.map((r, i) => ({ id: uid(), pts: rectPts(r.x, r.y, r.w, r.h), color: r.c, name: `Деталь ${i + 1}` })) };
+  return { id: uid(), key, name, desc, group, w: c.w || 16, h: c.h || 16, gameFn, ...(muzzle ? { muzzle } : {}), shapes: c.polys.map((r, i) => ({ id: uid(), pts: r.pts.map(p => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100] as Pt), color: r.c, name: `Деталь ${i + 1}` })) };
 }
+
+const MOD_KINDS: [string, string, string][] = [
+  ['rc', 'Реактор', 'Реактор: голубой столб плазмы в рамке.'], ['en', 'Двигатель', 'Корпусной двигатель: раскалённое сопло.'], ['nv', 'Навигационный модуль', 'Звёздная карта с маршрутом.'],
+  ['shieldgen', 'Щитогенератор', ''], ['battery', 'Батарея', ''], ['plate', 'Бронепластины', ''], ['pvo', 'ПВО', ''], ['horizon', 'Щит горизонта событий', ''], ['tool', 'Инструментальный модуль', 'Бур / лазер добычи / захват.'],
+  ['w:laser', 'Оружие — лазер', ''], ['w:ball', 'Оружие — баллистика', ''], ['w:launch', 'Оружие — ракеты', ''], ['w:rail', 'Оружие — рельсотрон', ''], ['w:wave', 'Оружие — волновое', ''],
+];
 
 export function presetSprites(): SpriteDoc[] {
   const out: SpriteDoc[] = [];
@@ -6965,25 +7728,57 @@ export function presetSprites(): SpriteDoc[] {
       fromCapture('human_player_step', 'Человек — игрок (шаг)', 'human', "humanSprite(col,'player',1)", () => humanSprite('#2f7fd8', 'player', 1), 'Кадр ходьбы (ноги расставлены).'),
       fromCapture('human_crew', 'Человек — экипаж (кадр 0)', 'human', "humanSprite(col,'crew',0)", () => humanSprite('#8a2a2a', 'crew', 0), 'Член экипажа — красный скафандр.'),
       fromCapture('human_crew_step', 'Человек — экипаж (шаг)', 'human', "humanSprite(col,'crew',1)", () => humanSprite('#8a2a2a', 'crew', 1)),
-      fromCapture('weapon_fps', 'Оружие от первого лица', 'weapon', 'weaponSprite(accent)', () => weaponSprite('#6aff8a'), 'Плазменный пистолет 72×56. Цвет ствола/катушки в игре берётся из accent темы.'),
+      fromCapture('folk_crew', 'Экипаж (NPC) — стоит', 'human', "folkSprite('crew',col,0,false)", () => folkSprite('crew', 0, 0, false), 'Новое: живой экипаж на борту — комбинезон, повязка, фуражка. 16×32. Цвет/причёска зависят от номера (0–7).'),
+      fromCapture('folk_crew_step', 'Экипаж (NPC) — шаг', 'human', "folkSprite('crew',col,1,false)", () => folkSprite('crew', 0, 1, false)),
+      fromCapture('folk_crew_seat', 'Экипаж (NPC) — сидит', 'human', "folkSprite('crew',col,0,true)", () => folkSprite('crew', 0, 0, true), 'Сидит в кресле (16×22).'),
+      fromCapture('folk_pax', 'Пассажир (NPC) — стоит', 'human', "folkSprite('pax',col,0,false)", () => folkSprite('pax', 1, 0, false), 'Новое: пассажир — гражданская одежда, сумка.'),
+      fromCapture('folk_pax_step', 'Пассажир (NPC) — шаг', 'human', "folkSprite('pax',col,1,false)", () => folkSprite('pax', 1, 1, false)),
+      fromCapture('folk_pax_seat', 'Пассажир (NPC) — сидит', 'human', "folkSprite('pax',col,0,true)", () => folkSprite('pax', 1, 0, true)),
+      fromCapture('corpse_0', 'Убитый — поза 1', 'human', 'corpseSprite(0)', () => corpseSprite(0), 'Новое: тело на полу в луже крови. 32×14.'),
+      fromCapture('corpse_1', 'Убитый — поза 2', 'human', 'corpseSprite(1)', () => corpseSprite(1)),
+      fromCapture('corpse_2', 'Убитый — поза 3', 'human', 'corpseSprite(2)', () => corpseSprite(2)),
+      fromCapture('weapon_fps', 'Оружие от первого лица', 'weapon', 'weaponSprite(accent)', () => weaponSprite('#6aff8a'), 'Плазменный пистолет 72×56. Цвет ствола/катушки в игре берётся из accent темы.', [68, 19]),
       fromCapture('obj_term_trade', 'Терминал торговли', 'object', "terminalSprite('trade')", () => terminalSprite('trade')),
       fromCapture('obj_term_quest', 'Терминал заданий', 'object', "terminalSprite('quest')", () => terminalSprite('quest')),
       fromCapture('obj_term_serv', 'Терминал сервиса', 'object', "terminalSprite('serv')", () => terminalSprite('serv')),
-      fromCapture('obj_seat_helm', 'Кресло пилота', 'object', "seatSprite('helm',accent)", () => seatSprite('helm', '#6fd0ff')),
-      fromCapture('obj_seat_gun', 'Кресло стрелка', 'object', "seatSprite('gun',accent)", () => seatSprite('gun', '#6fd0ff')),
-      fromCapture('obj_seat_pass', 'Кресло пассажира', 'object', "seatSprite('pass',accent)", () => seatSprite('pass', '#6fd0ff')),
+      fromCapture('obj_seat_helm', 'Кресло пилота', 'object', "seatSprite('helm',accent)", () => seatSprite('helm', '#6fd0ff'), 'Переработано: колонна, высокая спинка с подголовником, подлокотники и джойстик.'),
+      fromCapture('obj_seat_gun', 'Кресло стрелка', 'object', "seatSprite('gun',accent)", () => seatSprite('gun', '#6fd0ff'), 'Переработано: ремни, рукоятки спуска.'),
+      fromCapture('obj_seat_pass', 'Кресло пассажира', 'object', "seatSprite('pass',accent)", () => seatSprite('pass', '#6fd0ff'), 'Переработано: мягкая спинка и ремни крест-накрест.'),
       fromCapture('obj_hatch', 'Люк', 'object', "doorObjSprite('hatch')", () => doorObjSprite('hatch')),
       fromCapture('obj_shipdoor', 'Шлюз к кораблю', 'object', "doorObjSprite('shipdoor')", () => doorObjSprite('shipdoor')),
       fromCapture('obj_cargo', 'Грузовой контейнер', 'object', 'cargoSprite()', () => cargoSprite()),
       fromCapture('obj_bench', 'Скамья', 'object', 'benchSprite()', () => benchSprite()),
+      fromCapture('obj_plant', 'Растение', 'object', 'plantSprite()', () => plantSprite()),
+      fromCapture('obj_radar', 'Стол с радаром', 'object', 'radarTableSprite(t, blips)', () => radarTableSprite(0, []), 'Новое: тактический стол с голограммой. В игре перерисовывается ~10 раз/с, метки кораблей и развёртка — динамические, здесь статичная основа 48×36.'),
     );
+    for (const [k, name, desc] of MOD_KINDS) out.push(fromCapture('mod_' + k.replace(':', '_'), 'Модуль: ' + name, 'module', `moduleSprite('${k}', 0)`, () => moduleSprite(k, 0), (desc ? desc + ' ' : '') + 'Новое: внутренние модули корабля стоят в помещении, 28×34, 3 состояния (исправен / повреждён / сломан) — повреждения игра накладывает сама.', k === 'tool' || k.startsWith('w:') ? [22, 12] : undefined));
   } catch (e) { console.warn('presetSprites', e); }
   return out;
 }
 
+/** Значки модулей для интерфейса (инвентарь, схемы, магазин): стартовый рисунок — вид сверху из редактора модулей, вписанный в 32×32 */
+export function presetUiIcons(): SpriteDoc[] {
+  const out: SpriteDoc[] = [];
+  try {
+    for (const m of presetModules()) {
+      const pts = m.visual.shapes.flatMap(s => s.pts); if (!pts.length) continue;
+      const x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1]));
+      const S = 32, k = (S - 4) / Math.max(x1 - x0, y1 - y0, 0.01), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+      const tr = (p: Pt): Pt => [Math.round((S / 2 + (p[0] - cx) * k) * 4) / 4, Math.round((S / 2 - (p[1] - cy) * k) * 4) / 4];
+      out.push({ id: uid(), key: 'icon_' + m.key, name: 'Значок: ' + m.name, desc: 'Значок модуля в интерфейсе (32×32). Привязан к модулю «' + m.key + '».', group: 'ui', w: S, h: S, modId: m.key, shapes: m.visual.shapes.map((s, i) => ({ id: uid(), pts: s.pts.map(tr), color: s.color, name: s.name ?? `Слой ${i + 1}` })) });
+    }
+    for (const [key, name, color] of [['icon_engine', 'Значок: корпусной модуль-двигатель', '#38bdf8'], ['icon_hullmod', 'Значок: пустая ячейка корпусного модуля', '#94a3b8'], ['icon_keymod', 'Значок: пустая ячейка ключевого модуля', '#ffb04a']] as const) {
+      const sh = (pts: Pt[], c: string, n: string): SpriteShape => ({ id: uid(), pts, color: c, name: n });
+      out.push({ id: uid(), key, name, desc: 'Значок для интерфейса (32×32).', group: 'ui', w: 32, h: 32, modId: key === 'icon_engine' ? 'engine' : undefined,
+        shapes: [sh([[4, 4], [28, 4], [28, 28], [4, 28]], '#10141c', 'Фон'), sh([[7, 7], [25, 7], [25, 25], [7, 25]], color, 'Рамка'), sh([[10, 10], [22, 10], [22, 22], [10, 22]], '#10141c', 'Окно')] });
+    }
+  } catch (e) { console.warn('presetUiIcons', e); }
+  return out;
+}
+
 export function newSprite(taken: string[], w = 16, h = 32, group: SpriteGroup = 'custom'): SpriteDoc {
-  let k = 'sprite_new', n = 2; while (taken.includes(k)) k = 'sprite_new' + n++;
-  return { id: uid(), key: k, name: 'Новый спрайт', desc: '', group, w, h, shapes: [] };
+  const base = group === 'ui' ? 'icon_new' : 'sprite_new'; let k = base, n = 2; while (taken.includes(k)) k = base + n++;
+  return { id: uid(), key: k, name: group === 'ui' ? 'Новый значок' : 'Новый спрайт', desc: '', group, w, h, shapes: [] };
 }
 
 /** Рисует спрайт на canvas: (ox,oy) — левый верхний угол, k — масштаб */
@@ -7008,20 +7803,27 @@ export function shapeTs(s: SpriteShape): string {
   return isRect ? `['${s.color}', ${n2(x0)}, ${n2(y0)}, ${n2(x1 - x0)}, ${n2(y1 - y0)}]` : `['${s.color}', [${p.map(q => `[${n2(q[0])}, ${n2(q[1])}]`).join(', ')}]]`;
 }
 export function spriteTs(d: SpriteDoc): string {
-  return `  ${d.key}: S(${d.w}, ${d.h}, [\n${d.shapes.filter(s => !s.hidden).map(s => '    ' + shapeTs(s) + ',').join('\n')}\n  ]),${d.gameFn ? ` // заменяет ${d.gameFn}` : ''}`;
+  const mz = d.muzzle ? `, { muzzle: [${n2(d.muzzle[0])}, ${n2(d.muzzle[1])}] }` : '';
+  return `  ${d.key}: S(${d.w}, ${d.h}, [\n${d.shapes.filter(s => !s.hidden).map(s => '    ' + shapeTs(s) + ',').join('\n')}\n  ]${mz}),${d.gameFn ? ` // заменяет ${d.gameFn}` : ''}${d.modId ? ` // значок модуля ${d.modId}` : ''}`;
 }
 export function exportSpritesTs(list: SpriteDoc[]): string {
-  return `// Спрайты из редактора → src/client/sprites.ts (см. PATCHES.txt, раздел «Спрайты»).\n// S(w, h, слои): слой — ['#цвет', x, y, w, h] (прямоугольник, как R() в игре) или ['#цвет', [[x,y],…]] (полигон). Порядок = порядок отрисовки (снизу вверх).\nexport const SPRITES: Record<string, SpriteDef> = {\n${list.map(spriteTs).join('\n')}\n};\n`;
+  const sp = list.filter(d => !isUi(d)), ic = list.filter(isUi);
+  const head = (what: string, file: string, name: string) => `// ${what} из редактора → ${file}.\n// S(w, h, слои, {muzzle}): слой — ['#цвет', x, y, w, h] (прямоугольник, как R() в игре) или ['#цвет', [[x,y],…]] (полигон). Порядок = порядок отрисовки (снизу вверх).\n// muzzle — точка ствола / рабочая точка в пикселях спрайта.\nexport const ${name}: Record<string, SpriteDef> = {\n`;
+  let out = '';
+  if (sp.length) out += head('Спрайты', 'src/client/sprites.ts (см. PATCHES.txt, раздел «Спрайты»)', 'SPRITES') + sp.map(spriteTs).join('\n') + '\n};\n';
+  if (ic.length) out += (out ? '\n' : '') + head('ИНТЕРФЕЙС · значки', 'src/client/icons.ts (значки интерфейса: инвентарь, магазин, схема корабля; ключ icon_<модуль> = значок модуля)', 'ICONS') + ic.map(spriteTs).join('\n') + '\n};\n';
+  return out;
 }
 export function exportSpritesJson(list: SpriteDoc[]) {
-  return JSON.stringify({ format: 'forge-sprites/1', sprites: list, meta: { editor: 'Ship Forge', exportedAt: new Date().toISOString() } }, null, 2);
+  return JSON.stringify({ format: 'forge-sprites/2', sprites: list.map(d => ({ ...d, kind: isUi(d) ? 'interface' : 'sprite', interface: isUi(d) })), meta: { editor: 'Ship Forge', exportedAt: new Date().toISOString() } }, null, 2);
 }
 export function parseSpritesJson(text: string): SpriteDoc[] {
   const j = JSON.parse(text); const arr: any[] = Array.isArray(j) ? j : j.sprites ?? (j.shapes ? [j] : []);
   return arr.filter(x => x && Array.isArray(x.shapes) && x.w && x.h).map(x => ({ ...JSON.parse(JSON.stringify(x)), id: uid() } as SpriteDoc));
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\station.ts ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\lib\station.ts ===
 import { Mount, Pt, Shape, ShipDoc, StKind, ST_KINDS, ST_RU } from '../types';
 import { uid } from './geom';
 
@@ -7108,14 +7910,16 @@ export function newStationDoc(k: StKind, l: number): ShipDoc {
   };
 }
 export const presetStations = (): ShipDoc[] => ST_KINDS.flatMap(k => [1, 2, 3].map(l => newStationDoc(k, l)));
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\editor\lib\validate.ts ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\lib\validate.ts ===
 import { EMB_MAX_POLYS, EMB_MAX_VERTS, ShipDoc, ST_RU } from '../types';
 import { docExt, extOf, mountRank, shipKey } from './ship';
 import { bbox, dist, distToSeg, mountPartner, pointInPoly, polyArea, selfIntersects, shapePartner } from './geom';
 import { GAME_RAW } from '../data/gameRaw';
 import { getClass, mountFrac, mountMode } from './classes';
 import { turretCounts } from './station';
+import { xrayIssues } from './xray';
 
 export interface Issue { level: 'err' | 'warn' | 'info'; text: string; sel?: { t: 'shape' | 'mount' | 'engine'; id: string } | { t: 'emblem' } }
 
@@ -7124,7 +7928,7 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 export function validate(d: ShipDoc): Issue[] {
   if (d.obj === 'emblem') return validateEmblem(d);
   if (d.obj === 'station') return validateStation(d);
-  return validateShip(d);
+  return [...validateShip(d), ...xrayIssues(d)];
 }
 
 function common(d: ShipDoc, out: Issue[]) {
@@ -7256,12 +8060,190 @@ export function validateAll(docs: ShipDoc[]): LibRow[] {
     return { doc, issues, errs: issues.filter(i => i.level === 'err').length, warns: issues.filter(i => i.level === 'warn').length };
   });
 }
-echo ..
-=== C:\Users\DSIML\Desktop\Новая папка (6)\src\utils\cn.ts ===
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\editor\lib\xray.ts ===
+// X-Ray корабля: автоматический контур (по слою «Корпус») + ячейки модулей внутри. Хранится в документе корабля (ShipDoc.xray),
+// экспортируется вместе с кораблём, используется в интерфейсе (схема корабля) и для расчёта пробития / повреждения модулей.
+import type { Pt, ShipDoc, XCell, XKind, Xray } from '../types';
+import { silhouette } from './contour';
+import { docExt, finalStats } from './ship';
+import { r2, pointInPoly } from './geom';
+
+export interface XKDef { ch: string; name: string; group: 'hull' | 'key' | 'engine'; color: string; /** размер по умолчанию в долях радиуса корабля: ширина, длина */ w: number; h: number; hint: string }
+export const XK: Record<XKind, XKDef> = {
+  hull: { ch: 'К', name: 'Корпусной модуль', group: 'hull', color: '#ff7a5a', w: 0.13, h: 0.13, hint: 'Ячейка корпусного (внутреннего) модуля: щит, батарея, броня, ПВО…' },
+  reactor: { ch: 'Р', name: 'Реактор', group: 'key', color: '#ffd24a', w: 0.2, h: 0.2, hint: 'Ключевой модуль: реактор. 0% — корабль взрывается.' },
+  nav: { ch: 'Н', name: 'Навигационный модуль', group: 'key', color: '#6ad0ff', w: 0.16, h: 0.14, hint: 'Ключевой модуль: навигация и прыжок.' },
+  tank: { ch: 'Т', name: 'Топливный отсек', group: 'key', color: '#ffa040', w: 0.18, h: 0.2, hint: 'Ключевой модуль: топливо. 0% — топливо вытекает.' },
+  hold: { ch: 'Х', name: 'Хранилище', group: 'key', color: '#c9a24a', w: 0.2, h: 0.18, hint: 'Ключевой модуль: трюм.' },
+  battery: { ch: 'А', name: 'Батарея', group: 'key', color: '#5dff8a', w: 0.14, h: 0.12, hint: 'Ключевой модуль: встроенная батарея.' },
+  engine: { ch: 'Д', name: 'Двигатель', group: 'engine', color: '#38bdf8', w: 0.14, h: 0.24, hint: 'Ячейка двигателя (отдельный модуль). Сопло/факел — «Двигатель» в обычном режиме.' },
+};
+export const XKINDS = Object.keys(XK) as XKind[];
+export const XC = { line: '#1db4ff', info: '#ff5a4a', arc: '#ffa31a', space: '#3dff5a' };
+
+function area(r: Pt[]) { let a = 0; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; } return Math.abs(a / 2); }
+
+/** Автоматический контур: внешняя граница объединённого слоя «Корпус» (самое большое кольцо) */
+export function autoOutline(d: Pick<ShipDoc, 'shapes'>): Pt[] {
+  const rings = silhouette(d, 2, 0.5); if (!rings.length) return [];
+  return rings.sort((a, b) => area(b) - area(a))[0];
+}
+
+/** Ячейки по умолчанию (как расклад игры: корпусные — по сетке, реактор/топливо — по центру, двигатели — у сопел) */
+export function defaultCells(d: ShipDoc): XCell[] {
+  const ext = docExt(d), out: XCell[] = [];
+  // id детерминированные: рентген ещё не сохранён в документе, а выбор ячейки должен переживать перерисовку
+  const add = (kind: XKind, x: number, y: number, w?: number, h?: number) => out.push({ id: 'x_' + out.length + kind, kind, x: r2(x, 1), y: r2(y, 1), w: r2(w ?? XK[kind].w * ext, 1), h: r2(h ?? XK[kind].h * ext, 1), rot: 0 });
+  add('reactor', 0, -0.15 * ext); add('tank', 0, 0.12 * ext); add('nav', 0, 0.42 * ext);
+  for (const e of d.engines) add('engine', e.x, e.y + 0.08 * ext, Math.max(0.1 * ext, Math.min(0.3 * ext, e.w)), 0.15 * ext);
+  const n = Math.max(0, Math.round(finalStats(d).final.slots)), rows = Math.ceil(n / 2);
+  for (let i = 0; i < n; i++) {
+    const row = Math.floor(i / 2), side = i % 2 ? 1 : -1, fx = rows <= 1 ? 0.3 : 0.5 - (1.0 * row) / (rows - 1);
+    add('hull', side * 0.22 * (n === 1 ? 0 : 1) * ext, fx * ext * 0.8 + 0.02 * ext);
+  }
+  // ячейки, попавшие за контур (сложные формы), подтягиваем к центру силуэта
+  const ring = autoOutline(d);
+  if (ring.length >= 3) {
+    const cx = ring.reduce((a, p) => a + p[0], 0) / ring.length, cy = ring.reduce((a, p) => a + p[1], 0) / ring.length;
+    for (const c of out) { if (c.kind === 'engine' || pointInPoly([c.x, c.y], ring)) continue; for (let t = 0.1; t <= 1.001; t += 0.1) { const px = c.x + (cx - c.x) * t, py = c.y + (cy - c.y) * t; if (pointInPoly([px, py], ring)) { c.x = r2(px, 1); c.y = r2(py, 1); break; } } }
+  }
+  return out;
+}
+export const defaultXray = (d: ShipDoc): Xray => ({ contour: autoOutline(d), manual: false, cells: defaultCells(d) });
+/** Рентген документа: сохранённый или (если ещё не создан) автоматический. Пока контур не правили руками — он всегда свежий */
+export function xrayOf(d: ShipDoc): Xray {
+  const x = d.xray; if (!x) return defaultXray(d);
+  return x.manual && x.contour.length >= 3 ? x : { ...x, contour: autoOutline(d), manual: false };
+}
+
+/* ---------- геометрия ячеек ---------- */
+export const rotPoint = (px: number, py: number, cx: number, cy: number, deg: number): Pt => { const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), dx = px - cx, dy = py - cy; return [cx + dx * c + dy * s, cy - dx * s + dy * c]; };
+/** Углы ячейки (по кругу), поворот — по часовой (при y вперёд/вверх) */
+export function cellCorners(c: XCell): Pt[] {
+  const hw = c.w / 2, hh = c.h / 2; return ([[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]] as Pt[]).map(p => rotPoint(c.x + p[0], c.y + p[1], c.x, c.y, c.rot));
+}
+export const cellContains = (c: XCell, p: Pt) => pointInPoly(p, cellCorners(c));
+/** Точка в локальных координатах ячейки (x вправо, y вперёд, до поворота) */
+export const toLocal = (c: XCell, p: Pt): Pt => rotPoint(p[0], p[1], c.x, c.y, -c.rot).map((v, i) => v - (i ? c.y : c.x)) as Pt;
+
+/** Какие ячейки пересекает луч (снаряд) a→b, в порядке от a к b: для расчёта пробития и повреждения модулей. t — доля пути */
+export function rayCells(cells: XCell[], a: Pt, b: Pt): { cell: XCell; t0: number; t1: number }[] {
+  const out: { cell: XCell; t0: number; t1: number }[] = [];
+  for (const c of cells) {
+    const la = toLocal(c, a), lb = toLocal(c, b), dx = lb[0] - la[0], dy = lb[1] - la[1]; let t0 = 0, t1 = 1; const hw = c.w / 2, hh = c.h / 2;
+    const clip = (p: number, q: number) => { if (Math.abs(p) < 1e-9) return q >= 0; const r = q / p; if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; } return true; };
+    if (clip(-dx, la[0] + hw) && clip(dx, hw - la[0]) && clip(-dy, la[1] + hh) && clip(dy, hh - la[1]) && t0 <= t1) out.push({ cell: c, t0, t1 });
+  }
+  return out.sort((p, q) => p.t0 - q.t0);
+}
+
+/* ---------- проверка ---------- */
+export function xrayIssues(d: ShipDoc): { level: 'err' | 'warn' | 'info'; text: string }[] {
+  const x = xrayOf(d), o: { level: 'err' | 'warn' | 'info'; text: string }[] = [];
+  if (x.contour.length < 3) o.push({ level: 'warn', text: 'X-Ray: нет контура — нарисуйте корпус (слой «Корпус»).' });
+  const hullN = x.cells.filter(c => c.kind === 'hull').length, need = Math.max(0, Math.round(finalStats(d).final.slots));
+  if (hullN !== need) o.push({ level: 'warn', text: `X-Ray: ячеек корпусных модулей ${hullN}, а у корабля ${need} корпусных слотов.` });
+  const en = x.cells.filter(c => c.kind === 'engine').length; if (d.engines.length && en !== d.engines.length) o.push({ level: 'info', text: `X-Ray: ячеек двигателей ${en}, сопел ${d.engines.length}.` });
+  if (x.contour.length >= 3) { const out = x.cells.filter(c => !pointInPoly([c.x, c.y], x.contour)).length; if (out) o.push({ level: 'warn', text: `X-Ray: ${out} ячеек стоят центром вне контура.` }); }
+  return d.xray ? o : o.map(i => ({ ...i, level: 'info' as const })); // пока X-Ray не правили — это автоматическая раскладка, только подсказки
+}
+
+/* ---------- экспорт (то же — в «Raw» игры: base и hs) ---------- */
+const n1 = (v: number, dec: number) => r2(v, dec);
+export function xrayExport(d: ShipDoc, dec: number) {
+  const x = xrayOf(d), ext = docExt(d);
+  const cell = (c: XCell) => ({ kind: c.kind, x: n1(c.x, dec), y: n1(c.y, dec), w: n1(c.w, dec), h: n1(c.h, dec), rot: n1(c.rot, 1), ...(c.mod ? { module: c.mod } : {}) });
+  const keys = x.cells.filter(c => XK[c.kind].group === 'key'), hull = x.cells.filter(c => c.kind === 'hull'), eng = x.cells.filter(c => c.kind === 'engine');
+  return {
+    format: 'forge-xray/1', manual: x.manual,
+    note: 'Координаты чертежа: x вправо, y вперёд. Ячейка — прямоугольник (центр x,y; ширина w по x; длина h по y; rot° по часовой). contour — замкнутое кольцо корпуса. Для пробития: луч снаряда → пересекаемые ячейки по порядку.',
+    contour: x.contour.map(p => [n1(p[0], dec), n1(p[1], dec)]),
+    hullCells: hull.map(cell), keyCells: keys.map(cell), engineCells: eng.map(cell),
+    // готовые поля Raw игры (ships.ts): base: [вид, x, y, ширина(x), длина(y)], hs: [x, y] — позиции корпусных модулей. Двигатели в base — вид 'engine'
+    base: [...keys, ...eng].map(c => [c.kind === 'nav' ? 'nav' : c.kind, n1(c.x, dec), n1(c.y, dec), n1(c.w, dec), n1(c.h, dec)]),
+    hs: hull.map(c => [n1(c.x, dec), n1(c.y, dec)]),
+    normalized: { ext: n1(ext, 4), note: 'как minerLayout(): [вперёд, вправо] / ext', hs: hull.map(c => [r2(c.y / ext, 5), r2(c.x / ext, 5)]), base: [...keys, ...eng].map(c => ({ k: c.kind, x: r2(c.y / ext, 5), y: r2(c.x / ext, 5), sx: r2(c.h / ext, 5), sy: r2(c.w / ext, 5), rot: n1(c.rot, 1) })) },
+  };
+}
+export function xrayTs(d: ShipDoc, dec: number, key: string) {
+  const e = xrayExport(d, dec), pt = (p: number[]) => `[${p.join(', ')}]`;
+  const cells = (a: { kind: string; x: number; y: number; w: number; h: number; rot: number }[]) => `[${a.map(c => `['${c.kind}', ${c.x}, ${c.y}, ${c.w}, ${c.h}, ${c.rot}]`).join(', ')}]`;
+  return `  ${key}: X({ contour: [${(e.contour as number[][]).map(pt).join(', ')}], hull: ${cells(e.hullCells)}, key: ${cells(e.keyCells)}, engines: ${cells(e.engineCells)}, base: [${(e.base as (string | number)[][]).map(b => `['${b[0]}', ${b.slice(1).join(', ')}]`).join(', ')}], hs: [${(e.hs as number[][]).map(pt).join(', ')}] }),`;
+}
+
+/* ---------- рисование ---------- */
+export interface XView { z: number; sx: (x: number) => number; sy: (y: number) => number }
+export interface XDraw { mode: 'info' | 'space'; sel?: string | null; arcs?: boolean; labels?: boolean; handles?: boolean; selVert?: number; showHull?: boolean }
+export function drawXray(ctx: CanvasRenderingContext2D, d: ShipDoc, V: XView, o: XDraw) {
+  const x = xrayOf(d), ext = docExt(d), space = o.mode === 'space';
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (o.showHull) { // слой «Корпус» бледно — для ориентира
+    ctx.fillStyle = 'rgba(120,150,200,0.07)'; ctx.strokeStyle = 'rgba(120,150,200,0.18)'; ctx.lineWidth = 1;
+    for (const s of d.shapes) { if (s.kind === 'win' || s.pts.length < 3) continue; ctx.beginPath(); s.pts.forEach((p, i) => (i ? ctx.lineTo(V.sx(p[0]), V.sy(p[1])) : ctx.moveTo(V.sx(p[0]), V.sy(p[1])))); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  }
+  // тонкие линии «ядра» — как внутренний треугольник на эскизе
+  ctx.strokeStyle = 'rgba(29,180,255,0.55)'; ctx.lineWidth = 1.2;
+  for (const s of d.shapes) { if (s.kind !== 'core' || s.pts.length < 3) continue; ctx.beginPath(); s.pts.forEach((p, i) => (i ? ctx.lineTo(V.sx(p[0]), V.sy(p[1])) : ctx.moveTo(V.sx(p[0]), V.sy(p[1])))); ctx.closePath(); ctx.stroke(); }
+  // углы обзора оружия (только в «инфо-меню»)
+  const mounts = d.mounts;
+  if (o.arcs !== false && !space) {
+    ctx.strokeStyle = XC.arc; ctx.lineWidth = Math.max(1.5, V.z * 0.35);
+    for (const m of mounts) {
+      const L = Math.max(ext * 0.55, 20), a0 = ((m.dir - m.half) * Math.PI) / 180, a1 = ((m.dir + m.half) * Math.PI) / 180;
+      if (m.half >= 179) { ctx.beginPath(); ctx.arc(V.sx(m.x), V.sy(m.y), (m.big ? 0.11 : 0.075) * ext * V.z * 1.6, 0, 6.3); ctx.stroke(); continue; }
+      ctx.beginPath(); for (const a of [a0, a1]) { ctx.moveTo(V.sx(m.x), V.sy(m.y)); ctx.lineTo(V.sx(m.x + Math.sin(a) * L), V.sy(m.y + Math.cos(a) * L)); } ctx.stroke();
+      ctx.globalAlpha = 0.7; ctx.beginPath(); ctx.arc(V.sx(m.x), V.sy(m.y), L * 0.28 * V.z, Math.PI / 2 - a1, Math.PI / 2 - a0); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+  }
+  // контур (яркий синий, со свечением)
+  if (x.contour.length >= 3) {
+    ctx.save(); ctx.shadowColor = XC.line; ctx.shadowBlur = 10; ctx.strokeStyle = XC.line; ctx.lineWidth = 3;
+    ctx.beginPath(); x.contour.forEach((p, i) => (i ? ctx.lineTo(V.sx(p[0]), V.sy(p[1])) : ctx.moveTo(V.sx(p[0]), V.sy(p[1])))); ctx.closePath(); ctx.stroke(); ctx.restore();
+  }
+  // ячейки
+  const col = (_k: XKind) => (space ? XC.space : XC.line);
+  for (const c of x.cells) {
+    const q = cellCorners(c); const on = o.sel === c.id;
+    ctx.beginPath(); q.forEach((p, i) => (i ? ctx.lineTo(V.sx(p[0]), V.sy(p[1])) : ctx.moveTo(V.sx(p[0]), V.sy(p[1])))); ctx.closePath();
+    ctx.fillStyle = space ? 'rgba(61,255,90,0.07)' : 'rgba(29,180,255,0.07)'; ctx.fill();
+    ctx.strokeStyle = on ? '#ffffff' : col(c.kind); ctx.lineWidth = on ? 3 : 2.2; ctx.stroke();
+    const cx = V.sx(c.x), cy = V.sy(c.y), r = Math.min(c.w, c.h) * V.z * 0.5;
+    if (space) {
+      ctx.strokeStyle = XC.space; ctx.lineWidth = 1.8;
+      if (c.kind === 'engine') { const hw = c.w * V.z * 0.3, hh = c.h * V.z * 0.32; ctx.beginPath(); ctx.moveTo(cx - hw, cy - hh); ctx.lineTo(cx + hw, cy - hh); ctx.lineTo(cx, cy + hh); ctx.closePath(); ctx.stroke(); }
+      else if (c.kind === 'reactor') { ctx.beginPath(); ctx.arc(cx, cy, r * 0.6, 0, 6.3); ctx.moveTo(cx - r * 0.6, cy - r * 0.6); ctx.lineTo(cx + r * 0.6, cy + r * 0.6); ctx.moveTo(cx + r * 0.6, cy - r * 0.6); ctx.lineTo(cx - r * 0.6, cy + r * 0.6); ctx.stroke(); }
+      else if (XK[c.kind].group === 'key') { ctx.beginPath(); ctx.arc(cx, cy, r * 0.45, 0, 6.3); ctx.stroke(); }
+    }
+    if (o.labels !== false && r > 6) {
+      ctx.fillStyle = space ? XC.space : XC.info; ctx.font = `bold ${Math.max(9, Math.min(22, r * 0.9))}px ui-sans-serif,system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      if (!space || c.kind === 'hull') ctx.fillText(XK[c.kind].ch, cx, cy);
+    }
+  }
+  // оружие (кольца на корпусе)
+  for (const m of mounts) {
+    const r = Math.max(4, (m.fl ? 0.09 : m.big ? 0.07 : 0.045) * ext * V.z), cx = V.sx(m.x), cy = V.sy(m.y), on = o.sel === 'm:' + m.id;
+    ctx.lineWidth = on ? 3 : 2.2; ctx.strokeStyle = on ? '#fff' : space ? XC.space : XC.line; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 6.3); ctx.stroke();
+    if (!space) { ctx.beginPath(); ctx.arc(cx, cy, Math.max(1.5, r * 0.3), 0, 6.3); ctx.fillStyle = XC.line; ctx.fill(); if (r > 7) { ctx.fillStyle = XC.info; ctx.font = `bold ${Math.min(16, r * 1.1)}px ui-sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText('О', cx, cy - r - 2); } }
+    else if (m.big) { ctx.beginPath(); ctx.arc(cx, cy, r * 0.5, 0, 6.3); ctx.stroke(); }
+  }
+  // сопла (маленькие метки)
+  if (o.handles) { ctx.fillStyle = 'rgba(56,189,248,0.6)'; for (const e of d.engines) { ctx.beginPath(); ctx.arc(V.sx(e.x), V.sy(e.y), 3, 0, 6.3); ctx.fill(); } }
+  // вершины контура
+  if (o.handles && x.contour.length >= 3) {
+    x.contour.forEach((p, i) => { ctx.beginPath(); ctx.arc(V.sx(p[0]), V.sy(p[1]), i === o.selVert ? 6 : 4.5, 0, 6.3); ctx.fillStyle = i === o.selVert ? '#fff' : '#06101c'; ctx.fill(); ctx.strokeStyle = XC.line; ctx.lineWidth = 2; ctx.stroke(); });
+  }
+  ctx.restore();
+}
+
+
+=== C:\Users\DSIML\Desktop\ships3\src\utils\cn.ts ===
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
-echo ..
+
+
